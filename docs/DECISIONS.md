@@ -1553,3 +1553,7 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 `3de999d22`（11-08）採用上游「desktop app 開著 preview 時不能編輯，交出前先 `preview --stop`」時只改了 `packages/cli/src/templates/_shared/AGENTS.md`，漏了同目錄的 `CLAUDE.md`；用 `hyperframes init` 建給 Claude Code 的專案因此少這條規則。根目錄 `AGENTS.md` 說兩份範本位元組一致，與 repo 現況矛盾。
 
 修法：照 `3de999d22` 的方向把同一段補進 `CLAUDE.md`，兩份恢復位元組一致；`packages/cli/src/commands/coreSkillContent.test.ts` 加一條測試斷言兩份範本完全相同，下次只改一份就會紅。`appHistory.test.ts` 以 `CLAUDE.md` 範本為期望值，一併跑過。
+
+## 2026-11-29：依瀏覽器探測時間調整首幀等候（#7517）
+
+獨立移植 `7ff8ece46` 的首幀等候邏輯至 `ac076ba24`。本線既有的 watchdog 介面未包含上游另一組尾段計時，沿用本線介面，把探測時間交給本機磁碟及 HDR 擷取，分散式工作沒有探測時間時仍用原先的預設。逐筆審查水位未推進。測試證據見 [REVIEW.md](../REVIEW.md#2026-11-29-渲染首幀等候回註)。
