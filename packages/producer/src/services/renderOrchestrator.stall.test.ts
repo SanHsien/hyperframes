@@ -4,7 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveConfig, type WorkerTask } from "@hyperframes/engine";
 import { formatCaptureFrameName } from "../utils/paths.js";
-import { createRenderJob, executeRenderJob, type ProgressCallback } from "./renderOrchestrator.js";
+import {
+  createRenderJob,
+  executeRenderJob,
+  frameStallRule,
+  type ProgressCallback,
+} from "./renderOrchestrator.js";
 
 // Entry: executeRenderJob with the real disk capture stage and retry ladder. Each parallel attempt is
 // scripted: "stall" lands three frames then hangs until its signal aborts; a pace lands every frame.
@@ -355,6 +360,17 @@ it("never kills a capture that keeps landing frames", async () => {
   await runFor(250_000 + 40 * 50_000 + 10_000, outcome);
   expect(capture.calls).toBe(1);
   expect(await settled(outcome)).toBe("completed");
+});
+
+it("uses the slow browser probe to extend only the first-frame stall window", () => {
+  const job = { framesRendered: 0 };
+  const defaults = frameStallRule(job);
+  expect(frameStallRule(job, 304_000)).toMatchObject({
+    firstProgressMs: 608_000,
+    noProgressMs: defaults.noProgressMs,
+  });
+  expect(frameStallRule(job, 600_000).firstProgressMs).toBe(900_000);
+  expect(frameStallRule(job, Number.NaN).firstProgressMs).toBe(defaults.firstProgressMs);
 });
 
 it("fails a sequential disk capture at the first frame after its window ran out", async () => {

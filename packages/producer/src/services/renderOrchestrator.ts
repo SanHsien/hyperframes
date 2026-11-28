@@ -1173,14 +1173,23 @@ export function resetCaptureAttemptProgress(job: { framesRendered?: number }): v
 }
 
 const FIRST_FRAME_STALL_MS = 300_000;
+const FIRST_FRAME_STARTUP_FACTOR = 2;
+const FIRST_FRAME_STALL_CEILING_MS = 900_000;
 
 /** The no-progress rule for capture stages that have no watchdog of their own: disk, HDR, chunk. */
-export function frameStallRule(job: { framesRendered?: number }): StageStallRule {
+export function frameStallRule(
+  job: { framesRendered?: number },
+  probeStartupMs = 0,
+): StageStallRule {
   const noProgressMs = resolveCaptureStallTimeoutMs();
+  // A slow probe predicts slow capture startup. Leave the watchdog after the first frame alone.
+  const adjustedWindow = Number.isFinite(probeStartupMs)
+    ? Math.min(FIRST_FRAME_STALL_CEILING_MS, probeStartupMs * FIRST_FRAME_STARTUP_FACTOR)
+    : FIRST_FRAME_STALL_MS;
   return {
     progress: () => job.framesRendered ?? 0,
     noProgressMs,
-    firstProgressMs: Math.max(FIRST_FRAME_STALL_MS, noProgressMs),
+    firstProgressMs: Math.max(FIRST_FRAME_STALL_MS, noProgressMs, adjustedWindow),
   };
 }
 
@@ -4717,7 +4726,7 @@ async function executeRenderPipeline(input: {
             onProgress,
           });
         },
-        { stall: frameStallRule(job) },
+        { stall: frameStallRule(job, perfStages.browserProbeMs) },
       );
       lastBrowserConsole = hdrRes.lastBrowserConsole;
       layeredCaptureWarnings.push(...hdrRes.warnings);
@@ -5286,7 +5295,7 @@ async function executeRenderPipeline(input: {
                 interleaveFrames: overlap !== null,
                 openAttempt,
               }),
-            { stall: frameStallRule(job) },
+            { stall: frameStallRule(job, perfStages.browserProbeMs) },
           );
         let captureRes;
         try {
