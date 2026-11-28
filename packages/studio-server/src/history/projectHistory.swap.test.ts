@@ -10,7 +10,8 @@ import { HistoryClosedError, openProjectHistory } from "./projectHistory";
 const hooks = vi.hoisted(() => ({
   afterWrite: null as null | (() => void),
   beforeWrite: null as null | (() => void),
-  beforePut: null as null | (() => void),
+  beforePut: null as null | (() => void | Promise<void>),
+  afterPut: null as null | (() => void),
   onReceipt: null as null | ((path: string) => void),
   recreated: null as null | string,
 }));
@@ -45,8 +46,10 @@ vi.mock("./blobStore", async (importOriginal) => {
       return {
         ...store,
         put: async (path: string) => {
-          hooks.beforePut?.();
-          return store.put(path);
+          await hooks.beforePut?.();
+          const result = await store.put(path);
+          hooks.afterPut?.();
+          return result;
         },
         writeTo: async (hash: string, path: string, beforeReplace?: () => void) => {
           hooks.beforeWrite?.();
@@ -66,6 +69,7 @@ afterEach(async () => {
   hooks.afterWrite = null;
   hooks.beforeWrite = null;
   hooks.beforePut = null;
+  hooks.afterPut = null;
   hooks.onReceipt = null;
   hooks.recreated = null;
   for (const step of cleanup.splice(0).reverse()) await step();
@@ -166,13 +170,23 @@ describe("a project folder swapped while the history is at work", () => {
   it("drops a first baseline read partly from a swapped folder, so the original never gets its bytes", async () => {
     const { projectDir, historyRoot, moved, swap, texts } = unopened();
     let puts = 0;
-    hooks.beforePut = () => {
-      if (++puts === 2) swap();
+    let finishFirstCopy = () => {};
+    const firstCopyDone = new Promise<void>((resolveCopy) => {
+      finishFirstCopy = resolveCopy;
+    });
+    hooks.afterPut = finishFirstCopy;
+    hooks.beforePut = async () => {
+      const copy = ++puts;
+      if (copy === 1) return;
+      // Wait until the first read handle is closed so NTFS allows the directory move.
+      await firstCopyDone;
+      if (copy === 2) swap();
     };
     await expect(openProjectHistory({ projectDir, historyRoot })).rejects.toThrow(
       HistoryClosedError,
     );
     hooks.beforePut = null;
+    hooks.afterPut = null;
 
     const original = await openProjectHistory({ projectDir: moved, historyRoot });
     cleanup.push(() => original.close());

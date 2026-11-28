@@ -29,7 +29,7 @@ import {
   affectsProjectSignature,
   listProjectFiles,
 } from "../helpers/projectSignature.js";
-import { openBlobStore, readBlob, type BlobStore } from "./blobStore.js";
+import { isSettling, openBlobStore, readBlob, SETTLE_MS, type BlobStore } from "./blobStore.js";
 import { isUncopied, uncopiedOnlyHashes } from "./uncopied.js";
 import { pruneGoneProjectHistoriesDaily } from "./pruneHistories.js";
 import {
@@ -212,6 +212,32 @@ const statKey = (file: { size: number; mtimeMs: number; ctimeMs: number }, swept
     ? ""
     : `${file.size}:${file.mtimeMs}:${file.ctimeMs}`;
 
+type Copied = { hash: string } | "gone" | "changing";
+const ADOPT_RETRY_AT_MOST_MS = 30_000;
+
+/** Owed until a whole copy is recorded, the file is gone or history closes; retryNow waits for a fresh try. */
+interface Adoption {
+  firstTry: Promise<unknown>;
+  ended: Promise<void>;
+  retryNow(): Promise<void>;
+}
+
+const FIRST_COPY_SLOTS_IN_PROCESS = 4;
+let firstCopiesRunning = 0;
+const firstCopiesWaiting: (() => void)[] = [];
+
+async function inFirstCopySlot<T>(copy: () => Promise<T>): Promise<T> {
+  if (firstCopiesRunning < FIRST_COPY_SLOTS_IN_PROCESS) firstCopiesRunning += 1;
+  else await new Promise<void>((yours) => firstCopiesWaiting.push(yours));
+  try {
+    return await copy();
+  } finally {
+    const next = firstCopiesWaiting.shift();
+    if (next) next();
+    else firstCopiesRunning -= 1;
+  }
+}
+
 const MEDIA_LEDGER = ".media/manifest.jsonl";
 const KEPT_HIDDEN_PATHS = new Set<string>([...STUDIO_SIGNATURE_MANIFEST_PATHS, MEDIA_LEDGER]);
 
@@ -358,7 +384,7 @@ class Engine {
   outside: Group | null = null;
   /** A coalescing claim, open until another key, its idle timer, an operation, a window, or another write. */
   claimed: { group: Group; key: string; timer?: NodeJS.Timeout } | null = null;
-  adopting = new Map<string, Promise<void>>();
+  adopting = new Map<string, Adoption>();
   /** Per path and hash an API write left, the hash of the bytes it replaced, until walked or written past. */
   overwritten = new Map<string, Map<string, string>>();
   stopHearing: (() => void) | undefined;
@@ -535,12 +561,12 @@ class Engine {
   async takeInUnnamedLedger(): Promise<void> {
     const named = (path: string) =>
       this.log.entries.some((entry) => entry.files.some((file) => file.path === path));
-    const listed = () => historyFiles(this.dir).some((file) => file.path === MEDIA_LEDGER);
-    const hash =
-      this.log.baseline.has(MEDIA_LEDGER) || named(MEDIA_LEDGER) || !listed()
-        ? null
-        : await this.storeIfPresent(MEDIA_LEDGER);
-    if (hash !== null) this.log.baseline.set(MEDIA_LEDGER, hash);
+    const ledger = historyFiles(this.dir).find((file) => file.path === MEDIA_LEDGER);
+    if (ledger && !this.log.baseline.has(MEDIA_LEDGER) && !named(MEDIA_LEDGER)) {
+      const copied = await this.storeIfPresent(MEDIA_LEDGER);
+      if (typeof copied === "object") this.log.baseline.set(MEDIA_LEDGER, copied.hash);
+      else if (copied === "changing") this.adoptMediaInBackground([ledger], this.now());
+    }
     this.log.keepsLedger = true;
     this.persistLog();
   }
@@ -548,26 +574,36 @@ class Engine {
   async firstOpen(): Promise<void> {
     const sweptAt = this.now();
     const files = historyFiles(this.dir);
-    for (const file of files.filter((file) => file.size <= COPY_LATER_ABOVE_BYTES)) {
-      const hash = await this.storeIfPresent(file.path);
-      if (this.whereFolder() !== "here") throw this.replaced();
-      if (hash !== null) this.tracked.set(file.path, { hash, stat: statKey(file, sweptAt) });
-    }
+    const copied = files.filter((file) => file.size <= COPY_LATER_ABOVE_BYTES);
+    const hashes = await Promise.allSettled(
+      copied.map((file) => inFirstCopySlot(() => this.storeIfPresent(file.path))),
+    );
+    // Nothing names these copies until the log below is written, so one look at the end covers the whole copy.
+    if (this.whereFolder() !== "here") throw this.replaced();
+    const owed: ListedFile[] = [];
+    copied.forEach((file, i) => {
+      const result = hashes[i]!;
+      if (result.status === "rejected") throw result.reason;
+      if (result.value === "changing") owed.push(file);
+      else if (result.value !== "gone")
+        this.tracked.set(file.path, { hash: result.value.hash, stat: statKey(file, sweptAt) });
+    });
     this.log.baseline = this.manifest();
     this.log.keepsLedger = true;
     this.persistLog();
     this.saveStatCache();
     this.adoptMediaInBackground(
-      files.filter((file) => file.size > COPY_LATER_ABOVE_BYTES),
+      [...owed, ...files.filter((file) => file.size > COPY_LATER_ABOVE_BYTES)],
       sweptAt,
     );
   }
 
   adoptMediaInBackground(files: ListedFile[], sweptAt: number): void {
-    let copied = Promise.resolve();
+    let turn: Promise<unknown> = Promise.resolve();
     for (const file of files) {
-      copied = copied.then(() => this.adopt(file, sweptAt));
-      this.adopting.set(file.path, copied);
+      const adoption = this.adopt(file, sweptAt, turn);
+      turn = adoption.firstTry;
+      this.adopting.set(file.path, adoption);
     }
     this.saveAdopting();
   }
@@ -579,27 +615,65 @@ class Engine {
     replaceFileAtomically(file, JSON.stringify([...this.adopting.keys()]), 0o644);
   }
 
-  async adopt(file: ListedFile, sweptAt: number) {
+  /** A file still changing stays named until a whole copy of it lands; the next open retries it. */
+  adopt(file: ListedFile, sweptAt: number, turn: Promise<unknown>): Adoption {
+    let asked: Array<() => void> = [];
+    let wake = () => {};
+    const tryOnce = async () => {
+      const served = asked;
+      asked = [];
+      const tried = await this.tryAdopting(file, sweptAt);
+      for (const answer of served) answer();
+      return tried === "over";
+    };
+    const firstTry = turn.then(tryOnce);
+    const ended = firstTry.then(async (done) => {
+      for (let tries = 1; !done && !this.closing; tries += 1) {
+        const ms = Math.min(SETTLE_MS * 2 ** tries, ADOPT_RETRY_AT_MOST_MS);
+        if (!asked.length)
+          await new Promise<void>((retry) => {
+            const timer = setTimeout(retry, ms);
+            timer.unref?.();
+            wake = () => {
+              clearTimeout(timer);
+              retry();
+            };
+          });
+        done = this.closing !== undefined || (await tryOnce());
+      }
+    });
+    const retryNow = () => {
+      const next = new Promise<void>((answer) => asked.push(answer));
+      wake();
+      return Promise.race([ended, next]);
+    };
+    return { firstTry, ended, retryNow };
+  }
+
+  async tryAdopting(file: ListedFile, sweptAt: number): Promise<"over" | "changing"> {
     try {
-      if (this.whereFolder() !== "here") return;
-      const stored = await this.storeIfPresent(file.path);
-      await this.queue(async () => {
+      if (this.whereFolder() !== "here") return "over";
+      const copied = await this.storeIfPresent(file.path);
+      return await this.queue(async () => {
         // Still named for the next open until recorded, so a failed record is never logged as added.
-        await this.recordAdopted(file, sweptAt, stored);
+        if ((await this.recordAdopted(file, sweptAt, copied)) === "changing") return "changing";
         this.adopting.delete(file.path);
         this.saveAdopting();
+        return "over";
       });
     } catch (error) {
       if (!(error instanceof HistoryClosedError)) this.options.onError?.(error);
+      return "over";
     }
   }
 
-  async recordAdopted(file: ListedFile, sweptAt: number, stored: string | null) {
-    if (stored === null || this.whereFolder() !== "here") return;
+  async recordAdopted(file: ListedFile, sweptAt: number, first: Copied): Promise<Copied> {
+    if (typeof first === "string" || this.whereFolder() !== "here") return first;
     // A prune that ran while this copy waited for the queue may have taken its bytes.
-    const kept = this.blobs.has(stored) || isUncopied(file.path, file.size);
-    const hash = kept ? stored : await this.storeIfPresent(file.path);
-    if (hash === null) return;
+    const kept = this.blobs.has(first.hash) || isUncopied(file.path, file.size);
+    const copied = kept ? first : await this.storeIfPresent(file.path);
+    if (typeof copied === "string") return copied;
+    const { hash } = copied;
     const change = { path: file.path, before: null, after: hash };
     const found = this.overwrittenBy(change, undefined, new Set());
     const start = found && this.blobs.has(found) ? found : hash;
@@ -608,6 +682,7 @@ class Engine {
     if (start !== hash) addChange(this.outsideGroup(), file.path, start, hash);
     this.persistLog(baselineRecord(this.log));
     this.saveStatCache();
+    return copied;
   }
 
   manifest(): Manifest {
@@ -643,7 +718,7 @@ class Engine {
    * Takes in every write since the last sweep and files each change to its writer. ponytail: always the whole
    * project (a stat per file, a hash only when the stat moved); per-path sweeps if projects reach tens of thousands.
    */
-  async sweep(): Promise<void> {
+  async sweep(asItStands: "every" | ReadonlySet<string> = new Set()): Promise<void> {
     // A folder moved or removed was not emptied, and another project at its path is none of this history's.
     if (this.whereFolder() !== "here") return;
     const sweptAt = this.now();
@@ -670,8 +745,20 @@ class Engine {
       ...removed,
       ...seen.map((file) => ({ at: appearedAt(file), path: file.path, file })),
     ].sort((a, b) => a.at - b.at);
+    // An emptied file may be a save not yet written; a window's write, a claimed path and an undo take it as it is.
+    const waitsForQuiet = (path: string, file: ListedFile, at: number) =>
+      file.size === 0 &&
+      asItStands !== "every" &&
+      !asItStands.has(path) &&
+      isSettling(file, sweptAt) &&
+      !this.windows.some((open) => takesWrite(open, at));
     let changed = false;
+    let waiting = false;
     for (const { at, path, file } of events) {
+      if (file && waitsForQuiet(path, file, at)) {
+        waiting = true;
+        continue;
+      }
       if (file) {
         changed = (await this.observe(path, statKey(file, sweptAt), at)) || changed;
         continue;
@@ -683,16 +770,19 @@ class Engine {
       changed = true;
     }
     if (changed) this.saveStatCache();
+    if (waiting) this.sweepIn(SETTLE_MS);
   }
 
-  /** The file's hash once copied in; null when it was removed before the copy (the next sweep records that). */
-  async storeIfPresent(path: string): Promise<string | null> {
+  /** The file's hash once copied in, or why there is none: gone, or still changing through every read. */
+  async storeIfPresent(path: string): Promise<Copied> {
     try {
       const abs = join(this.dir, path);
       const { size } = await stat(abs);
-      return await (isUncopied(path, size) ? this.blobs.reference(abs) : this.blobs.put(abs));
+      if (isUncopied(path, size)) return { hash: await this.blobs.reference(abs) };
+      const hash = await this.blobs.put(abs);
+      return hash === null ? "changing" : { hash };
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return "gone";
       throw error;
     }
   }
@@ -701,8 +791,9 @@ class Engine {
     const known = this.tracked.get(path) ?? { hash: null, stat: null };
     if (stat && known.stat === stat) return false;
     const heard = this.overwritten.get(path);
-    const hash = await this.storeIfPresent(path);
-    if (hash === null || this.whereFolder() !== "here") return false;
+    const copied = await this.storeIfPresent(path);
+    if (typeof copied === "string" || this.whereFolder() !== "here") return false;
+    const { hash } = copied;
     this.tracked.set(path, { hash, stat });
     this.forgetWritesBefore(path, hash, heard);
     if (known.hash !== hash) await this.record(path, known.hash, hash, at);
@@ -730,7 +821,7 @@ class Engine {
     paths: readonly string[],
     { coalesceKey, idleMs, overwrote = {}, targets = [] }: ClaimOptions,
   ): Promise<{ id: string } | null> {
-    await this.sweep();
+    await this.sweep(new Set(paths.map((path) => this.logPath(path))));
     const taken = await this.takeClaimed(who, paths, overwrote);
     if (!taken.length) return this.claimNothing(coalesceKey);
     const held = this.heldFor(coalesceKey, taken);
@@ -977,7 +1068,7 @@ class Engine {
 
   /** Before an operation or a window: every write is filed and every pending change committed, in write order. */
   async settle(): Promise<void> {
-    await this.sweep();
+    await this.sweep("every");
     await this.commitClaim();
     await this.commitPending();
   }
@@ -987,10 +1078,15 @@ class Engine {
     const absolute = resolve(this.dir, path);
     if (this.notedTimer || !affectsProjectSignature(this.dir, absolute)) return;
     if (!isHistoryPath(relative(this.dir, absolute).split(sep).join("/"))) return;
+    this.sweepIn(20);
+  }
+
+  sweepIn(ms: number): void {
+    if (this.notedTimer || this.closed) return;
     this.notedTimer = setTimeout(() => {
       this.notedTimer = null;
       this.background(() => this.sweep());
-    }, 20);
+    }, ms);
     this.notedTimer.unref?.();
   }
 
@@ -1292,7 +1388,7 @@ class Engine {
           options.exclusive === true,
         ),
       claim: async (who, label, paths, options = {}) => {
-        await Promise.all(paths.map((path) => this.adopting.get(this.logPath(path))));
+        await Promise.all(paths.map((path) => this.adopting.get(this.logPath(path))?.retryNow()));
         return this.queue(() => this.claimNow(who, label, paths, options));
       },
       noteChange: (path) => {
@@ -1363,7 +1459,9 @@ class Engine {
       close: () =>
         (this.closing ??= (async () => {
           // A copy cut short would leave its media out of the baseline, so a change made while closed is lost.
-          await Promise.all(this.adopting.values());
+          const owed = [...this.adopting.values()];
+          for (const adoption of owed) void adoption.retryNow();
+          await Promise.all(owed.map((adoption) => adoption.ended));
           if (this.notedTimer) clearTimeout(this.notedTimer);
           this.stopHearing?.();
           const settled = this.queue(() => this.settleAll());

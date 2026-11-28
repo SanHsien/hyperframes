@@ -902,7 +902,7 @@ describe("openProjectHistory", () => {
     const { history, write, projectDir, has } = await project({ "index.html": "v1" });
     const entry = await change(history, you, "Second", () => write("index.html", "v2"));
     const alias = join(tempDir("hf-history-alias-"), "alias");
-    symlinkSync(projectDir, alias);
+    symlinkSync(projectDir, alias, process.platform === "win32" ? "junction" : "dir");
 
     for (const dir of [join(projectDir, "archive"), join(alias, "archive"), projectDir])
       await expect(history.checkout(entry.id, "after", dir)).rejects.toThrow("outside the project");
