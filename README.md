@@ -104,3 +104,7 @@ docs/                       專案與維護架構文件
 
 本專案以 [Apache License 2.0](LICENSE) 釋出。
 原始創作歸屬於 HeyGen 及 `heygen-com/hyperframes` 貢獻者團隊，詳見 [NOTICE.md](NOTICE.md)。
+
+---
+
+[![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/SanHsien)
