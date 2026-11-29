@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import { parseHTML } from "linkedom";
 import { ensureHfIds } from "@hyperframes/parsers/hf-ids";
+import { parseGsapScriptAcorn } from "@hyperframes/parsers/gsap-parser-acorn";
 import {
   closeSync,
   existsSync,
@@ -1869,9 +1870,9 @@ const tl = gsap.timeline({ paused: true });
     });
     expect(response.status).toBe(200);
     const saved = readFileSync(join(projectDir, "comp.html"), "utf8");
-    expect(parseHTML(saved).document.querySelector("script")?.textContent).toContain(
-      "label <\\/ScRiPt> label",
-    );
+    const script = parseHTML(saved).document.querySelector("script")?.textContent ?? "";
+    expect(script).not.toMatch(/<\/script/i);
+    expect(parseGsapScriptAcorn(script).animations[0]?.ease).toBe("label </ScRiPt> label");
   });
 
   it("update-from-property updates a fromTo start value in place", async () => {

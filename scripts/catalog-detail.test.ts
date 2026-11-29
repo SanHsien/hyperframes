@@ -20,6 +20,44 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+function snippetHelpers(file: string, section: string, exports: string): unknown {
+  const source = readFileSync(new URL(`../docs/snippets/${file}`, import.meta.url), "utf8");
+  const start = `// >>> ${section}`;
+  const end = `// <<< ${section}`;
+  const code = source.split(start)[1]?.split(end)[0];
+  assert.ok(code, `Missing ${section} in ${file}`);
+  return new Function(`${code}\nreturn ${exports};`)();
+}
+
+test("catalog preview encodes page markup as JSON and keeps declared primitive values", () => {
+  const { scriptJson, declaredValues } = snippetHelpers(
+    "catalog-detail.jsx",
+    "preview values",
+    "{ scriptJson, declaredValues }",
+  ) as {
+    scriptJson: (value: unknown) => string;
+    declaredValues: (value: unknown, ids: Set<string>) => object;
+  };
+  const title = "Tom's <span> & caption";
+  const selected = declaredValues(
+    { title, enabled: true, position: 12, list: [1], invalid: Infinity, stray: "ignored" },
+    new Set(["title", "enabled", "position", "list", "invalid"]),
+  );
+  const encoded = scriptJson(selected);
+  assert.doesNotMatch(encoded, /[<>&]/);
+  assert.deepEqual(JSON.parse(encoded), { title, enabled: true, position: 12 });
+});
+
+test("catalog install command keeps the variables in one quoted JSON argument", () => {
+  const varsArgument = snippetHelpers("install-command.jsx", "vars argument", "varsArgument") as (
+    raw: string,
+  ) => string;
+  const title = "It's a caption";
+  const args = varsArgument(JSON.stringify({ title, speed: 2, "bad key": "ignored", object: {} }));
+  assert.match(args, /^ --vars '[^']+'$/);
+  assert.deepEqual(JSON.parse(args.slice(" --vars '".length, -1)), { title, speed: 2 });
+});
+
 /**
  * The geometry, read out of the snippet and evaluated.
  *
