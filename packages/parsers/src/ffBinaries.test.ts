@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 type FfBinariesModule = typeof import("./ffBinaries.js");
@@ -75,13 +75,12 @@ describe("findFfBinary", () => {
     expect(findFfBinary("ffmpeg")).toBe(resolve("/tools/ffmpeg.exe"));
   });
 
-  it("discovers a Windows binary in a Unicode current directory without decoding console output", async () => {
+  it("discovers a Windows binary in a Unicode PATH directory without decoding console output", async () => {
     delete process.env.HYPERFRAMES_FFMPEG_PATH;
     Object.defineProperty(process, "platform", { value: "win32", configurable: true });
-    process.env.PATH = "";
     const unicodeDirectory = "/用户/工具";
+    process.env.PATH = unicodeDirectory;
     const ffmpegPath = join(unicodeDirectory, "ffmpeg.exe");
-    vi.spyOn(process, "cwd").mockReturnValue(unicodeDirectory);
     const execFileSync = vi.fn();
     vi.resetModules();
     vi.doMock("node:child_process", () => ({
@@ -98,8 +97,29 @@ describe("findFfBinary", () => {
     });
     const { findFfBinary } = await importFresh();
 
-    expect(findFfBinary("ffmpeg")).toBe(ffmpegPath);
+    expect(findFfBinary("ffmpeg")).toBe(resolve(ffmpegPath));
     expect(execFileSync).not.toHaveBeenCalled();
+  });
+
+  it("ignores Windows binaries in the working directory and relative PATH entries", async () => {
+    delete process.env.HYPERFRAMES_FFMPEG_PATH;
+    Object.defineProperty(process, "platform", { value: "win32", configurable: true });
+    const project = resolve(tmpdir(), "shared-project");
+    vi.spyOn(process, "cwd").mockReturnValue(project);
+    process.env.PATH = [".", "tools"].join(delimiter);
+    const untrusted = [join(project, "ffmpeg.exe"), join("tools", "ffmpeg.exe")];
+    vi.resetModules();
+    vi.doMock("node:fs", () => {
+      const mocked = {
+        existsSync: (candidate: string) => untrusted.includes(candidate),
+        accessSync: () => {},
+        constants: { X_OK: 1 },
+      };
+      return { ...mocked, default: mocked };
+    });
+    const { findFfBinary } = await importFresh();
+
+    expect(findFfBinary("ffmpeg")).toBeUndefined();
   });
 
   it("falls back to scanning PATH when which/where fails", async () => {

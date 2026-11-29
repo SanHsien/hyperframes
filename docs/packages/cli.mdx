@@ -1930,6 +1930,10 @@ It reports CLI version, Node.js, CPU, memory, disk, the extracted-frame cache,
 the archive extractor, `/dev/shm` on Linux, environment, whisper-cpp, local TTS
 and BGM models, FFmpeg, FFprobe, Chrome, and Docker.
 
+On Windows, FFmpeg and FFprobe discovery ignores the working directory and
+relative entries in `PATH`. Use an absolute `PATH` entry or set
+`HYPERFRAMES_FFMPEG_PATH` and `HYPERFRAMES_FFPROBE_PATH` explicitly.
+
 If FFmpeg cannot start, its diagnostic includes the exit code when available,
 otherwise the OS error code (such as `ENOENT` or `EACCES`), otherwise the signal
 (such as `SIGKILL`). On Windows, the runtime DLL installation hint still applies.
