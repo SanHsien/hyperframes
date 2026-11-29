@@ -154,6 +154,28 @@ function assertSafeTarget(destDir: string, target: string): void {
   }
 }
 
+const PROJECT_CONFIG_FILES = new Set(["package.json", "hyperframes.json", "hyperframes.lock.json"]);
+
+function isReservedConfigFile(file: string, type: RegistryItem["type"]): boolean {
+  if (file === ".gitkeep") return false;
+  if (file === ".gitignore" && type === "hyperframes:example") return false;
+  return file.startsWith(".") || (type !== "hyperframes:example" && PROJECT_CONFIG_FILES.has(file));
+}
+
+function assertContentTarget(target: string, type: RegistryItem["type"]): void {
+  const parts = target.toLowerCase().split(/[\\/]/);
+  const file = parts.pop() ?? "";
+  if ([...parts, file].some((part) => /~\d+(?:\.|$)/.test(part))) {
+    throw new Error(`Unsafe target "${target}": Windows short names are not allowed.`);
+  }
+  if (parts.some((part) => part.startsWith("."))) {
+    throw new Error(`Unsafe target "${target}": hidden directories are reserved.`);
+  }
+  if (isReservedConfigFile(file, type)) {
+    throw new Error(`Unsafe target "${target}": configuration files are reserved.`);
+  }
+}
+
 /** A component's pasteable markup: the file whose declared defaults `--vars` edits. */
 function isInstalledComponentSnippet(item: RegistryItem, file: FileTarget): boolean {
   return item.type === "hyperframes:component" && file.target.toLowerCase().endsWith(".html");
@@ -258,6 +280,7 @@ export interface PreparedItem {
   root: string;
   outcomes: FileOutcome[];
   force: boolean;
+  type: RegistryItem["type"];
 }
 
 /** Fetch and check every file of an item without writing, so a caller can refuse a whole plan. */
@@ -275,7 +298,7 @@ export async function prepareItem(
   }
 
   const root = registryRoot(destDir);
-  validatePhysicalTargets(root, item.files);
+  validatePhysicalTargets(root, item.files, item.type);
   const record = readInstallRecord(root);
   const budget = { remainingBytes: 512 * 1024 * 1024 };
 
@@ -284,11 +307,17 @@ export async function prepareItem(
   );
   const invalid = outcomes.flatMap((o) => o.vars?.invalid ?? []);
   if (invalid.length > 0) throw new InvalidVariableValuesError(invalid);
-  return { root, outcomes, force: options.force ?? false };
+  return { root, outcomes, force: options.force ?? false, type: item.type };
 }
 
 /** Write a prepared item and record what landed. */
-export function publishItem({ root, outcomes: prepared, force }: PreparedItem): InstallResult {
+export function publishItem({
+  root,
+  outcomes: prepared,
+  force,
+  type,
+}: PreparedItem): InstallResult {
+  validatePhysicalTargets(root, prepared, type);
   // Read now, not at prepare time: another item published in between has recorded its own files.
   const record = readInstallRecord(root);
   // Asked again at write time: a save made while the rest of the plan downloaded is still an edit.
@@ -327,7 +356,11 @@ export function publishItem({ root, outcomes: prepared, force }: PreparedItem): 
   };
 }
 
-function validatePhysicalTargets(root: string, files: FileTarget[]): void {
+function validatePhysicalTargets(
+  root: string,
+  files: ReadonlyArray<Pick<FileTarget, "target">>,
+  type: RegistryItem["type"],
+): void {
   const targets = new Set<string>();
   const aliasKey = (path: string): string =>
     process.platform === "win32" || process.platform === "darwin"
@@ -335,7 +368,9 @@ function validatePhysicalTargets(root: string, files: FileTarget[]): void {
       : path;
   const recordKey = aliasKey(registryTargetPath(root, INSTALL_RECORD));
   for (const file of files) {
+    assertContentTarget(file.target, type);
     const path = registryTargetPath(root, file.target);
+    assertContentTarget(relative(root, path), type);
     const key = aliasKey(path);
     if (targets.has(key) || key === recordKey)
       throw new Error("Unsafe target: duplicate or reserved install record");

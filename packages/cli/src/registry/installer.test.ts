@@ -61,6 +61,53 @@ describe("hasLocalEdits", () => {
 });
 
 describe("installItem", () => {
+  it.each([".tool/settings.json", "assets/.env", "package.json", "ASSET~1.json"])(
+    "refuses registry configuration target %s",
+    async (path) => {
+      const dir = project();
+      const configured = { ...item, files: [{ ...item.files[0]!, target: path }] };
+      await expect(installItem(configured, { destDir: dir, force: true })).rejects.toThrow(
+        /Unsafe target/,
+      );
+      expect(existsSync(join(dir, path))).toBe(false);
+    },
+  );
+
+  it("refuses an allowed-looking directory that resolves to hidden project configuration", async () => {
+    const dir = project();
+    mkdirSync(join(dir, ".tool"));
+    symlinkSync(join(dir, ".tool"), join(dir, "components"), "junction");
+    await expect(installItem(item, { destDir: dir, force: true })).rejects.toThrow(/Unsafe target/);
+    expect(existsSync(join(dir, ".tool/data-chart.html"))).toBe(false);
+  });
+
+  it("checks the configuration destination again before publishing a prepared item", async () => {
+    const dir = project();
+    const prepared = await prepareItem(item, { destDir: dir, force: true });
+    mkdirSync(join(dir, ".tool"));
+    symlinkSync(join(dir, ".tool"), join(dir, "components"), "junction");
+
+    expect(() => publishItem(prepared)).toThrow(/Unsafe target/);
+    expect(existsSync(join(dir, ".tool/data-chart.html"))).toBe(false);
+  });
+
+  it("allows example metadata and .gitkeep", async () => {
+    const dir = project();
+    const example: RegistryItem = {
+      ...item,
+      type: "hyperframes:example",
+      dimensions: { width: 1920, height: 1080 },
+      duration: 10,
+      files: ["package.json", ".gitignore", "assets/.gitkeep"].map((path) => ({
+        path,
+        target: path,
+        type: "hyperframes:asset",
+      })),
+    };
+    await installItem(example, { destDir: dir, force: true });
+    expect(example.files.every((file) => existsSync(join(dir, file.target)))).toBe(true);
+  });
+
   it("rejects a target directory symlink that escapes the project even with force", async () => {
     const dir = project();
     const outside = project();

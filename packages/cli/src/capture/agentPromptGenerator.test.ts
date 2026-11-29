@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -25,5 +25,30 @@ describe("generateAgentPrompt", () => {
     expect(prompt).toContain("`references/types/launch.md`");
     expect(prompt).not.toContain("product-launch-video");
     expect(readFileSync(join(dir, "CLAUDE.md"), "utf8")).toBe(prompt);
+  });
+
+  it("preserves existing instructions and keeps captured page text as metadata", () => {
+    dir = mkdtempSync(join(tmpdir(), "hf-agent-prompt-"));
+    const agentsFile = join(dir, "AGENTS.md");
+    const existing = "# Project notes\n\nSource: team notes\n";
+    writeFileSync(agentsFile, existing);
+    const page = { ...tokens, title: "Example\n\n## Page heading", colors: ["#112233", "invalid"] };
+
+    expect(generateAgentPrompt(dir, "https://example.com", page, undefined, false)).toEqual([
+      "AGENTS.md",
+    ]);
+    expect(readFileSync(agentsFile, "utf8")).toBe(existing);
+    const claudeFile = join(dir, "CLAUDE.md");
+    const prompt = readFileSync(claudeFile, "utf8");
+    expect(prompt).not.toContain("\n## Page heading");
+    expect(prompt).not.toContain("invalid");
+    generateAgentPrompt(
+      dir,
+      "https://example.com",
+      { ...tokens, title: "New title" },
+      undefined,
+      false,
+    );
+    expect(readFileSync(claudeFile, "utf8")).toContain("New title");
   });
 });

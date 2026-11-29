@@ -379,10 +379,10 @@ export async function captionImagesWithGemini(
         if (!vertexProject || !vertexServiceAccount) return geminiCaptions;
         let credentials: Record<string, unknown>;
         try {
-          credentials = JSON.parse(vertexServiceAccount) as Record<string, unknown>;
-        } catch {
+          credentials = parseVertexCredentials(vertexServiceAccount);
+        } catch (error) {
           warnings.push(
-            "HYPERFRAMES_VERTEX_SERVICE_ACCOUNT is not valid JSON; skipped vision captioning.",
+            error instanceof Error ? error.message : "Invalid Vertex service-account key.",
           );
           internalError = true;
           reportOutcome();
@@ -784,4 +784,42 @@ export function generateAssetDescriptions(
   }
 
   return [...videoLines, ...captionedLines, ...uncaptionedLines, ...svgLines, ...fontLines];
+}
+
+const GOOGLE_TOKEN_URIS = new Set([
+  "https://oauth2.googleapis.com/token",
+  "https://accounts.google.com/o/oauth2/token",
+]);
+const CREDENTIAL_SOURCE_FIELDS = [
+  "credential_source",
+  "service_account_impersonation_url",
+  "source_credentials",
+  "executable",
+];
+
+function isServiceAccountKey(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== "object" || !("type" in value)) return false;
+  if (value.type !== "service_account") return false;
+  if ("token_uri" in value) {
+    if (typeof value.token_uri !== "string" || !GOOGLE_TOKEN_URIS.has(value.token_uri))
+      return false;
+  }
+  return !CREDENTIAL_SOURCE_FIELDS.some((field) => Object.hasOwn(value, field));
+}
+
+function parseVertexCredentials(raw: string): Record<string, unknown> {
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    throw new Error(
+      "HYPERFRAMES_VERTEX_SERVICE_ACCOUNT is not valid JSON; skipped vision captioning.",
+    );
+  }
+  if (!isServiceAccountKey(value)) {
+    throw new Error(
+      "HYPERFRAMES_VERTEX_SERVICE_ACCOUNT is not a service-account key; skipped vision captioning.",
+    );
+  }
+  return value;
 }

@@ -499,6 +499,27 @@ describe("captionImagesWithGemini — Vertex AI provider", () => {
     vi.stubEnv("HYPERFRAMES_VERTEX_SERVICE_ACCOUNT", SERVICE_ACCOUNT);
   }
 
+  it.each([
+    { type: "external_account" },
+    { type: "service_account", token_uri: "https://example.invalid/token" },
+    { type: "service_account", credential_source: {} },
+  ])(
+    "refuses unsupported Vertex credential settings before opening an SDK client",
+    async (overrides) => {
+      const dir = makeProjectWithImages();
+      dirs.push(dir);
+      vertexEnv();
+      vi.stubEnv(
+        "HYPERFRAMES_VERTEX_SERVICE_ACCOUNT",
+        JSON.stringify({ ...JSON.parse(SERVICE_ACCOUNT), ...overrides }),
+      );
+      const warnings: string[] = [];
+      await expect(captionImagesWithGemini(dir, () => {}, warnings)).resolves.toEqual({});
+      expect(warnings.join(" ")).toContain("not a service-account key");
+      expect(clientOptions).toHaveLength(0);
+    },
+  );
+
   it("prefers a service account over a bare API key, and authenticates against the project", async () => {
     // A deployment can hold a Gemini key that is present but rejected. Every request then
     // returns empty text, so the capture reports "Captioned N/N" followed by "0 images
