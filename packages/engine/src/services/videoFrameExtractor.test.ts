@@ -13,7 +13,7 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import {
@@ -1465,6 +1465,19 @@ describe.skipIf(!HAS_FFMPEG)("video frame extraction format", () => {
     const frame = result.extracted[0]!.framePaths.get(0)!;
     expect(frame.startsWith(outDir)).toBe(true);
     expect(existsSync(frame)).toBe(true);
+  });
+
+  it("stores a video ID containing a separator as one directory inside the output root", async () => {
+    const outputDir = join(FIXTURE_DIR, "id-path");
+    const result = await extractAllVideoFrames(
+      [{ ...fixtureVideo(), id: "scene/clip" }],
+      FIXTURE_DIR,
+      { fps: 1, outputDir },
+    );
+    expect(result.errors).toEqual([]);
+    const extracted = result.extracted[0]!;
+    expect(dirname(extracted.outputDir)).toBe(outputDir);
+    expect(dirname(extracted.framePaths.get(0)!)).toBe(extracted.outputDir);
   });
 
   it("keeps the rightmost 8 columns of a 1080-wide (16n + 8) jpg extraction", async () => {

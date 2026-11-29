@@ -25,13 +25,15 @@ import {
   checkOutputResolutionCompatibility,
   type CanvasResolution,
 } from "@hyperframes/core";
-import type {
-  AudioElement,
-  ExtractedFrames,
-  ImageElement,
-  ParallelProgress,
-  VideoElement,
+import {
+  mediaIdPathSegment,
+  type AudioElement,
+  type ExtractedFrames,
+  type ImageElement,
+  type ParallelProgress,
+  type VideoElement,
 } from "@hyperframes/engine";
+import { decodedUrlPath } from "@hyperframes/parsers/asset-paths";
 import type { CompiledComposition } from "../htmlCompiler.js";
 import { defaultLogger, type ProducerLogger } from "../../logger.js";
 import { isPathInside } from "../../utils/paths.js";
@@ -160,7 +162,17 @@ export function writeCompiledArtifacts(
   writeFileSync(join(compileDir, "index.html"), compiled.html, "utf-8");
 
   for (const [srcPath, html] of compiled.subCompositions) {
-    const outPath = join(compileDir, srcPath);
+    const decodedPath = decodedUrlPath(srcPath);
+    const outPath = join(compileDir, decodedPath);
+    if (
+      outPath === compileDir ||
+      !isPathInside(join(compileDir, srcPath), compileDir) ||
+      !isPathInside(outPath, compileDir) ||
+      (process.platform === "win32" && /[<>:"|?*\p{Cc}]/u.test(decodedPath))
+    ) {
+      console.warn(`[Render] Skipping sub-composition with unsafe path: ${srcPath}`);
+      continue;
+    }
     mkdirSync(dirname(outPath), { recursive: true });
     writeFileSync(outPath, html, "utf-8");
   }
@@ -643,7 +655,7 @@ export function materializeExtractedFramesForCompiledDir(
     const resolvedOut = pathModule.resolve(ext.outputDir);
     if (isPathInside(resolvedOut, resolvedCompiledDir, { pathModule })) continue;
 
-    const linkPath = pathModule.join(compiledFrameRoot, ext.videoId);
+    const linkPath = pathModule.join(compiledFrameRoot, mediaIdPathSegment(ext.videoId));
     if (!fileSystem.existsSync(linkPath)) {
       fileSystem.mkdirSync(pathModule.dirname(linkPath), { recursive: true });
       stageExtractedFrameDir(
