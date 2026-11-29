@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { commandWordIndex, openShortcutArgv } from "./projectShortcut.js";
+import { commandWordIndex, openShortcutArgv, registrySearchArgv } from "./projectShortcut.js";
 
 const commands = new Set(["open", "render", "lint"]);
 const cwd = mkdtempSync(join(tmpdir(), "hf-shortcut-"));
@@ -57,4 +57,20 @@ describe("commandWordIndex", () => {
   ] as const)("%j -> %i", (argv, index) => {
     expect(commandWordIndex(argv)).toBe(index);
   });
+});
+
+describe("registrySearchArgv", () => {
+  it("forwards the search query and its options to catalog", () => {
+    expect(registrySearchArgv(["--verbose", "registry", "search", "intro", "--json"])).toEqual([
+      "--verbose",
+      "catalog",
+      "intro",
+      "--json",
+    ]);
+  });
+
+  it.each([["registry"], ["./registry", "search"], ["--", "registry", "search"]])(
+    "keeps directory shortcuts and positional arguments intact with %j",
+    (...argv) => expect(registrySearchArgv(argv)).toEqual(argv),
+  );
 });

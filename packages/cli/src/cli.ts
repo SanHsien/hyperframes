@@ -101,7 +101,7 @@ import {
   type CommandResult,
 } from "./utils/commandResult.js";
 import { registerRunningCli } from "./utils/runningCli.js";
-import { commandWordIndex, openShortcutArgv } from "./utils/projectShortcut.js";
+import { commandWordIndex, openShortcutArgv, registrySearchArgv } from "./utils/projectShortcut.js";
 
 registerRunningCli();
 
@@ -184,7 +184,7 @@ const commandLoaders = {
 // `hyperframes <dir>` is `hyperframes open <dir>`; every later read of the command sees `open`.
 process.argv = [
   ...process.argv.slice(0, 2),
-  ...openShortcutArgv(argv, new Set(Object.keys(commandLoaders))),
+  ...openShortcutArgv(registrySearchArgv(argv), new Set(Object.keys(commandLoaders))),
 ];
 argv = process.argv.slice(2);
 

@@ -8,6 +8,12 @@ export function commandWordIndex(argv: readonly string[]): number {
   return end >= 0 && index >= end ? -1 : index;
 }
 
+export function registrySearchArgv(argv: readonly string[]): readonly string[] {
+  const at = commandWordIndex(argv);
+  if (at < 0 || argv[at] !== "registry" || argv[at + 1] !== "search") return argv;
+  return [...argv.slice(0, at), "catalog", ...argv.slice(at + 2)];
+}
+
 /** `hyperframes <dir>` is `hyperframes open <dir>`; a known command wins over a folder of the same name. */
 export function openShortcutArgv(
   argv: readonly string[],
