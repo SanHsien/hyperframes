@@ -141,6 +141,10 @@ gh repo set-default --view
 
 `033af40b2`（2026-11-29）採用 #7565／#7572，修正秒數與檔案大小的進位顯示，並在 Lint 查找音訊檔之前辨識其它 Windows 網路分享。CLI 格式化 26 項、Lint 82 項、Parser 39 項通過，Parser 2 項因平台或符號連結權限跳過。網路根測試只解析路徑，未連線實際 Windows 分享。同一提交保留無媒體變數項目的快速路徑，以及上述 2 fps 整合測試。
 
+`eaed94490`（2026-11-30）採用 #7551。CLI 預覽優先使用打包的 Studio。自用 checkout 可繼續使用同一份來源，其他專案須以 `HYPERFRAMES_LOCAL_STUDIO=1` 啟用本機 Studio。Registry 回歸測試用正規路徑比對解開後的 Windows 暫存目錄，涵蓋 GitHub runner 曾回報的 `RUNNER~1` 路徑差異。CLI 預覽及 registry 安裝共 85 項測試通過。
+
+`f26b3f5ca`（2026-11-30）採用 #7553。具專案權杖的沙盒預覽可載入允許的字型或模組，既有來源和路徑閘門仍適用。Studio server 路由 33 項、Studio 側欄 26 項通過，兩套件通過型別檢查。側欄使用 DOM 模擬器，本輪尚無實際瀏覽器驗收。
+
 ## 接受、不改契約
 
 | ID  | 嚴重度 | 處理                                   |
