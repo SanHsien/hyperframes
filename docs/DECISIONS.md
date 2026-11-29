@@ -1584,4 +1584,10 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 
 ## 2026-11-29：CLI 執行檔與來源防護（#7511）
 
-部分採用 `84c7d02a1`。先限制 Windows 自動搜尋（`b3f774452`）及 Python 模組來源（`ff9440a4e`）。Registry 快取以完整來源分開，沒有來源記錄的舊快取重新抓取（`b21d9ddee`）。Whisper 僅在固定提交相符時編譯（`b18d5bfb1`）。Media Use 沿用啟動中的 CLI，專案環境檔僅能載入允許的設定（`da6f81f7d`、`e10b973d7`）。截至本段仍待審 Skills 安裝、registry 安裝和擷取。驗收見 [REVIEW.md](https://github.com/SanHsien/hyperframes/blob/main/REVIEW.md)。
+分段採用 `84c7d02a1`。先限制 Windows 自動搜尋（`b3f774452`）及 Python 模組來源（`ff9440a4e`）。Registry 快取以完整來源分開，沒有來源記錄的舊快取重新抓取（`b21d9ddee`）。Whisper 僅在固定提交相符時編譯（`b18d5bfb1`）。Media Use 沿用啟動中的 CLI，專案環境檔僅能載入允許的設定（`da6f81f7d`、`e10b973d7`）。
+
+`e4a2d92f6` 固定全域 Skills 安裝器的 npm 版號及執行目錄。Skills 本體維持 fork 文件指定的 upstream `main` 更新方式。上游差異中的 release ref 隨既有 #7013／#7120 版本對齊項目保留。`7646b3ef8` 完成 registry 寫入、擷取代理指引及 Google 服務帳戶防護。驗收見 [REVIEW.md](https://github.com/SanHsien/hyperframes/blob/main/REVIEW.md)。
+
+## 2026-11-29：SVG 的 CSS 換行（#7512）
+
+部分採用 `24508ce2d`。`4e40089c7` 在 SVG 清理時依瀏覽器的 CSS 規則先正規化換行，再解讀跳脫值。Media Use 產物以修正後的 Windows 相容產生器重建。#7512 其餘文件範例、GSAP、lint 與 registry 來源仍待審。
