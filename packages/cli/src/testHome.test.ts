@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -32,13 +33,14 @@ describe("the CLI test run", () => {
 
     await fetchRegistryManifest(registry);
 
-    const slug = registry.replace(/[^a-zA-Z0-9]/g, "_");
-    const cacheFile = (home: string) =>
-      join(home, ".hyperframes", "cache", `${slug}__registry.json`);
-    const leaked = existsSync(cacheFile(userInfo().homedir));
-    rmSync(cacheFile(userInfo().homedir), { force: true });
-    expect(existsSync(cacheFile(homedir()))).toBe(true);
-    expect(leaked).toBe(false);
+    const source = `${registry}/registry.json`;
+    const hash = createHash("sha256").update(source).digest("hex");
+    const cacheFile = (home: string) => join(home, ".hyperframes", "cache", `${hash}.json`);
+    expect(JSON.parse(readFileSync(cacheFile(homedir()), "utf8"))).toMatchObject({
+      source,
+      data: manifest,
+    });
+    expect(existsSync(cacheFile(userInfo().homedir))).toBe(false);
   });
 
   // A cold cache write from each spawned CLI held Windows runs past the spawn timeout (scripts/test-home.mjs).
