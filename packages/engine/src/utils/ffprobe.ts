@@ -12,7 +12,7 @@ import {
   videoStreamHasAlpha,
 } from "@hyperframes/parsers/media-alpha";
 import { urlInputArgs } from "./urlInput.js";
-import { decodableAudioStream } from "@hyperframes/parsers/media-streams";
+import { decodableAudioStream, misstatesPcmByteRate } from "@hyperframes/parsers/media-streams";
 import { runFfmpeg } from "./runFfmpeg.js";
 import { FFPROBE_PATH_ENV, getFfprobeBinary } from "./ffmpegBinaries.js";
 import { ManagedChildProcess } from "./managedChildProcess.js";
@@ -1319,20 +1319,6 @@ async function probeAudioMetadata(filePath: string, signal?: AbortSignal): Promi
     audioStream: audioStreamIndex,
     ...(misstatesPcmByteRate(audioStream) ? { misstatedByteRate: true } : {}),
   };
-}
-
-function misstatesPcmByteRate(stream: FFProbeStream): boolean {
-  const declared = Number(stream.bit_rate);
-  const { channels, bits_per_sample: bits } = stream;
-  const rate = Number(stream.sample_rate);
-  return Boolean(
-    stream.codec_name?.startsWith("pcm_") &&
-    declared &&
-    channels &&
-    bits &&
-    rate &&
-    declared !== rate * channels * bits,
-  );
 }
 
 /** Chrome's media time 0 is the earliest of these; a stream starting later plays that much in. */
