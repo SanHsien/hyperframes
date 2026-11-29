@@ -1588,6 +1588,8 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 
 `e4a2d92f6` 固定全域 Skills 安裝器的 npm 版號及執行目錄。Skills 本體維持 fork 文件指定的 upstream `main` 更新方式。上游差異中的 release ref 隨既有 #7013／#7120 版本對齊項目保留。`7646b3ef8` 完成 registry 寫入、擷取代理指引及 Google 服務帳戶防護。驗收見 [REVIEW.md](https://github.com/SanHsien/hyperframes/blob/main/REVIEW.md)。
 
-## 2026-11-29：SVG 的 CSS 換行（#7512）
+## 2026-11-29：SVG、lint、GSAP、型錄與 registry 防護（#7512）
 
-部分採用 `24508ce2d`。`4e40089c7` 在 SVG 清理時依瀏覽器的 CSS 規則先正規化換行，再解讀跳脫值。Media Use 產物以修正後的 Windows 相容產生器重建。#7512 其餘文件範例、GSAP、lint 與 registry 來源仍待審。
+分段採用 `24508ce2d`。`4e40089c7` 在 SVG 清理時依瀏覽器的 CSS 規則先正規化換行，再解讀跳脫值，Media Use 產物以修正後的 Windows 相容產生器重建。`5439849ac` 限制 lint 掃描，`22e5d9cd8` 在兩種 GSAP 寫入器以相同方式序列化字串並檢查數值。
+
+`2e3be566c` 將型錄變數作為資料處理，並用 JSON 的 Unicode 跳脫保存單引號，讓命令的 JSON 維持一個參數。`876784060` 固定 registry CDN 版號並檢查託管來源的路徑。驗收見 [REVIEW.md](https://github.com/SanHsien/hyperframes/blob/main/REVIEW.md)。
