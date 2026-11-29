@@ -1609,3 +1609,13 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 採用 #7534、#7523、#7549（`53de17070`）。Windows UNC 根名稱比對相容既有 namespace 拼法。Registry 保留專案自訂素材目錄、現有範例安裝和根目錄的 `TEMPLATE.md` 說明。Studio 保留明確允許的 Studio 記錄及媒體目錄，套用新政策時沿用 fork 的獨占上傳。
 
 同一提交採用 #7526 及 #7541。Vitest 逐檔隔離 CLI 狀態，WAV 在 PCM 位元速率不符時用時間戳裁切。各套件的驗收及跳過項見 [REVIEW.md](https://github.com/SanHsien/hyperframes/blob/main/REVIEW.md)。
+
+## 2026-11-29：第 1、2 批渲染項目裁決
+
+- #7436／#7498 延後成組採用。上游調整 Safari 對長影片的預載與開始點，並補上播放或 seek 期間不重設 `src`。fork 缺少 #6666 的 `mediaLoadFailure.ts`，預載和代理來源的實作亦有分歧。重新評估時要驗證實際 Safari 的網路請求、播放與拖曳進度。
+- 採用 #7529／#7530（`a01bb76fa`）。根組合可在探測前套用影片或音訊變數，子組合依實例設定仍交由瀏覽器探測。文件說明顯式時長與靜音的優先順序。
+- #7521 延後採用。工作包含 probe 頁面延後驗證、跨擷取工作階段共用靜態畫格，以及讓驗證活動延後首幀 watchdog。fork 已限制單次驗證最多 15 秒，且會為每次擷取重試重開 watchdog 視窗。重訪時須以多 worker 的長片實測首幀時間、驗證失敗回退與擷取重試。
+- #5820 延後採用。它新增 SDR MP4 4:4:4 的選用輸出，牽涉編碼格式、透明背景預設、Studio 設定與分散式合約。重訪時須以 FFprobe 驗證輸出色度和像素格式，並覆蓋既有 SDR MP4、PNG、WebM、MOV 與 HDR 路徑。
+- #7548 延後採用。它新增選用的 `strictVariables`、瀏覽器宣告檢查與 `VARIABLES_INVALID` 回覆，還會改變同步、串流和分散式結果。fork 目前缺少上游的公開錯誤代碼 helper。重訪時須讓各路由使用同一個驗證結果，並覆蓋空變數、CLI 既有行為及兩版 render plan。
+
+第 3 批採用 #7565／#7572（`033af40b2`）。CLI 先四捨五入再選單位，Lint 音訊探測沿用現有 Windows 網路根政策。#7554 的瀏覽器 probe 說明在 fork 已緊鄰對應函式，保留原文。
