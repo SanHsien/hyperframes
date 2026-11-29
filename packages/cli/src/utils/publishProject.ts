@@ -6,6 +6,7 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   type Stats,
   statSync,
 } from "node:fs";
@@ -21,6 +22,7 @@ import { isAuthError } from "../auth/errors.js";
 import { envCredentialVar, isTokenExpired, type ResolvedCredential } from "../auth/resolver.js";
 import { refreshIfNeeded } from "../cloud/auth.js";
 import { writeProjectLink } from "./projectLink.js";
+import { isEnvOrGitPath, isPrivateCompositionFile } from "./privateProjectFile.js";
 
 const IGNORED_DIRS = new Set([".git", "node_modules", "dist", ".next", "coverage"]);
 const IGNORED_FILES = new Set([".DS_Store", "Thumbs.db"]);
@@ -300,7 +302,11 @@ export function uploadTimeoutMs(byteLength: number): number {
 // see projectIgnore) must go through the ignore matcher instead of
 // short-circuiting here.
 function shouldIgnoreSegment(segment: string): boolean {
-  return IGNORED_DIRS.has(segment) || IGNORED_FILES.has(segment);
+  return IGNORED_DIRS.has(segment) || IGNORED_FILES.has(segment) || isEnvOrGitPath(segment);
+}
+
+function isPublishableFile(projectDir: string, path: string): boolean {
+  return !isPrivateCompositionFile(projectDir, path) && statSync(path).isFile();
 }
 
 function collectProjectFiles(
@@ -313,17 +319,14 @@ function collectProjectFiles(
     if (shouldIgnoreSegment(entry.name)) continue;
     const absolutePath = join(currentDir, entry.name);
     const relativePath = relative(rootDir, absolutePath).replaceAll("\\", "/");
-    if (!relativePath) continue;
-
-    if (entry.isDirectory()) {
-      if (matcher.ignores(`${relativePath}/`)) continue;
+    const directory = entry.isDirectory();
+    if (matcher.ignores(directory ? `${relativePath}/` : relativePath)) continue;
+    if (directory) {
       collectProjectFiles(rootDir, absolutePath, paths, matcher);
       continue;
     }
 
-    if (!statSync(absolutePath).isFile()) continue;
-    if (matcher.ignores(relativePath)) continue;
-    paths.push(relativePath);
+    if (isPublishableFile(rootDir, absolutePath)) paths.push(relativePath);
   }
 }
 
@@ -415,6 +418,15 @@ function addExternalAsset(ctx: ExternalAssetContext, absPath: string): string {
   return archivePath;
 }
 
+function isExcludedReference(ctx: ExternalAssetContext, rel: string, path: string): boolean {
+  return (
+    !rel ||
+    ctx.fileContents.has(rel) ||
+    rel.split("/").some(shouldIgnoreSegment) ||
+    isPrivateCompositionFile(ctx.absProjectDir, path)
+  );
+}
+
 /** Ships a referenced in-project file the ignore rules skipped, resolved from its folder or the root. */
 function includeReferencedProjectFile(
   ctx: ExternalAssetContext,
@@ -427,7 +439,7 @@ function includeReferencedProjectFile(
     const absPath = candidate.replace(/[?#].*$/, "");
     if (!isPathInside(absPath, ctx.absProjectDir)) continue;
     const rel = relative(ctx.absProjectDir, absPath).replaceAll("\\", "/");
-    if (!rel || ctx.fileContents.has(rel) || rel.split("/").some(shouldIgnoreSegment)) return;
+    if (isExcludedReference(ctx, rel, absPath)) return;
     if (!existsSync(absPath)) continue;
     if (statSync(absPath).isFile()) {
       ctx.fileContents.set(rel, stageFile(absPath, ctx.onDiskMinBytes));
@@ -456,6 +468,7 @@ function archiveTargetOf(
   }
   try {
     if (!existsSync(absPath) || !statSync(absPath).isFile()) return undefined;
+    if (isEnvOrGitPath(absPath) || isEnvOrGitPath(realpathSync(absPath))) return undefined;
   } catch {
     return undefined;
   }

@@ -17,28 +17,49 @@ import { PLAN_PROJECT_DIR_SKIP_SEGMENTS } from "./plan.js";
 // Bump when the hashed set changes so uploads cached under an older scheme are never reused.
 const SITE_ID_SCHEME = "site-v2\0";
 const READ_CHUNK_BYTES = 256 * 1024;
+// Env files hold the author's keys; no composition loads one, so none is uploaded.
+const ENV_FILE = /^\.env([._-].*|rc)?$/i;
+
+function isPrivateSitePath(path: string): boolean {
+  const segments = path.toLowerCase().split(/[\\/]/);
+  return segments.includes(".git") || ENV_FILE.test(segments.at(-1) ?? "");
+}
+
+function readSiteEntry(path: string, relativePath: string, isLink: boolean) {
+  try {
+    if (isLink && isPrivateSitePath(realpathSync(path))) return undefined;
+    return statSync(path);
+  } catch (err) {
+    throw new Error(`[listSiteFiles] cannot read ${relativePath} (dangling symlink?)`, {
+      cause: err,
+    });
+  }
+}
+
+function skipSiteEntry(name: string, relativeDir: string): boolean {
+  return (
+    isPrivateSitePath(name) || (relativeDir === "" && PLAN_PROJECT_DIR_SKIP_SEGMENTS.has(name))
+  );
+}
 
 /**
  * The files a site upload ships, as `/`-separated paths under `projectDir`. Symlinks are followed
  * (root included), top-level {@link PLAN_PROJECT_DIR_SKIP_SEGMENTS} are left out as the plan stage
- * does, and a dangling symlink throws.
+ * does, env files and Git data are left out at every depth, and a dangling symlink throws.
  */
 export function listSiteFiles(projectDir: string): string[] {
   const files: string[] = [];
   const ancestors = new Set([realpathSync(projectDir)]);
   function walk(dir: string, rel: string): void {
-    for (const name of readdirSync(dir).sort()) {
-      if (rel === "" && PLAN_PROJECT_DIR_SKIP_SEGMENTS.has(name)) continue;
+    const entries = new Map(
+      readdirSync(dir, { withFileTypes: true }).map((entry) => [entry.name, entry]),
+    );
+    for (const name of [...entries.keys()].sort()) {
+      if (skipSiteEntry(name, rel)) continue;
       const full = join(dir, name);
       const relPath = rel === "" ? name : `${rel}/${name}`;
-      let stat;
-      try {
-        stat = statSync(full);
-      } catch (err) {
-        throw new Error(`[listSiteFiles] cannot read ${relPath} (dangling symlink?)`, {
-          cause: err,
-        });
-      }
+      const stat = readSiteEntry(full, relPath, entries.get(name)!.isSymbolicLink());
+      if (!stat) continue;
       if (stat.isFile()) {
         files.push(relPath);
       } else if (stat.isDirectory()) {

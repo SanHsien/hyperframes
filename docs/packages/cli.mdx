@@ -1030,6 +1030,9 @@ npx hyperframes present [dir] --port 3004
 editor, just playback. Same flags, `--port` defaults to 3003, plus `--proxy` /
 `--no-proxy`.
 
+Both commands exclude environment files, Git metadata, and private HyperFrames
+records from the files available to the composition.
+
 ### `publish`
 
 Upload the project and get back a stable `hyperframes.studio` URL.
@@ -1052,6 +1055,10 @@ npx hyperframes publish --space <space-id>
 `publish` zips the project, uploads it, and prints a URL that resolves to stored
 content — so it keeps working after the CLI exits. No local server stays alive,
 and no tunnel is opened.
+
+The archive excludes environment files, Git metadata, and private HyperFrames
+records even when the composition references them or `.hyperframesignore`
+tries to include them.
 
 You can publish while signed out. The printed URL then carries a claim token:
 whoever opens it on `hyperframes.studio` can sign in, claim the project, and keep
