@@ -1572,4 +1572,8 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 
 ## 2026-11-29：CLI 私有檔案及升級寫入（#7509）
 
-部分採用 `c96ff540c` 至 `f39e3447c`。發佈封存同時檢查初始列舉與參照補收，維持一般外部媒體打包。分散式清單另外檢查 Git 目錄連接。專案升級沿用 core 的原子檔案替換，並以 Windows 硬連結驗證既有檔案不被覆寫。Snapshot 的受控下載以及 Lambda 銷毀的堆疊確認分開評估。驗收見 [REVIEW.md](https://github.com/SanHsien/hyperframes/blob/main/REVIEW.md)。
+分三次採用 `c96ff540c`。`f39e3447c` 讓發佈封存同時檢查初始列舉與參照補收，保留一般外部媒體打包。分散式清單另外檢查 Git 目錄連接。專案升級沿用 core 的原子檔案替換，並以 Windows 硬連結驗證既有檔案不被覆寫。`e654ad367` 讓 Snapshot 透過 Engine 下載遠端影片，同一次擷取共用下載結果。`bd5e806dd` 要求 Lambda 保存的堆疊名稱精確相符，目標倉庫名稱異常時在呼叫 AWS 前停止。驗收見 [REVIEW.md](https://github.com/SanHsien/hyperframes/blob/main/REVIEW.md)。
+
+## 2026-11-29：Studio 預覽與 Windows 路徑（#7510）
+
+部分採用 `b8bb49190`。`57b7658f0` 在檔案系統操作前攔截其他 Windows 網路共用或裝置上的路徑，並比對延伸格式 UNC 的共用名稱。`489be1b51` 在既有 #7492 的預覽標頭之上加入縮圖來源閘門和 `Vary`，以校驗後的檔名建立子組合和縮圖路徑。驗收見 [REVIEW.md](https://github.com/SanHsien/hyperframes/blob/main/REVIEW.md)。

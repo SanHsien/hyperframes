@@ -12,7 +12,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import type { StudioApiAdapter } from "../types.js";
 import { STUDIO_MANUAL_EDITS_PATH } from "../helpers/manualEditsRenderScript.js";
@@ -22,6 +22,7 @@ import { STUDIO_MOTION_PATH } from "../helpers/studioMotionRenderScript.js";
 import { thumbnailGenerationCoordinator } from "./thumbnailGenerationCoordinator.js";
 import { requestSubPath } from "../helpers/requestSubPath.js";
 import {
+  isLinkFreeWithinProject,
   isProjectRootMissing,
   mkdirWithinProject,
   projectRelativePath,
@@ -43,6 +44,7 @@ export function pruneThumbnailCache(
   protectedPaths: ReadonlySet<string>,
   now = Date.now(),
 ): void {
+  if (!isLinkFreeWithinProject(dirname(cacheDir), cacheDir)) return;
   let entries: Dirent[];
   try {
     entries = readdirSync(cacheDir, { withFileTypes: true });
@@ -219,7 +221,9 @@ export function registerThumbnailRoutes(api: Hono, adapter: StudioApiAdapter): v
         new Set([...thumbnailGenerationCoordinator.protectedKeys(), cachePath]),
       );
     }
-    const cached = readFileOnce(cachePath);
+    const cached = isLinkFreeWithinProject(project.dir, cachePath)
+      ? readFileOnce(cachePath)
+      : "not-a-file";
     if (typeof cached === "object") {
       return new Response(new Uint8Array(cached.data), {
         headers: { "Content-Type": contentType, "Cache-Control": "no-cache" },
@@ -266,6 +270,7 @@ export function registerThumbnailRoutes(api: Hono, adapter: StudioApiAdapter): v
             // but never file them under a signature they do not prove.
             return generated;
           }
+          if (!isLinkFreeWithinProject(project.dir, cacheDir)) return generated;
           mkdirWithinProject(project.dir, cacheDir);
           writeThumbnailAtomically(cachePath, generated);
           return generated;

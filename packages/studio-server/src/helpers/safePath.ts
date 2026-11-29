@@ -1,6 +1,10 @@
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
-import { readdirSync, type Dirent } from "node:fs";
-import { realpath, resolveWithinProject as resolveInProject } from "@hyperframes/core/safe-path";
+import { lstatSync, readdirSync, type Dirent } from "node:fs";
+import {
+  mkdirWithinProject,
+  realpath,
+  resolveWithinProject as resolveInProject,
+} from "@hyperframes/core/safe-path";
 import { RENDER_TEMP_DIR } from "@hyperframes/core/project-folders";
 import { STUDIO_MANUAL_EDITS_PATH } from "./manualEditsRenderScript.js";
 import { STUDIO_MOTION_PATH } from "./studioMotionRenderScript.js";
@@ -26,6 +30,25 @@ export function resolveWithinProject(base: string, relativePath: string): string
 /** Use a checked file's project-relative spelling in preview documents and cache keys. */
 export function projectRelativePath(base: string, file: string): string {
   return relative(base, file).split(sep).join("/");
+}
+
+/** Tool-owned folders must not redirect writes or sweeps through a link inside the project. */
+export function isLinkFreeWithinProject(root: string, target: string): boolean {
+  const inside = relative(root, target);
+  if (inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside)) return false;
+  let path = root;
+  for (const name of inside.split(sep).filter(Boolean)) {
+    path = join(path, name);
+    const entry = lstatSync(path, { throwIfNoEntry: false });
+    if (entry?.isSymbolicLink()) return false;
+    if (!entry?.isDirectory()) break;
+  }
+  return true;
+}
+
+export function mkdirOwnedWithinProject(root: string, dir: string): void {
+  if (!isLinkFreeWithinProject(root, dir)) throw new Error(`A link stands in for a folder: ${dir}`);
+  mkdirWithinProject(root, dir);
 }
 
 /** The real path; for a path not there (yet, or any more), the nearest existing folder's real path plus the rest. */
