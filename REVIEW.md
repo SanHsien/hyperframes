@@ -151,6 +151,10 @@ gh repo set-default --view
 
 `04e079324`（2026-11-30）採用 #7590。預覽 iframe 從 DOM 移除後暫停等候，重新掛載時從完整時間開始；新 iframe 仍未就緒時維持原本的失敗處理。兩項回歸在原程式均提前逾時，修正後 5 個 Studio 套件檔共 118 項測試通過。測試使用 Happy DOM，本機 Node 26 以 `--no-experimental-webstorage` 讓 Happy DOM 提供儲存功能。
 
+`29316122f`（2026-11-30）採用 #7610 的明確 `registry search` 指令。轉換在專案目錄捷徑之前，讓 repo 有 `registry` 目錄時仍能搜尋，並保留裸目錄參數。參數解析 22 項通過，在 repo 根目錄執行 `registry search --help` 與 `catalog --help` 得到相同輸出。
+
+`f0c263e8a`（2026-11-30）補修 Registry 的 Windows 測試。上輪 runner 的 `realpathSync` 仍保留 `RUNNER~1`，本次用 `realpathSync.native` 解析已寫檔案，再以專案相對路徑比對。Registry 及 CLI 參數測試共 48 項在本機通過。本機暫存目錄未使用 DOS 短路徑，runner 結果以新 CI 為準。
+
 ## 接受、不改契約
 
 | ID  | 嚴重度 | 處理                                   |
