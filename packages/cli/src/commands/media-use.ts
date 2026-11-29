@@ -1,5 +1,5 @@
 import { defineCommand } from "citty";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -68,6 +68,16 @@ export function mediaUseVerbFlags(verb: MediaUseVerb): string[] {
   return verb === "resolve" ? [] : [`--${verb}`];
 }
 
+export function mediaUseEngineEnv(
+  env: NodeJS.ProcessEnv,
+  entry = process.argv[1],
+): NodeJS.ProcessEnv {
+  const childEnv = { ...env };
+  delete childEnv.HYPERFRAMES_CLI_ENTRY;
+  if (entry && /\.[cm]?js$/i.test(entry)) childEnv.HYPERFRAMES_CLI_ENTRY = resolve(entry);
+  return childEnv;
+}
+
 type InvokeMediaUse = (verb: MediaUseVerb) => never;
 
 function invokeEngine(verb: MediaUseVerb): never {
@@ -79,6 +89,7 @@ function invokeEngine(verb: MediaUseVerb): never {
     [resolveMediaUseEnginePath(here), ...flag, ...passed],
     {
       stdio: "inherit",
+      env: mediaUseEngineEnv(process.env),
     },
   );
   if (result.error) throw result.error;

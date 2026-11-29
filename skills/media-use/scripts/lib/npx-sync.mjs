@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 
 function resolveNpxCliPath(env, pathExists) {
   const npmExecPath = env.npm_execpath;
@@ -31,6 +31,14 @@ export function resolveNpxInvocation(
   env = process.env,
   pathExists = existsSync,
 ) {
+  const entry = env.HYPERFRAMES_CLI_ENTRY;
+  if (argv[0] === "hyperframes" && entry && isAbsolute(entry)) {
+    return {
+      cmd: process.execPath,
+      args: [entry, ...argv.slice(1).map(String)],
+      opts: { stdio: "ignore", windowsHide: true, ...opts },
+    };
+  }
   const resolved =
     platform !== "win32"
       ? { cmd: "npx", args: argv, opts: { stdio: "ignore", ...opts } }

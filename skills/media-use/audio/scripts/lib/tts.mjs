@@ -17,7 +17,7 @@ import { fetchMedia } from "../../../scripts/lib/media-fetch.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { normalizeCloudAudio } from "./audio-normalize.mjs";
 import { heygenAuthHeaders, heygenCredential, heygenJSON, heygenMessage } from "./heygen.mjs";
 import { pythonInvocation } from "./python.mjs";
@@ -148,6 +148,14 @@ export function resolveSpawnCommand(
   env = process.env,
   pathExists = existsSync,
 ) {
+  const entry = env.HYPERFRAMES_CLI_ENTRY;
+  if (cmd === "npx" && args[0] === "hyperframes" && entry && isAbsolute(entry)) {
+    return {
+      cmd: process.execPath,
+      args: [entry, ...args.slice(1).map(String)],
+      opts: { stdio: "ignore", windowsHide: true, ...opts },
+    };
+  }
   if (cmd !== "npx" || platform !== "win32") {
     return { cmd, args, opts: { stdio: "ignore", ...opts } };
   }

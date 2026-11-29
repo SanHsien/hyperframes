@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { dirname, join, resolve } from "node:path";
 import { localTtsGenerate } from "./tts-local-provider.mjs";
 
 // Regression: on Windows, a bare "npx" is npx.cmd, which execFileSync cannot
@@ -12,8 +13,24 @@ const envWithNpxCli = {
   npm_execpath: "C:/Program Files/nodejs/node_modules/npm/bin/npm-cli.js",
   npm_node_execpath: "C:/Program Files/nodejs/node.exe",
 };
-const npxCliPath = "C:/Program Files/nodejs/node_modules/npm/bin/npx-cli.js";
+const npxCliPath = join(dirname(envWithNpxCli.npm_execpath), "npx-cli.js");
 const pathExists = (path) => path === npxCliPath;
+
+test("delegates directly to the running HyperFrames CLI", async () => {
+  const captured = [];
+  const entry = resolve("dist", "cli.js");
+  await localTtsGenerate(
+    "hello",
+    {},
+    "win32",
+    (cmd, args) => captured.push({ cmd, args }),
+    { HYPERFRAMES_CLI_ENTRY: entry },
+    () => false,
+  );
+  assert.equal(captured.length, 1);
+  assert.equal(captured[0].cmd, process.execPath);
+  assert.deepEqual(captured[0].args.slice(0, 3), [entry, "tts", "hello"]);
+});
 
 test("win32: routes the hyperframes tts call through node + npx-cli, never bare npx", async () => {
   const captured = [];

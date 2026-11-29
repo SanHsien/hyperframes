@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { dirname, join, resolve } from "node:path";
 import { resolveNpxInvocation } from "./npx-sync.mjs";
 
 // Coverage parity with tts-local-provider.test.mjs, for the whisper.cpp
@@ -11,11 +12,25 @@ const envWithNpxCli = {
   npm_execpath: "C:/Program Files/nodejs/node_modules/npm/bin/npm-cli.js",
   npm_node_execpath: "C:/Program Files/nodejs/node.exe",
 };
-const npxCliPath = "C:/Program Files/nodejs/node_modules/npm/bin/npx-cli.js";
+const npxCliPath = join(dirname(envWithNpxCli.npm_execpath), "npx-cli.js");
 const pathExists = (path) => path === npxCliPath;
 
 const WHISPER_ARGV = ["hyperframes", "transcribe", "C:\\media\\input.wav", "--dir", "C:\\work"];
 const WHISPER_OPTS = { stdio: ["ignore", "pipe", "pipe"], timeout: 1_800_000 };
+
+test("uses the running HyperFrames CLI for the synchronous fallback", () => {
+  const entry = resolve("dist", "cli.js");
+  const invocation = resolveNpxInvocation(
+    WHISPER_ARGV,
+    WHISPER_OPTS,
+    "win32",
+    { HYPERFRAMES_CLI_ENTRY: entry },
+    () => false,
+  );
+  assert.equal(invocation.cmd, process.execPath);
+  assert.deepEqual(invocation.args, [entry, ...WHISPER_ARGV.slice(1)]);
+  assert.equal(invocation.opts.timeout, WHISPER_OPTS.timeout);
+});
 
 test("win32: routes the whisper fallback through node + npx-cli, never bare npx", () => {
   const resolved = resolveNpxInvocation(

@@ -1,14 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import {
   createMediaUseCommand,
   MEDIA_USE_VERBS,
+  mediaUseEngineEnv,
   mediaUsePassthroughArgs,
   mediaUseVerbFlags,
   resolveMediaUseEnginePath,
 } from "./media-use.js";
+
+it("passes the running JavaScript CLI to the media engine", () => {
+  const env = { HYPERFRAMES_CLI_ENTRY: "inherited.js", TEST_ENV: "fixture" };
+  expect(mediaUseEngineEnv(env, "dist/cli.js")).toEqual({
+    HYPERFRAMES_CLI_ENTRY: resolve("dist/cli.js"),
+    TEST_ENV: "fixture",
+  });
+  expect(mediaUseEngineEnv(env, "src/cli.ts")).toEqual({ TEST_ENV: "fixture" });
+});
 
 function tempCommandDir(): string {
   return mkdtempSync(join(tmpdir(), "hyperframes-media-use-command-"));
