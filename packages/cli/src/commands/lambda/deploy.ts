@@ -16,8 +16,17 @@ import { stagePrebuiltHandler } from "./prebuiltHandler.js";
 import { fetchStackOutputs, locateSamTemplate, samDeploy } from "./sam.js";
 import { repoRoot } from "./repoRoot.js";
 import { DEFAULT_STACK_NAME, readStackOutputs, writeStackOutputs } from "./state.js";
-import { pushVideoImage, type VideoArch } from "./videoImage.js";
+import { pushVideoImage, videoRepositoryName, type VideoArch } from "./videoImage.js";
 import { warmFunction } from "./warm.js";
+
+function savedVideoRepository(stackName: string): string | undefined {
+  const saved = readStackOutputs(stackName);
+  const repositoryName = videoRepositoryName(stackName);
+  if (saved?.stackName === stackName && saved.videoRepository === repositoryName) {
+    return repositoryName;
+  }
+  return undefined;
+}
 
 export interface DeployArgs {
   stackName: string;
@@ -95,7 +104,7 @@ export async function runDeploy(args: Partial<DeployArgs> = {}): Promise<void> {
     reservedConcurrency: outputs.reservedConcurrency,
     videoFunctionName: outputs.videoFunctionName,
     // Back on x86 the repository outlives the video function, so destroy still needs its name.
-    videoRepository: video?.repositoryName ?? readStackOutputs(resolved.stackName)?.videoRepository,
+    videoRepository: video?.repositoryName ?? savedVideoRepository(resolved.stackName),
     deployedAt: new Date().toISOString(),
   });
 

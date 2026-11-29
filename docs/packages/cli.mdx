@@ -2651,6 +2651,8 @@ hyperframes lambda progress hf-render-abcd1234
 Runs `sam delete --no-prompts` and drops the local state file. The render S3
 bucket is configured with CloudFormation `Retain`, so it survives — empty and
 delete it via the console or AWS CLI if you want the storage back.
+Use the same capitalization for `--stack-name` as on deploy. If the saved video
+repository does not match the stack, the command stops before calling AWS.
 
 ### `lambda policies role | user | validate`
 

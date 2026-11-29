@@ -92,14 +92,20 @@ export function listStackNames(cwd: string = process.cwd()): string[] {
  */
 export function requireStack(stackName: string, cwd: string = process.cwd()): StackOutputs {
   const stack = readStackOutputs(stackName, cwd);
+  const path = stateFilePath(stackName, cwd);
   if (!stack) {
     const known = listStackNames(cwd);
     let hint = `Run \`hyperframes lambda deploy${stackName === DEFAULT_STACK_NAME ? "" : ` --stack-name=${stackName}`}\` first.`;
     if (known.length) {
       hint += ` Known stacks here: ${known.join(", ")}.`;
     }
+    console.error(`[hyperframes lambda] no stack state for "${stackName}" at ${path}. ${hint}`);
+    failCommand();
+  }
+  // CloudFormation names are case-sensitive even on a case-insensitive local disk.
+  if (stack.stackName !== stackName) {
     console.error(
-      `[hyperframes lambda] no stack state for "${stackName}" at ${stateFilePath(stackName, cwd)}. ${hint}`,
+      `[hyperframes lambda] The stack name in ${path} does not match "${stackName}". Use the exact name passed to deploy.`,
     );
     failCommand();
   }

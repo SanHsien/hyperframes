@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { StackOutputs } from "./state.js";
 
 const root = vi.hoisted(() => ({ value: undefined as string | undefined }));
 vi.mock("./repoRoot.js", () => ({ repoRoot: () => root.value }));
@@ -13,12 +14,16 @@ vi.mock("./sam.js", async (importOriginal) => ({
 }));
 vi.mock("./warm.js", () => ({ warmFunction: vi.fn() }));
 const written = vi.hoisted(() => [] as Record<string, unknown>[]);
+const readStackOutputs = vi.hoisted(() =>
+  vi.fn<() => Pick<StackOutputs, "stackName" | "videoRepository"> | null>(() => null),
+);
 vi.mock("./state.js", () => ({
   DEFAULT_STACK_NAME: "hf",
-  readStackOutputs: () => null,
+  readStackOutputs,
   writeStackOutputs: (outputs: Record<string, unknown>) => written.push(outputs) && "state.json",
 }));
-vi.mock("./videoImage.js", () => ({
+vi.mock("./videoImage.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./videoImage.js")>()),
   pushVideoImage: vi.fn(async () => ({ imageUri: "repo@sha256:a", repositoryName: "hf-video" })),
 }));
 
@@ -34,6 +39,7 @@ beforeEach(() => {
   vi.mocked(samDeploy).mockClear();
   vi.mocked(warmFunction).mockReset();
   vi.mocked(pushVideoImage).mockClear();
+  readStackOutputs.mockReset();
   written.length = 0;
   quiet = vi.spyOn(console, "log").mockImplementation(() => {});
 });
@@ -60,7 +66,10 @@ describe("runDeploy", () => {
     expect(samDeploy).not.toHaveBeenCalled();
   });
 
-  it("with --video-arch x86_64, deploys the checkout's template with no video function", async () => {
+  it.each([
+    ["hf-video", "hf-video"],
+    ["another-video", undefined],
+  ])("x86_64 deploy validates saved repository %s", async (saved, expected) => {
     dir = mkdtempSync(join(tmpdir(), "hf-deploy-checkout-"));
     const samDir = join(dir, "examples", "aws-lambda");
     mkdirSync(samDir, { recursive: true });
@@ -68,11 +77,13 @@ describe("runDeploy", () => {
     mkdirSync(join(dir, "packages", "aws-lambda", "dist"), { recursive: true });
     writeFileSync(join(dir, "packages", "aws-lambda", "dist", "handler.zip"), "zip");
     root.value = dir;
+    readStackOutputs.mockReturnValue({ stackName: "hf", videoRepository: saved });
 
     await runDeploy({ skipBuild: true, videoArch: "x86_64" });
     expect(vi.mocked(samDeploy).mock.calls[0]?.[0]).toMatchObject({ samDir });
     expect(vi.mocked(samDeploy).mock.calls[0]?.[0].videoImageUri).toBeUndefined();
     expect(pushVideoImage).not.toHaveBeenCalled();
+    expect(written[0]?.videoRepository).toBe(expected);
   });
 
   it("by default, deploys the pushed arm64 image and records its repository", async () => {

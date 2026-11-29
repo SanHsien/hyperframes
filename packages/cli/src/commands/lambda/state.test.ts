@@ -6,6 +6,7 @@ import {
   deleteStackOutputs,
   listStackNames,
   readStackOutputs,
+  requireStack,
   stateFilePath,
   type StackOutputs,
   writeStackOutputs,
@@ -63,5 +64,11 @@ describe("lambda state file", () => {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, "{ not json");
     expect(readStackOutputs("bad", workdir)).toBeNull();
+  });
+
+  it.each(["another-stack", "TEST"])("rejects state for %s in the test stack file", (stackName) => {
+    const path = writeStackOutputs(sample, workdir);
+    writeFileSync(path, JSON.stringify({ ...sample, stackName }));
+    expect(() => requireStack("test", workdir)).toThrow();
   });
 });

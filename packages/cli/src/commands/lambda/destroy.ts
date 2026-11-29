@@ -9,12 +9,15 @@
  * rather than re-implementing the empty-and-delete dance here.
  */
 
+import { createStagingDir } from "@hyperframes/core/atomic-file";
+import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { c } from "../../ui/colors.js";
 import { deleteStackOutputs, requireStack } from "./state.js";
 import { deleteEcrRepository, samDelete } from "./sam.js";
 import { repoRoot } from "./repoRoot.js";
+import { videoRepositoryName } from "./videoImage.js";
 
 export interface DestroyArgs {
   stackName: string;
@@ -23,22 +26,30 @@ export interface DestroyArgs {
 
 export async function runDestroy(args: DestroyArgs): Promise<void> {
   const stack = requireStack(args.stackName);
+  const repositoryName = stack.videoRepository;
+  if (repositoryName !== undefined && repositoryName !== videoRepositoryName(args.stackName)) {
+    throw new Error(
+      `[lambda] The saved video repository does not match stack "${args.stackName}".`,
+    );
+  }
   console.log(c.dim(`→ sam delete (stack=${stack.stackName} region=${stack.region})`));
   const root = repoRoot();
   const awsProfile = args.awsProfile ?? process.env.AWS_PROFILE;
   // Mirror deploy.ts's AWS_PROFILE env fallback — `AWS_PROFILE=prod
   // hyperframes lambda destroy` should hit the same account `deploy`
   // did, not the default credentials chain.
-  samDelete({
-    samDir: root ? join(root, "examples", "aws-lambda") : tmpdir(),
-    stackName: stack.stackName,
-    region: stack.region,
-    awsProfile,
-  });
-  if (stack.videoRepository) {
-    console.log(c.dim(`→ Deleting ECR repository ${stack.videoRepository}`));
+  const samDir = root
+    ? join(root, "examples", "aws-lambda")
+    : createStagingDir(tmpdir(), "hf-sam-");
+  try {
+    samDelete({ samDir, stackName: args.stackName, region: stack.region, awsProfile });
+  } finally {
+    if (!root) rmSync(samDir, { recursive: true, force: true });
+  }
+  if (repositoryName) {
+    console.log(c.dim(`→ Deleting ECR repository ${repositoryName}`));
     deleteEcrRepository({
-      repositoryName: stack.videoRepository,
+      repositoryName,
       region: stack.region,
       awsProfile,
     });
