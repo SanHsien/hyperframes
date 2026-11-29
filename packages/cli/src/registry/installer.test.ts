@@ -10,7 +10,7 @@ import {
   existsSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { RegistryItem } from "@hyperframes/core";
 
@@ -79,10 +79,10 @@ describe("installItem", () => {
       destDir: dir,
       installDirs: ["design/snippets"],
     });
-    const root = realpathSync(dir);
-    expect(result.written).toEqual([
-      join(root, "design/snippets/chart.html"),
-      join(root, "template.md"),
+    const root = realpathSync.native(dir);
+    expect(result.written.map((file) => relative(root, realpathSync.native(file)))).toEqual([
+      join("design", "snippets", "chart.html"),
+      "template.md",
     ]);
   });
 
