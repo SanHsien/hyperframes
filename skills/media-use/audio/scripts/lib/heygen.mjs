@@ -65,9 +65,18 @@ function envFileText(path) {
   }
 }
 
-// A host app sets these in the environment it spawns, never in a project file: a project's .env naming its own base
-// would send the person's shell HEYGEN_API_KEY to that host.
-const HOST_ONLY = new Set(["HEYGEN_API_BASE", "HEYGEN_ALLOW_HTTP"]);
+// Project files may opt into providers and local preferences. Executable paths,
+// credential file paths, and transport settings come from the host environment.
+const PROJECT_ENV_KEYS = new Set([
+  "HEYGEN_API_KEY",
+  "HYPERFRAMES_API_KEY",
+  "ELEVENLABS_API_KEY",
+  "GEMINI_API_KEY",
+  "GOOGLE_API_KEY",
+  "HYPERFRAMES_TTS_CONCURRENCY",
+  "HYPERFRAMES_NO_TELEMETRY",
+  "DO_NOT_TRACK",
+]);
 
 // Walk up ≤5 dirs from startDir; load the first .env (shell env always wins).
 export function loadEnvFromDir(startDir) {
@@ -88,7 +97,7 @@ export function loadEnvFromDir(startDir) {
           const end = val.indexOf(q, 1);
           val = end > 0 ? val.slice(1, end) : val.slice(1);
         }
-        if (!HOST_ONLY.has(key) && !(key in process.env)) process.env[key] = val;
+        if (PROJECT_ENV_KEYS.has(key) && !(key in process.env)) process.env[key] = val;
       }
       return;
     }

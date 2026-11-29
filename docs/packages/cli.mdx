@@ -669,6 +669,10 @@ ChatGPT subscription. Openverse, theSVG, GitHub, favicons, color grades, and the
 local generators cost nothing. `doctor` exits 1 only when ffmpeg, ffprobe, or the
 bundled sounds are missing; HeyGen problems are listed with a fix but do not fail it.
 
+The audio skill reads supported provider API keys and preferences from a project
+`.env`. Set executable paths, credential file paths, and API hosts in the host
+environment.
+
 `media-use` sends anonymous usage events — the media type, which source won, and
 whether it reused a file, never your intent text or paths — and honors the same
 opt-outs as [`telemetry`](#telemetry).

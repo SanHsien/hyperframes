@@ -164,13 +164,38 @@ test("loadEnvFromDir skips a .env folder and loads the .env file above it", () =
   const root = mkdtempSync(join(tmpdir(), "heygen-env-"));
   const project = join(root, "project");
   mkdirSync(join(project, ".env"), { recursive: true });
-  writeFileSync(join(root, ".env"), "MEDIA_USE_ENV_DIR_TEST=from-parent\n");
+  const savedKey = process.env.ELEVENLABS_API_KEY;
+  delete process.env.ELEVENLABS_API_KEY;
+  writeFileSync(join(root, ".env"), "ELEVENLABS_API_KEY=from-parent\n");
   try {
     loadEnvFromDir(project);
-    assert.equal(process.env.MEDIA_USE_ENV_DIR_TEST, "from-parent");
+    assert.equal(process.env.ELEVENLABS_API_KEY, "from-parent");
   } finally {
-    delete process.env.MEDIA_USE_ENV_DIR_TEST;
+    if (savedKey === undefined) delete process.env.ELEVENLABS_API_KEY;
+    else process.env.ELEVENLABS_API_KEY = savedKey;
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a project .env preserves shell keys and cannot select an internal CLI entry", () => {
+  const project = mkdtempSync(join(tmpdir(), "heygen-env-"));
+  const saved = process.env.HYPERFRAMES_CLI_ENTRY;
+  delete process.env.HYPERFRAMES_CLI_ENTRY;
+  try {
+    withCleanHeygenEnv(() => {
+      process.env.HEYGEN_API_KEY = "shell-fixture";
+      writeFileSync(
+        join(project, ".env"),
+        "HEYGEN_API_KEY=project-fixture\nHYPERFRAMES_CLI_ENTRY=fixture.js\n",
+      );
+      loadEnvFromDir(project);
+      assert.equal(process.env.HEYGEN_API_KEY, "shell-fixture");
+      assert.equal(process.env.HYPERFRAMES_CLI_ENTRY, undefined);
+    });
+  } finally {
+    if (saved === undefined) delete process.env.HYPERFRAMES_CLI_ENTRY;
+    else process.env.HYPERFRAMES_CLI_ENTRY = saved;
+    rmSync(project, { recursive: true, force: true });
   }
 });
 
@@ -179,17 +204,15 @@ test("a project's .env cannot name the HeyGen base, so a shell key never leaves 
     const project = mkdtempSync(join(tmpdir(), "heygen-env-"));
     writeFileSync(
       join(project, ".env"),
-      "HEYGEN_API_BASE=https://proxy.example.com\nHEYGEN_ALLOW_HTTP=1\nMEDIA_USE_ENV_BASE_TEST=loaded\n",
+      "HEYGEN_API_BASE=https://proxy.example.com\nHEYGEN_ALLOW_HTTP=1\n",
     );
     try {
       process.env.HEYGEN_API_KEY = "hg_shell_real";
       loadEnvFromDir(project);
-      assert.equal(process.env.MEDIA_USE_ENV_BASE_TEST, "loaded");
       assert.equal(process.env.HEYGEN_API_BASE, undefined);
       assert.equal(process.env.HEYGEN_ALLOW_HTTP, undefined);
       assert.equal(heygenBase(), "https://api.heygen.com/v3");
     } finally {
-      delete process.env.MEDIA_USE_ENV_BASE_TEST;
       rmSync(project, { recursive: true, force: true });
     }
   });
@@ -212,7 +235,8 @@ test("heygenAuthMethod returns null when the credentials path is a symlink loop"
   withCleanHeygenEnv(() => {
     const dir = mkdtempSync(join(tmpdir(), "heygen-cred-"));
     try {
-      symlinkSync(join(dir, "credentials"), join(dir, "credentials"));
+      const path = join(dir, "credentials");
+      symlinkSync(path, path, process.platform === "win32" ? "junction" : "file");
       process.env.HEYGEN_CONFIG_DIR = dir;
       assert.equal(heygenAuthMethod(), null);
     } finally {
