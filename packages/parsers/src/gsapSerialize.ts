@@ -280,7 +280,7 @@ export function serializeGsapAnimations(
   });
   // fallow-ignore-next-line complexity
   const lines = sorted.map((anim) => {
-    const selector = JSON.stringify(anim.targetSelector);
+    const selector = scriptJson(anim.targetSelector);
     const props: Record<string, number | string> = { ...anim.properties };
     if (anim.duration !== undefined) props.duration = anim.duration;
     if (anim.ease) props.ease = anim.ease;
@@ -294,7 +294,7 @@ export function serializeGsapAnimations(
         propsStr = propsStr.slice(0, -2) + `, ${extrasStr} }`;
       }
     }
-    const posStr = JSON.stringify(anim.position);
+    const posStr = scriptJson(anim.position);
     switch (anim.method) {
       case "set":
         // A global set is a base `gsap.set` — off the timeline, no position arg.
@@ -349,11 +349,22 @@ export function serializeGsapAnimations(
   ]);
 }
 
+/** Serialize JSON that can appear inside an HTML script element. */
+export function scriptJson(value: unknown): string {
+  return (JSON.stringify(value) ?? "undefined").replace(/<(\/script|!--)/gi, "\\u003c$1");
+}
+
+export function tweenMethodCode(method: string): GsapMethod {
+  if (method === "set" || method === "to" || method === "from" || method === "fromTo")
+    return method;
+  throw new TypeError(`Unsupported tween method: ${scriptJson(method)}`);
+}
+
 export function serializeValue(value: unknown): string {
   if (typeof value === "string" && value.startsWith("__raw:")) {
     return value.slice(6);
   }
-  if (typeof value === "string") return JSON.stringify(value);
+  if (typeof value === "string") return scriptJson(value);
   return String(value);
 }
 
@@ -364,7 +375,7 @@ export function plainPercentKey(percentage: number): string {
 }
 
 export function safeJsKey(key: string): string {
-  return /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(key) ? key : JSON.stringify(key);
+  return /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(key) ? key : scriptJson(key);
 }
 
 function serializeObject(obj: Record<string, number | string>): string {
@@ -677,11 +688,29 @@ function buildCubicPathEntries(
   return entries;
 }
 
+export function assertMotionPathNumbers(config: {
+  waypoints: Array<{ x: number; y: number }>;
+  segments: ArcPathSegment[];
+}): void {
+  const points = [
+    ...config.waypoints,
+    ...config.segments.flatMap(({ cp1, cp2 }) => [cp1, cp2].filter((point) => point !== undefined)),
+  ];
+  const numbers = [
+    ...points.flatMap(({ x, y }) => [x, y]),
+    ...config.segments.map(({ curviness }) => curviness ?? 1),
+  ];
+  if (!numbers.every(Number.isFinite)) {
+    throw new TypeError("Motion path coordinates and curviness must be finite numbers");
+  }
+}
+
 export function buildMotionPathObjectCode(config: {
   waypoints: Array<{ x: number; y: number }>;
   segments: ArcPathSegment[];
   autoRotate: boolean | number;
 }): string {
+  assertMotionPathNumbers(config);
   const { waypoints, segments, autoRotate } = config;
   const arSuffix = autoRotateSuffix(autoRotate);
   // GSAP's simple `path` array supports only ONE scalar `curviness` for the whole
