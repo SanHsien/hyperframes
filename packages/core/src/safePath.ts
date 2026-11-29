@@ -1,4 +1,4 @@
-import { resolve, sep, join, dirname, basename, relative, isAbsolute } from "node:path";
+import { resolve, sep, join, dirname, basename, relative, isAbsolute, parse } from "node:path";
 import { lstatSync, mkdirSync, realpathSync, statSync } from "node:fs";
 
 export function realpath(path: string): string {
@@ -27,6 +27,11 @@ function isMissingPath(path: string): boolean {
   }
 }
 
+function pathRoot(path: string): string {
+  // The Win32 parser treats the UNC namespace prefix as a root by itself.
+  return parse(path.replace(/^\\\\[?.]\\UNC\\/i, "\\\\")).root.toLowerCase();
+}
+
 /**
  * Reject paths that escape the `base` directory — including via symlinks.
  *
@@ -50,15 +55,19 @@ function isMissingPath(path: string): boolean {
  * from there without a backwards edge.
  */
 export function isSafePath(base: string, resolved: string): boolean {
+  const target = resolve(resolved);
+  const project = resolve(base);
+  // A Windows filesystem lookup can connect to a network share or device.
+  const root = pathRoot(target);
+  if (root.startsWith("\\\\") && root !== pathRoot(project)) return false;
   let baseReal: string;
   try {
-    baseReal = realpath(resolve(base));
+    baseReal = realpath(project);
   } catch {
     // Base must exist and be resolvable; fail closed if not.
     return false;
   }
 
-  const target = resolve(resolved);
   const trailing: string[] = [];
   let probe = target;
 
