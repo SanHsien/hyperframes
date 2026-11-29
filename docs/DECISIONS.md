@@ -1576,6 +1576,8 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 
 ## 2026-11-29：Studio 預覽與 Windows 路徑（#7510）
 
-部分採用 `b8bb49190`。`57b7658f0` 在檔案系統操作前攔截其他 Windows 網路共用或裝置上的路徑，並比對延伸格式 UNC 的共用名稱。`489be1b51` 在既有 #7492 的預覽標頭之上加入縮圖來源閘門和 `Vary`，以校驗後的檔名建立子組合和縮圖路徑。驗收見 [REVIEW.md](https://github.com/SanHsien/hyperframes/blob/main/REVIEW.md)。
+分段採用 `b8bb49190`。`57b7658f0` 在檔案系統操作前攔截其他 Windows 網路共用或裝置上的路徑，並比對延伸格式 UNC 的共用名稱。`489be1b51` 在既有 #7492 的預覽標頭之上加入縮圖來源閘門和 `Vary`，以校驗後的檔名建立子組合和縮圖路徑。驗收見 [REVIEW.md](https://github.com/SanHsien/hyperframes/blob/main/REVIEW.md)。
 
 `866ff5ed3` 避免備份、預覽文件和快取清理跟隨 Studio 內部目錄連結。標記檔和歷史 ID 用原子替換寫入，保留本線既有的無法辨識 ID 拒絕規則。
+
+`c2334bc69` 完成預製素材、GSAP 儲存、Inspector 預覽與 WebMCP 限制。Inspector 的 #6010 測試用 `fileURLToPath` 建立工作路徑，在 Windows 用 junction 驗證連結入口。`b44eba871` 讓 Windows 在無法建立備份時拒絕編輯，並驗證代理轉檔可沿用指定的目錄連結，快取清理則跳過它。

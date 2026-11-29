@@ -93,6 +93,8 @@ gh repo set-default --view
 
 `c2334bc69`（2026-11-29）接續 #7510 的預覽轉檔、GSAP 儲存、Inspector 與 WebMCP。預覽略過連結指向的預製素材目錄。GSAP 儲存會跳脫指令碼結束標籤，Inspector 預覽只接受 loopback Host，WebMCP fallback 限同來源並停用 iframe 傳輸。也採用 #6010 的 Inspector Windows 測試路徑修正。CLI 51 項、Inspector 6 項、WebMCP 8 項通過。WebMCP 以 Node 24 執行，Node 26 的測試環境未提供 `localStorage`。
 
+`b44eba871`（2026-11-29）補修 Windows 遇到備份目錄被一般檔案阻擋時仍繼續編輯的問題，並在備份路徑由目錄連結代替時拒絕編輯。檔案路由、連結防護和歷史儲存 134 項通過。代理轉檔仍可使用明確連結的快取目錄，清理會跳過該目錄，Windows junction 回歸通過。
+
 ## 接受、不改契約
 
 | ID  | 嚴重度 | 處理                                   |
