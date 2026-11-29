@@ -12,6 +12,7 @@ writeFileSync(
   '<div data-composition-id="main" data-width="320" data-height="180"></div>',
 );
 writeFileSync(join(projectDir, "page.html"), "<script>document.title = 'ran'</script>");
+writeFileSync(join(projectDir, "chart.mjs"), "export const title = 'Chart';");
 writeFileSync(
   join(projectDir, "icon.svg"),
   '<svg xmlns="http://www.w3.org/2000/svg"><script>void 0</script></svg>',
@@ -34,6 +35,27 @@ const adapter: StudioApiAdapter = {
 const api = createStudioApi(adapter);
 
 const SANDBOX = "sandbox allow-scripts";
+
+describe("Studio frame assets", () => {
+  it("lets its sandboxed frame load a project module and keeps ordinary preview separate", async () => {
+    const tokenResponse = await api.request("http://localhost/projects/demo/frame-token", {
+      headers: { "sec-fetch-site": "same-origin" },
+    });
+    expect(tokenResponse.status).toBe(200);
+    expect(tokenResponse.headers.get("cache-control")).toBe("no-store");
+    const { token } = await tokenResponse.json();
+    const headers = { origin: "null", "sec-fetch-dest": "script" };
+    const prefix = "http://localhost/projects/demo/preview";
+    const granted = await api.request(`${prefix}/~${token}/chart.mjs`, { headers });
+    expect(granted.status).toBe(200);
+    expect(granted.headers.get("access-control-allow-origin")).toBe("null");
+    expect(granted.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(await granted.text()).toBe("export const title = 'Chart';");
+    const plain = await api.request(`${prefix}/chart.mjs`, { headers });
+    expect(plain.headers.get("access-control-allow-origin")).toBeNull();
+  });
+});
+
 const routes = [
   ["a project HTML file", "/projects/demo/preview/page.html", "text/html"],
   ["a project SVG file", "/projects/demo/preview/icon.svg", "image/svg+xml"],
