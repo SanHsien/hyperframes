@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MockInstance } from "vitest";
-import { mkdtempSync, rmSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -114,6 +114,7 @@ describe("fetchRegistryManifest", () => {
       join(cache, file),
       JSON.stringify({
         fetchedAt: 0,
+        source: `${DEFAULT_REGISTRY_URL}/registry.json`,
         data: { ...MANIFEST, items: [{ name: "../../outside", type: "hyperframes:component" }] },
       }),
     );
@@ -129,6 +130,37 @@ describe("fetchRegistryManifest", () => {
 
     expect(second).toEqual(MANIFEST);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps separate registries with the same filename slug in separate caches", async () => {
+    const first = "https://registry.example/project-a";
+    const second = "https://registry.example/project_a";
+    const other = { ...MANIFEST, name: "other-registry" };
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(ok(MANIFEST));
+    fetchSpy.mockResolvedValueOnce(ok(other));
+
+    await expect(fetchRegistryManifest(first)).resolves.toEqual(MANIFEST);
+    await expect(fetchRegistryManifest(second)).resolves.toEqual(other);
+    fetchSpy.mockRejectedValue(new Error("offline"));
+    await expect(fetchRegistryManifest(first, { skipCache: true })).resolves.toEqual(MANIFEST);
+    await expect(fetchRegistryManifest(second, { skipCache: true })).resolves.toEqual(other);
+  });
+
+  it("rejects a valid cached manifest whose source identifies another registry", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(ok(MANIFEST));
+    await fetchRegistryManifest(DEFAULT_REGISTRY_URL);
+    const dir = join(scratchHome, ".hyperframes/cache");
+    const path = join(dir, readdirSync(dir)[0]!);
+    const entry = JSON.parse(readFileSync(path, "utf8"));
+    writeFileSync(
+      path,
+      JSON.stringify({ ...entry, source: "https://registry.example/registry.json" }),
+    );
+    fetchSpy.mockRejectedValue(new Error("offline"));
+
+    await expect(
+      fetchRegistryManifest(DEFAULT_REGISTRY_URL, { skipCache: true }),
+    ).resolves.toBeUndefined();
   });
 
   it("serves the expired cache when the registry host times out", async () => {

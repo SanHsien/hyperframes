@@ -20,6 +20,7 @@ import { validRegistryName, validRegistryManifest, validRegistryItem } from "./v
 
 import { join, basename } from "node:path";
 import { mkdirSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { namedCacheDir } from "@hyperframes/core/cache-dir";
 import {
@@ -45,12 +46,13 @@ const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 interface CacheEntry<T> {
   fetchedAt: number;
+  source: string;
   data: T;
 }
 
-function cachePath(baseUrl: string, key: string): string {
-  const slug = baseUrl.replace(/[^a-zA-Z0-9]/g, "_");
-  return join(cacheDir(), `${slug}__${key}.json`);
+function cachePath(source: string): string {
+  const digest = createHash("sha256").update(source).digest("hex");
+  return join(cacheDir(), `${digest}.json`);
 }
 
 /**
@@ -64,6 +66,7 @@ function cachePath(baseUrl: string, key: string): string {
  */
 function readCacheEntry<T>(
   path: string,
+  source: string,
   validate: (value: unknown) => value is T,
 ): CacheEntry<T> | undefined {
   try {
@@ -72,13 +75,14 @@ function readCacheEntry<T>(
     ) as CacheEntry<unknown>;
     if (!entry || typeof entry.fetchedAt !== "number" || !Number.isFinite(entry.fetchedAt))
       return undefined;
+    if (entry.source !== source) return undefined;
     // The callers now test the entry rather than the payload, so an empty
     // payload would satisfy them: `null` data would short-circuit the fetch
     // and be handed back as a RegistryItem. Rejecting it here keeps the miss
     // failing toward "go ask the network" rather than toward "the catalog is
     // empty", which is the whole point of the change around it.
     if (!validate(entry.data)) return undefined;
-    return { fetchedAt: entry.fetchedAt, data: entry.data };
+    return { fetchedAt: entry.fetchedAt, source, data: entry.data };
   } catch {
     // Missing file or corrupt JSON → cache miss.
     return undefined;
@@ -89,11 +93,11 @@ function isFresh<T>(entry: CacheEntry<T>): boolean {
   return Date.now() - entry.fetchedAt <= CACHE_TTL_MS;
 }
 
-function writeCache<T>(path: string, data: T): void {
+function writeCache<T>(path: string, source: string, data: T): void {
   try {
     mkdirSync(cacheDir(), { recursive: true });
     const root = registryRoot(cacheDir());
-    const entry: CacheEntry<T> = { fetchedAt: Date.now(), data };
+    const entry: CacheEntry<T> = { fetchedAt: Date.now(), source, data };
     publishRegistryFile(root, basename(path), JSON.stringify(entry));
   } catch {
     // Cache writes are opportunistic. A read-only home directory or sandboxed
@@ -137,13 +141,13 @@ export async function readRegistryManifest(
   options?: { skipCache?: boolean },
 ): Promise<RegistryManifest> {
   const url = registryPathUrl(baseUrl, "registry.json");
-  const cacheFile = cachePath(baseUrl, "registry");
-  const cached = readCacheEntry(cacheFile, validRegistryManifest);
+  const cacheFile = cachePath(url);
+  const cached = readCacheEntry(cacheFile, url, validRegistryManifest);
   if (!options?.skipCache && cached && isFresh(cached)) return cached.data;
 
   try {
     const manifest = await fetchJson(url, validRegistryManifest);
-    writeCache(cacheFile, manifest);
+    writeCache(cacheFile, url, manifest);
     return manifest;
   } catch (err) {
     if (cached) return cached.data;
@@ -168,15 +172,15 @@ export async function fetchItemManifest(
   const dir = ITEM_TYPE_DIRS[type];
   const validate = (value: unknown): value is RegistryItem => validRegistryItem(value, name, type);
   const url = registryPathUrl(baseUrl, dir, name, "registry-item.json");
-  const cacheFile = cachePath(baseUrl, `${dir}__${name}`);
-  const cached = readCacheEntry(cacheFile, validate);
+  const cacheFile = cachePath(url);
+  const cached = readCacheEntry(cacheFile, url, validate);
   if (cached && (options?.cacheOnly || (!options?.skipCache && isFresh(cached))))
     return cached.data;
   if (options?.cacheOnly) throw new Error("not fetched after an earlier registry timeout");
 
   try {
     const item = await fetchJson(url, validate);
-    writeCache(cacheFile, item);
+    writeCache(cacheFile, url, item);
     return item;
   } catch (err) {
     if (cached) return cached.data;

@@ -196,6 +196,8 @@ dimensions, duration and `preview` (`video` and `poster` URLs) when it has them.
 If the registry cannot be read and no valid cached copy is available, `catalog`
 prints the reason to stderr and exits with code 1 instead of listing an empty
 catalog. A valid cached copy remains usable when the registry is unreachable.
+Each registry uses a separate manifest cache. Existing caches created before
+source checking are refreshed the next time their registry is reachable.
 
 `--query "<what you want>"` searches by description instead of listing
 everything, and `--on-device` switches that search from word match to meaning

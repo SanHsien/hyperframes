@@ -99,6 +99,8 @@ gh repo set-default --view
 
 `b3f774452`（2026-11-29）接續 #7511。Windows CLI 與工具行程停用隱含的工作目錄執行檔搜尋，FFmpeg／FFprobe 的 `PATH` 掃描只讀絕對路徑。CLI 16 項及解析器 13 項通過，共 5 項跳過。
 
+`ff9440a4e`（2026-11-29）移植 #7511 的 Python 防護。Windows 自動搜尋跳過工作目錄中的 Python，CLI 音訊探測移除隱含工作目錄與 `PYTHONPATH`。Media Use 的 `-c` 和 `-m` 模式也隔離搜尋。CLI 67 項及技能 15 項通過，共 7 項跳過。本機 Python 另驗證引數傳遞與 `pip --version`。
+
 ## 接受、不改契約
 
 | ID  | 嚴重度 | 處理                                   |
