@@ -48,6 +48,9 @@ vi.mock("@hyperframes/engine", () => ({
   injectVideoFramesBatch: vi.fn(async () => []),
   syncVideoFrameVisibility: vi.fn(async () => undefined),
   extractMediaMetadata: vi.fn(),
+  downloadToTemp: vi.fn(async () => {
+    throw new Error("Unexpected remote media download");
+  }),
 }));
 
 import snapshotCommand, { SNAPSHOT_IMAGE_NAME } from "./snapshot.js";
