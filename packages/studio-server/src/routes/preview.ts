@@ -40,6 +40,7 @@ import type { ResolvedProject, StudioApiAdapter } from "../types.js";
 import {
   isPrivateProjectFile,
   isProjectRootMissing,
+  projectRelativePath,
   resolveWithinProject,
 } from "../helpers/safePath.js";
 import { getMimeType } from "../helpers/mime.js";
@@ -630,8 +631,10 @@ export function registerPreviewRoutes(api: Hono, adapter: PreviewApiAdapter): vo
     const vars = previewVariablesFromRequest(c.req.query("variables"));
     if (vars.error !== undefined) return c.json({ error: vars.error }, 400);
     const previewVariables = vars.values;
-    const compPath = requestSubPath(c.req.url, "projects/:id/preview/comp");
-    const compFile = resolveWithinProject(project.dir, compPath);
+    const compFile = resolveWithinProject(
+      project.dir,
+      requestSubPath(c.req.url, "projects/:id/preview/comp"),
+    );
     if (compFile) recordPreviewRead(project.dir, compFile);
     // The sub-composition document takes its head from the root.
     recordPreviewRead(project.dir, "index.html");
@@ -639,12 +642,11 @@ export function registerPreviewRoutes(api: Hono, adapter: PreviewApiAdapter): vo
       return c.text("not found", 404);
     }
 
-    // "v2" salts the etag for the hf-id-pinning change below: a client holding
-    // a pre-pin cached response (preview-only ids, unstamped disk file) must
-    // not revalidate to a 304 that skips the pin.
+    const compPath = projectRelativePath(project.dir, compFile);
+    // Invalidate cached previews that embedded the old unescaped attribute value.
     const compPathHash = createHash("sha1").update(compPath).digest("hex");
     const capture = c.req.query(PREVIEW_CAPTURE_PARAM) !== undefined;
-    const etag = `"comp:v2:${compPathHash}:${signature}${gsapEtagSalt}${variablesEtagSalt(vars.raw)}${capture ? ":capture" : ""}"`;
+    const etag = `"comp:v3:${compPathHash}:${signature}${gsapEtagSalt}${variablesEtagSalt(vars.raw)}${capture ? ":capture" : ""}"`;
     const ifNoneMatch = c.req.header("If-None-Match");
     if (ifNoneMatch === etag) {
       return new Response(null, {

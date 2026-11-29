@@ -70,6 +70,9 @@ change: both read the extra hosts from `HYPERFRAMES_PREVIEW_ALLOWED_HOSTS`
 HYPERFRAMES_PREVIEW_ALLOWED_HOSTS=demo.tunnels.example hyperframes preview
 ```
 
+Browser thumbnail requests must come from the Studio origin. Requests marked
+cross-site or same-site by the browser receive HTTP 403.
+
 A `StudioApiAdapter` supplies:
 
 - project listing and resolution;

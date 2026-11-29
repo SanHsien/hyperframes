@@ -24,6 +24,7 @@ import { requestSubPath } from "../helpers/requestSubPath.js";
 import {
   isProjectRootMissing,
   mkdirWithinProject,
+  projectRelativePath,
   resolveWithinProject,
 } from "../helpers/safePath.js";
 import { proxyActivityMark } from "../helpers/proxyTranscoder.js";
@@ -133,7 +134,8 @@ export function registerThumbnailRoutes(api: Hono, adapter: StudioApiAdapter): v
     if (compPath && !compPath.includes(".")) compPath += ".html";
     const htmlFile = resolveWithinProject(project.dir, compPath);
     const source = htmlFile ? readFileOnce(htmlFile) : "not-a-file";
-    if (source === "not-a-file") return c.json({ error: "not found" }, 404);
+    if (!htmlFile || source === "not-a-file") return c.json({ error: "not found" }, 404);
+    compPath = projectRelativePath(project.dir, htmlFile);
     // Keyed on what this composition renders from, so editing one scene leaves the others cached.
     const inputSignature = compositionInputSignature(project.dir, compPath, projectSignature);
 

@@ -64,6 +64,16 @@ describe.each(routes)("%s", (_name, path, type) => {
 });
 
 describe("a revalidated preview", () => {
+  it("assigns the same path and cache key to aliases for the same composition", async () => {
+    const path = "/projects/demo/preview/comp/";
+    const plain = await get(`${path}index.html`);
+    const alias = await get(`${path}unused%2F..%2Findex.html`);
+    expect(plain.status).toBe(200);
+    expect(alias.status).toBe(200);
+    expect(alias.headers.get("etag")).toBe(plain.headers.get("etag"));
+    expect(await alias.text()).toContain('data-composition-file="index.html"');
+  });
+
   it("still names Sec-Fetch-Site in Vary and carries the sandbox on a 304", async () => {
     const first = await get("/projects/demo/preview", "same-origin");
     const etag = first.headers.get("etag");

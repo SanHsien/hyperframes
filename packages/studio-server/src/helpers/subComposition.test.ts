@@ -34,6 +34,19 @@ function canCreateSymlinks(): boolean {
 }
 
 describe("buildSubCompositionHtml", () => {
+  it("keeps the literal spelling of filenames containing HTML entity text", () => {
+    const name = "scene &copy;.html";
+    const dir = makeTempProject({
+      "index.html": "<!doctype html><html><head></head><body></body></html>",
+      [name]: '<div data-composition-id="scene"></div>',
+    });
+    const html = buildSubCompositionHtml(dir, name, "/runtime.js") ?? "";
+    const { document } = parseHTML(html);
+    expect(
+      document.querySelector("[data-composition-id]")?.getAttribute("data-composition-file"),
+    ).toBe(name);
+  });
+
   it("returns null for a composition path that resolves outside the project", () => {
     const outside = makeTempProject({ "secret.txt": "outside-secret" });
     const dir = makeTempProject({

@@ -31,6 +31,22 @@ function createApp(): {
 
 const EVIL_ORIGIN = "http://evil.example:9999";
 
+describe("thumbnail request origin", () => {
+  it.each([
+    ["cross-site", 403],
+    ["same-site", 403],
+    ["same-origin", 501],
+    [undefined, 501],
+  ])("varies the thumbnail response for %s", async (site, status) => {
+    const { app } = createApp();
+    const response = await app.request("/projects/demo/thumbnail/index.html", {
+      headers: site ? { "Sec-Fetch-Site": site } : {},
+    });
+    expect(response.status).toBe(status);
+    expect(response.headers.get("vary")).toContain("Sec-Fetch-Site");
+  });
+});
+
 function createFile(
   app: ReturnType<typeof createStudioApi>,
   headers: Record<string, string>,

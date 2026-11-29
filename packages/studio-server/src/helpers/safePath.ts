@@ -23,6 +23,11 @@ export function resolveWithinProject(base: string, relativePath: string): string
   return resolved && !isPrivateProjectFile(base, resolved) ? resolved : null;
 }
 
+/** Use a checked file's project-relative spelling in preview documents and cache keys. */
+export function projectRelativePath(base: string, file: string): string {
+  return relative(base, file).split(sep).join("/");
+}
+
 /** The real path; for a path not there (yet, or any more), the nearest existing folder's real path plus the rest. */
 export function realFilePath(filePath: string): string {
   try {
