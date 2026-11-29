@@ -3170,6 +3170,27 @@ describe("SVG draw-on rules", () => {
     expect(finding).toBeUndefined();
   });
 
+  it("resolves a template ID with both a prefix and suffix for CSS dasharray checks", async () => {
+    const html = `<html><body>
+      <style>.wire { stroke-dasharray: 10 10; }</style>
+      <div data-composition-id="scene" data-width="1920" data-height="1080">
+        <svg><path id="line-blue-end" class="wire" d="M 0 0 L 100 100"/></svg>
+      </div>
+      <script>
+        window.__timelines = window.__timelines || {};
+        const tl = gsap.timeline({ paused: true });
+        const color = "blue";
+        const target = document.getElementById(\`line-\${color}-end\`);
+        tl.set(target, { strokeDasharray: 141.4, strokeDashoffset: 141.4 }, 0);
+        window.__timelines.scene = tl;
+      </script>
+    </body></html>`;
+    const result = await lintHyperframeHtml(html);
+    expect(
+      result.findings.some((finding) => finding.code === "svg_drawon_css_dasharray_conflict"),
+    ).toBe(true);
+  });
+
   // ── gsap_timeline_set_initial_hide ─────────────────────────────────────────
 
   it("gsap_timeline_set_initial_hide: warns on tl.set hidden state at position 0", async () => {

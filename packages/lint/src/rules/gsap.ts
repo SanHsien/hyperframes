@@ -392,11 +392,27 @@ function styleLooksFullFrameOverlay(style: string): boolean {
   return coversFrame && styleHasOpaqueBackground(style);
 }
 
+// Advance through the style text once, including when a rule has no closing brace.
+function* styleRuleBodies(css: string): Generator<[selectorList: string, body: string]> {
+  let start = 0;
+  while (start < css.length) {
+    let brace = start;
+    while (brace < css.length && css[brace] !== "{" && css[brace] !== "}") brace++;
+    if (css[brace] !== "{" || brace === start) {
+      start = brace + 1;
+      continue;
+    }
+    const close = css.indexOf("}", brace + 1);
+    if (close < 0) return;
+    if (close > brace + 1) yield [css.slice(start, brace), css.slice(brace + 1, close)];
+    start = close + 1;
+  }
+}
+
 function collectSimpleStyleRules(styles: LintContext["styles"]): Map<string, string> {
   const rules = new Map<string, string>();
   for (const style of styles) {
-    for (const [, selectorList, body] of style.content.matchAll(/([^{}]+)\{([^}]+)\}/g)) {
-      if (!selectorList || !body) continue;
+    for (const [selectorList, body] of styleRuleBodies(style.content)) {
       for (const selector of selectorList.split(",")) {
         const token = selector.trim();
         if (!/^[#.][A-Za-z0-9_-]+$/.test(token)) continue;
@@ -869,6 +885,23 @@ function expressionReachesMeasurement(expression: string, measuring: Set<string>
   return false;
 }
 
+const LINE_TERMINATOR = /[\n\r\u2028\u2029]/;
+
+function matchesTemplateParts(id: string, parts: readonly string[]): boolean {
+  const first = parts[0] ?? "";
+  if (parts.length === 1) return id === first;
+  const last = parts.at(-1) ?? "";
+  if (!id.startsWith(first) || !id.endsWith(last)) return false;
+  let cursor = first.length;
+  for (const part of parts.slice(1, -1)) {
+    const found = id.indexOf(part, cursor);
+    if (found < 0 || LINE_TERMINATOR.test(id.slice(cursor, found))) return false;
+    cursor = found + part.length;
+  }
+  const suffix = id.length - last.length;
+  return suffix >= cursor && !LINE_TERMINATOR.test(id.slice(cursor, suffix));
+}
+
 // Resolve script-level element variables to the simple selector tokens they can
 // denote: literal getElementById/querySelector lookups, template-literal ids
 // matched against the document's actual ids, and script-assigned class names
@@ -895,9 +928,8 @@ function resolveScriptElementTokens(source: string, tags: OpenTag[]): Map<string
     // A template with no literal segments (`getElementById(\`${name}\`)`) would
     // match EVERY id in the document — treat it as unresolved instead.
     if (staticParts.every((part) => part === "")) continue;
-    const idPattern = new RegExp(`^${staticParts.map(escapeRegExp).join(".*")}$`);
     for (const id of documentIds) {
-      if (idPattern.test(id)) add(match[1] ?? "", `#${id}`);
+      if (matchesTemplateParts(id, staticParts)) add(match[1] ?? "", `#${id}`);
     }
   }
   for (const match of source.matchAll(
@@ -2328,8 +2360,7 @@ export const gsapRules: LintRule<LintContext>[] = [
 
     const multiDashTokens = new Set<string>();
     for (const style of styles) {
-      for (const [, selectorList, body] of style.content.matchAll(/([^{}]+)\{([^}]+)\}/g)) {
-        if (!selectorList || !body) continue;
+      for (const [selectorList, body] of styleRuleBodies(style.content)) {
         const value = readStyleProperty(body, "stroke-dasharray");
         if (!value || !isMultiComponentDasharray(value)) continue;
         // Skip combinator groups — scope-dependent, unsafe to correlate by leaf token.
