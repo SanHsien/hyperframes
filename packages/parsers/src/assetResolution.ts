@@ -1,6 +1,7 @@
 import { scanHtmlOpeningTags, decodeAuthoredAttribute } from "./htmlAttributeSpans.js";
 import { closeSync, constants, existsSync, fstatSync, openSync, readFileSync } from "node:fs";
 import { isAbsolute, join, parse, posix, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { isNonRelativeUrl, isPathInside } from "./assetPaths.js";
 import { decodeUrlPathVariants } from "./composition.js";
 import { decodedUrlPath } from "./utils/urlPath.js";
@@ -139,6 +140,22 @@ function networkRoot(path: string): string {
 export function namesAnotherNetworkRoot(projectDir: string, path: string): boolean {
   const root = networkRoot(path);
   return root.startsWith("\\\\") && root !== networkRoot(projectDir);
+}
+
+/** Classify an authored media source without asking the filesystem to resolve it. */
+export function srcOnAnotherNetworkRoot(projectDir: string, src: string): boolean {
+  const name = src.trim();
+  if (!/^file:/i.test(name)) {
+    return (
+      namesAnotherNetworkRoot(projectDir, name) ||
+      namesAnotherNetworkRoot(projectDir, decodedUrlPath(name))
+    );
+  }
+  try {
+    return namesAnotherNetworkRoot(projectDir, fileURLToPath(name));
+  } catch {
+    return false;
+  }
 }
 
 /** Resolve a project-root-relative composition URL before probing the local filesystem. */

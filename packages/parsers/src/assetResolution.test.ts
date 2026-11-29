@@ -13,6 +13,7 @@ import {
   readProjectFile,
   resolveCompositionSrc,
   resolveProjectRelativeSrc,
+  srcOnAnotherNetworkRoot,
 } from "./assetResolution.js";
 
 describe("maskNonScannableRanges", () => {
@@ -315,6 +316,15 @@ describe("project-root composition and media paths", () => {
       expect(namesAnotherNetworkRoot(share, namespaced)).toBe(false);
     },
   );
+
+  it.runIf(process.platform === "win32")("classifies share URLs without opening a file", () => {
+    const source = "file://files.example.test/studio/audio/clip.wav";
+    expect(srcOnAnotherNetworkRoot(root, source)).toBe(true);
+    expect(srcOnAnotherNetworkRoot(String.raw`\\files.example.test\studio\project`, source)).toBe(
+      false,
+    );
+    expect(srcOnAnotherNetworkRoot(root, "audio/clip.wav")).toBe(false);
+  });
 });
 
 describe("readProjectFile", () => {

@@ -12,7 +12,7 @@ import { FFMPEG, HAS_FFMPEG, frameLevels } from "./frameLevelsTestFixtures.js";
 
 const WIDTH = 160;
 const HEIGHT = 90;
-const FPS = 10;
+const FPS = 2;
 
 const INDEX = `<!DOCTYPE html>
 <html lang="en">

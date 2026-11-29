@@ -172,6 +172,7 @@ export function boundMediaSrc(
 }
 
 function variableSrcFor(el: Element, cache: ScopeValuesCache, warn = true): string | null {
+  if (!el.hasAttribute("data-var-src")) return null;
   return boundMediaSrc(el, valuesForElement(el, cache), warn);
 }
 
