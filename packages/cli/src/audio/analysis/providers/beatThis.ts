@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { AudioAnalysisProvider, AudioSignal } from "@hyperframes/core/audio-analysis";
+import { isolatedPythonCode, isolatedPythonEnvironment } from "../../../tts/python.js";
 import {
   AVAILABLE,
   downbeatsWithMeter,
@@ -23,23 +24,28 @@ function checkpointPath(): string {
   return join(torchHome, "hub", "checkpoints", "beat_this-small0.ckpt");
 }
 
-const FIND_PACKAGE =
-  "import importlib.util,sys; sys.exit(importlib.util.find_spec('beat_this') is None)";
+const FIND_PACKAGE = isolatedPythonCode(
+  "import importlib.util,sys; sys.exit(importlib.util.find_spec('beat_this') is None)",
+);
 
 // The checkpoint is a local file path, so Beat This! loads it from disk and never downloads.
-const TRACK = `
+const TRACK = isolatedPythonCode(`
 import json, sys
 from beat_this.inference import File2Beats
 beats, downbeats = File2Beats(checkpoint_path=sys.argv[2], device="cpu", dbn=False)(sys.argv[1])
 print(json.dumps({"beats": [float(t) for t in beats], "downbeats": [float(t) for t in downbeats]}))
-`;
+`);
 
 const installed = new Map<string, Promise<boolean>>();
 
 function hasPackage(python: string): Promise<boolean> {
   let found = installed.get(python);
   if (!found) {
-    found = runFile(python, ["-c", FIND_PACKAGE], { timeout: 30_000, windowsHide: true }).then(
+    found = runFile(python, ["-c", FIND_PACKAGE], {
+      timeout: 30_000,
+      windowsHide: true,
+      env: isolatedPythonEnvironment(),
+    }).then(
       () => true,
       () => false,
     );
@@ -55,6 +61,7 @@ const track = perSignal((signal: AudioSignal) =>
       maxBuffer: 64 * 1024 * 1024,
       timeout: 10 * 60_000,
       windowsHide: true,
+      env: isolatedPythonEnvironment(),
     });
     const answer = JSON.parse(stdout.trim().split("\n").pop()!) as {
       beats: number[];

@@ -124,13 +124,20 @@ test("defaultProbe rejects a command that doesn't exist", () => {
 });
 
 test("pythonInvocation prepends the resolved prefix ahead of caller args", () => {
-  assert.deepEqual(pythonInvocation(["-c", "import x"], ["python"]), {
+  const inline = pythonInvocation(["-c", "import x", "arg"], ["py", "-3"]);
+  assert.equal(inline.cmd, "py");
+  assert.deepEqual(inline.args.slice(0, 3), ["-3", "-E", "-c"]);
+  assert.match(inline.args[3], /del sys\.path\[0\]/);
+  assert.match(inline.args[3], /import x$/);
+  assert.equal(inline.args[4], "arg");
+
+  const module = pythonInvocation(["-m", "pip", "--version"], ["python"]);
+  assert.deepEqual(module.args.slice(0, 2), ["-E", "-c"]);
+  assert.match(module.args[2], /runpy\.run_module\("pip", run_name="__main__", alter_sys=True\)/);
+  assert.equal(module.args[3], "--version");
+
+  assert.deepEqual(pythonInvocation(["script.py", "arg"], ["python"]), {
     cmd: "python",
-    args: ["-c", "import x"],
-  });
-  // The py launcher's -3 must stay ahead of the caller's own arguments.
-  assert.deepEqual(pythonInvocation(["-c", "import x"], ["py", "-3"]), {
-    cmd: "py",
-    args: ["-3", "-c", "import x"],
+    args: ["script.py", "arg"],
   });
 });

@@ -62,13 +62,24 @@ export function pythonCommand() {
   return cached;
 }
 
+const WITHOUT_WORKING_DIRECTORY =
+  "import sys\nif sys.path and sys.path[0] == '': del sys.path[0]\n";
+
+function isolatedPythonArgs(extraArgs) {
+  const [flag, value, ...rest] = extraArgs;
+  if (flag === "-c") return ["-E", "-c", WITHOUT_WORKING_DIRECTORY + value, ...rest];
+  if (flag !== "-m") return extraArgs;
+  const runModule = `import runpy\nrunpy.run_module(${JSON.stringify(value)}, run_name="__main__", alter_sys=True)\n`;
+  return ["-E", "-c", WITHOUT_WORKING_DIRECTORY + runModule, ...rest];
+}
+
 /**
  * Build a `{ cmd, args }` for running Python 3 with `extraArgs`, using the
- * resolved (or supplied) prefix. Keeps the launcher's `-3` (and any future
- * prefix args) ahead of the caller's own arguments.
+ * resolved (or supplied) prefix. Inline code and modules ignore PYTHONPATH
+ * and the implicit working directory, including on Python 3.10.
  */
 export function pythonInvocation(extraArgs, prefix = pythonCommand()) {
-  return { cmd: prefix[0], args: [...prefix.slice(1), ...extraArgs] };
+  return { cmd: prefix[0], args: [...prefix.slice(1), ...isolatedPythonArgs(extraArgs)] };
 }
 
 /** Test-only: clear the cached resolution so a test can re-probe. */

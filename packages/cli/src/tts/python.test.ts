@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 
 // Regression coverage for a silent HYPERFRAMES_PYTHON override rejection:
 // findPython() correctly resolves the env override first, but previously
@@ -15,7 +17,8 @@ vi.mock("node:child_process", async (importOriginal) => {
   return { ...actual, execFileSync: execFileSyncMock };
 });
 
-const { findPython, describeRejectedPythonOverride } = await import("./python.js");
+const { findPython, describeRejectedPythonOverride, hasPythonPackage, hasPythonModules } =
+  await import("./python.js");
 
 describe("findPython / describeRejectedPythonOverride", () => {
   beforeEach(() => {
@@ -24,6 +27,8 @@ describe("findPython / describeRejectedPythonOverride", () => {
 
   afterEach(() => {
     delete process.env.HYPERFRAMES_PYTHON;
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
 
   it("describeRejectedPythonOverride returns null when HYPERFRAMES_PYTHON is unset", () => {
@@ -74,5 +79,32 @@ describe("findPython / describeRejectedPythonOverride", () => {
     execFileSyncMock.mockReturnValue("Python 3.11.0");
     expect(findPython()).toBe("/opt/venv/bin/python");
     expect(execFileSyncMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.skipIf(process.platform !== "win32")("ignores Python candidates in the project folder", () => {
+    vi.stubEnv("HYPERFRAMES_PYTHON", undefined);
+    const inProject = join(process.cwd(), "python.exe");
+    const installed = join(tmpdir(), "installed-python", "python.exe");
+    execFileSyncMock.mockReturnValueOnce(`${inProject}\r\n${installed}\r\n`);
+    execFileSyncMock.mockReturnValueOnce("Python 3.11.0");
+
+    expect(findPython()).toBe(installed);
+    expect(execFileSyncMock).toHaveBeenLastCalledWith(installed, ["--version"], expect.any(Object));
+  });
+
+  it("runs Python import probes without the working directory or PYTHONPATH", () => {
+    vi.stubEnv("HYPERFRAMES_PYTHON", "python-override");
+    vi.stubEnv("PYTHONPATH", "fixture");
+    execFileSyncMock.mockReturnValue("Python 3.11.0");
+
+    expect(hasPythonPackage("python-override", "soundfile")).toBe(true);
+    expect(hasPythonModules(["soundfile"])).toBe(true);
+    const probes = execFileSyncMock.mock.calls.filter(([, args]) => args[0] === "-c");
+    expect(probes).toHaveLength(2);
+    for (const [, args, options] of probes) {
+      expect(args[1]).toContain("del sys.path[0]");
+      expect(options.env).toBeDefined();
+      expect(options.env).not.toHaveProperty("PYTHONPATH");
+    }
   });
 });

@@ -7,6 +7,7 @@
  */
 
 import { execFileSync } from "node:child_process";
+import { dirname, resolve } from "node:path";
 
 type PythonOverrideValidation = { ok: true } | { ok: false; reason: string };
 
@@ -43,7 +44,7 @@ export function findPython(): string | undefined {
       const first = output
         .split(/\r?\n/)
         .map((s) => s.trim())
-        .find(Boolean);
+        .find((path) => path && !isWorkingDirectoryExecutable(path));
       if (!first) continue;
 
       // Verify it's Python 3
@@ -59,6 +60,13 @@ export function findPython(): string | undefined {
     }
   }
   return undefined;
+}
+
+function isWorkingDirectoryExecutable(path: string): boolean {
+  return (
+    process.platform === "win32" &&
+    dirname(resolve(path)).toLowerCase() === resolve(process.cwd()).toLowerCase()
+  );
 }
 
 /**
@@ -77,17 +85,35 @@ export function describeRejectedPythonOverride(): string | null {
   return `HYPERFRAMES_PYTHON="${override}" was rejected: ${validation.reason}`;
 }
 
-/** True if `import <pkg>` succeeds — actually executes the module. */
-export function hasPythonPackage(python: string, pkg: string): boolean {
+export function isolatedPythonEnvironment(env = process.env): NodeJS.ProcessEnv {
+  const childEnv = { ...env };
+  for (const name of Object.keys(childEnv)) {
+    if (name.toUpperCase() === "PYTHONPATH") delete childEnv[name];
+  }
+  return childEnv;
+}
+
+/** Python 3.10 lacks `-P`; remove the implicit `-c` working-directory entry. */
+export function isolatedPythonCode(code: string): string {
+  return `import sys\nif sys.path and sys.path[0] == '': del sys.path[0]\n${code}`;
+}
+
+function runPythonProbe(python: string, code: string): boolean {
   try {
-    execFileSync(python, ["-c", `import ${pkg}`], {
+    execFileSync(python, ["-c", isolatedPythonCode(code)], {
       stdio: ["pipe", "pipe", "pipe"],
       timeout: 10_000,
+      env: isolatedPythonEnvironment(),
     });
     return true;
   } catch {
     return false;
   }
+}
+
+/** True if `import <pkg>` succeeds — actually executes the module. */
+export function hasPythonPackage(python: string, pkg: string): boolean {
+  return runPythonProbe(python, `import ${pkg}`);
 }
 
 /**
@@ -100,13 +126,5 @@ export function hasPythonModules(modules: string[]): boolean {
   if (!python) return false;
   const list = JSON.stringify(modules);
   const probe = `import importlib.util,sys; sys.exit(0 if all(importlib.util.find_spec(m) for m in ${list}) else 1)`;
-  try {
-    execFileSync(python, ["-c", probe], {
-      stdio: ["pipe", "pipe", "pipe"],
-      timeout: 10_000,
-    });
-    return true;
-  } catch {
-    return false;
-  }
+  return runPythonProbe(python, probe);
 }

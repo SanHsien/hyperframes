@@ -14,7 +14,8 @@ vi.mock("node:fs", async (importOriginal) => {
   return { ...original, existsSync: vi.fn(original.existsSync) };
 });
 vi.mock("node:child_process", () => ({ execFileSync: vi.fn() }));
-vi.mock("./python.js", () => ({
+vi.mock("./python.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./python.js")>()),
   findPython: () => "test-python",
   hasPythonPackage: () => true,
 }));

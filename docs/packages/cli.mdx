@@ -1934,6 +1934,9 @@ On Windows, FFmpeg and FFprobe discovery ignores the working directory and
 relative entries in `PATH`. Use an absolute `PATH` entry or set
 `HYPERFRAMES_FFMPEG_PATH` and `HYPERFRAMES_FFPROBE_PATH` explicitly.
 
+Python-backed audio probes use packages installed in the selected interpreter.
+Set `HYPERFRAMES_PYTHON` to the interpreter in your virtual environment.
+
 If FFmpeg cannot start, its diagnostic includes the exit code when available,
 otherwise the OS error code (such as `ENOENT` or `EACCES`), otherwise the signal
 (such as `SIGKILL`). On Windows, the runtime DLL installation hint still applies.
