@@ -1044,6 +1044,29 @@ describe("resolveProxy", () => {
     expect(existsSync(live)).toBe(true);
   });
 
+  it("can create a proxy in a linked cache without pruning the destination", async () => {
+    const { spawn, calls } = createSpawnSpy();
+    const { resolveProxies } = await loadModule(spawn, FFMPEG_PATH);
+    const projectDir = tmpProject();
+    const outside = tmpProject();
+    const sourcePath = join(projectDir, "clip.mov");
+    const stale = join(outside, `${"a".repeat(64)}.mp4`);
+    writeFileSync(sourcePath, "fixture");
+    writeFileSync(stale, "keep");
+    const old = new Date(Date.now() - 365 * 24 * 60 * 60_000);
+    utimesSync(stale, old, old);
+    symlinkSync(
+      outside,
+      join(projectDir, ".transcode-cache"),
+      process.platform === "win32" ? "junction" : "dir",
+    );
+
+    const batch = resolveProxies(projectDir, [{ sourcePath, variant: "h264" }]);
+    await answerUntilIdle(calls, (call) => succeed(call));
+    expect((await batch)[0]?.status).toBe("fulfilled");
+    expect(existsSync(stale)).toBe(true);
+  });
+
   it("settles each request of a batch on its own when one of them fails", async () => {
     const { spawn, calls } = createSpawnSpy();
     const { resolveProxies } = await loadModule(spawn, FFMPEG_PATH);

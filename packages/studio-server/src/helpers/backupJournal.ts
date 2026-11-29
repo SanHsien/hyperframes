@@ -42,7 +42,9 @@ export function snapshotBeforeWrite(
 
     const relativePath = relative(projectDir, absPath);
     const backupDir = join(projectDir, ".hyperframes", "backup");
-    if (!isLinkFreeWithinProject(projectDir, backupDir)) return { backupPath: null };
+    if (!isLinkFreeWithinProject(projectDir, backupDir)) {
+      return { backupPath: null, error: `A link stands in for the backup folder: ${backupDir}` };
+    }
     mkdirWithinProject(projectDir, backupDir);
 
     const pathKey = Buffer.from(relativePath, "utf-8").toString("base64url");

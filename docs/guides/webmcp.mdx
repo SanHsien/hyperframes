@@ -68,6 +68,7 @@ console.log(tools.map((tool) => tool.name));
 On browsers without native support, Studio loads a bundled polyfill so a WebMCP bridge extension can
 still connect. Nothing is downloaded on a browser that has the API already. When the Studio
 preference is disabled, it registers no tools.
+The fallback accepts messages from Studio's own origin. It disables the iframe transport.
 
 ## What an agent can do
 

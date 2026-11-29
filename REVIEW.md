@@ -91,6 +91,8 @@ gh repo set-default --view
 
 `866ff5ed3`（2026-11-29）接續 #7510 的快取與內部紀錄。跳過連結指向的備份、預覽文件與縮圖目錄，代理快取清理也跳過連結目錄。ID 標記與歷史 ID 改由原子替換寫入。快取、縮圖及 Windows junction／硬連結 43 項通過，另有歷史儲存及目錄切換 16 項通過。
 
+`c2334bc69`（2026-11-29）接續 #7510 的預覽轉檔、GSAP 儲存、Inspector 與 WebMCP。預覽略過連結指向的預製素材目錄。GSAP 儲存會跳脫指令碼結束標籤，Inspector 預覽只接受 loopback Host，WebMCP fallback 限同來源並停用 iframe 傳輸。也採用 #6010 的 Inspector Windows 測試路徑修正。CLI 51 項、Inspector 6 項、WebMCP 8 項通過。WebMCP 以 Node 24 執行，Node 26 的測試環境未提供 `localStorage`。
+
 ## 接受、不改契約
 
 | ID  | 嚴重度 | 處理                                   |

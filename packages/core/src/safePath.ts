@@ -138,6 +138,19 @@ export function realProjectRoot(root: string): string {
   }
 }
 
+function createProjectDirectory(root: string, path: string): void {
+  try {
+    mkdirSync(path);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" && folderGone(root)) throw new ProjectRootMissingError(root);
+    if (code !== "EEXIST") throw error;
+    if (!statSync(path, { throwIfNoEntry: false })?.isDirectory()) {
+      throw Object.assign(new Error(`ENOTDIR: not a directory, '${path}'`), { code: "ENOTDIR" });
+    }
+  }
+}
+
 /**
  * Creates `dir` below `root` one folder at a time, so a root moved away fails instead of reappearing.
  * A `dir` outside `root` is created recursively, but only while `root` exists.
@@ -152,12 +165,6 @@ export function mkdirWithinProject(root: string, dir: string): void {
   let path = resolve(root);
   for (const part of inside.split(sep).filter(Boolean)) {
     path = join(path, part);
-    try {
-      mkdirSync(path);
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
-      if (code === "ENOENT" && folderGone(root)) throw new ProjectRootMissingError(root);
-      if (code !== "EEXIST") throw error;
-    }
+    createProjectDirectory(root, path);
   }
 }
