@@ -2,7 +2,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { join } from "node:path";
 
 const browserMocks = vi.hoisted(() => {
+  const cdp = { send: vi.fn(async (_method: string) => undefined), on: vi.fn() };
   const page = {
+    createCDPSession: vi.fn(async () => cdp),
     setViewport: vi.fn(async () => {}),
     goto: vi.fn(async () => {}),
     evaluate: vi.fn(async () => undefined),
@@ -14,7 +16,7 @@ const browserMocks = vi.hoisted(() => {
   const newPage = vi.fn(async () => page);
   const sharedBrowser = { connected: true, newPage };
   const launch = vi.fn(async () => sharedBrowser);
-  return { launch, newPage, page, sharedBrowser };
+  return { cdp, launch, newPage, page, sharedBrowser };
 });
 
 vi.mock("puppeteer-core", () => ({ default: { launch: browserMocks.launch } }));
@@ -57,6 +59,7 @@ describe("generateThumbnail", () => {
     browserMocks.launch.mockReset().mockResolvedValue(browserMocks.sharedBrowser);
     browserMocks.newPage.mockClear();
     for (const mock of Object.values(browserMocks.page)) mock.mockClear();
+    browserMocks.cdp.send.mockClear();
   });
 
   afterEach(() => {
@@ -75,6 +78,21 @@ describe("generateThumbnail", () => {
     await expect(generateThumbnail(options())).resolves.toBeNull();
     await expect(generateThumbnail(options())).resolves.toEqual(Buffer.from("thumbnail"));
     expect(browserMocks.launch).toHaveBeenCalledTimes(2);
+  });
+
+  it("grants capture loads on the page session before navigation", async () => {
+    const previewUrl = "http://127.0.0.1:5190/api/projects/demo/preview?hf-capture=1";
+    await expect(generateThumbnail({ ...options(), previewUrl })).resolves.toEqual(
+      Buffer.from("thumbnail"),
+    );
+    const enable = browserMocks.cdp.send.mock.calls.findIndex(
+      ([method]) => method === "Fetch.enable",
+    );
+    expect(enable).toBeGreaterThanOrEqual(0);
+    expect(browserMocks.cdp.send.mock.invocationCallOrder[enable]).toBeLessThan(
+      browserMocks.page.goto.mock.invocationCallOrder[0]!,
+    );
+    expect(browserMocks.page.goto).toHaveBeenCalledWith(previewUrl, expect.anything());
   });
 
   it("captures at the route-provided physical output size", async () => {

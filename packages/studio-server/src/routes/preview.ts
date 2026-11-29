@@ -98,6 +98,8 @@ import {
 } from "../helpers/mediaProxyPreview.js";
 import { requestSubPath } from "../helpers/requestSubPath.js";
 import { lazyPreviewImages } from "../helpers/lazyPreviewImages.js";
+import { corsProjectVideos } from "../helpers/captureVideos.js";
+import type { CaptureSandboxOption } from "../helpers/captureLoads.js";
 
 const PROJECT_SIGNATURE_META = "hyperframes-project-signature";
 function escapeGsapUrl(url: string): string {
@@ -355,11 +357,11 @@ function injectStudioPreviewAugmentations(
   adapter: StudioApiAdapter,
   projectDir: string,
   activeCompositionPath: string,
-  options: { capture: boolean; gsapBaseUrl: string },
+  options: { capture: boolean; gsapBaseUrl: string; sandboxThumbnailCaptures: boolean },
 ): string {
   const marked = options.capture
     ? injectTagsAtHeadStart(
-        html,
+        options.sandboxThumbnailCaptures ? corsProjectVideos(html) : html,
         `<meta name="${STUDIO_PREVIEW_MARK_META}" content="${STUDIO_PREVIEW_CAPTURE_MODE}">`,
       )
     : injectTagsAtHeadStart(
@@ -465,7 +467,11 @@ function resolvePreviewGsapBaseUrl(adapter: PreviewApiAdapter): string {
   return normalizeGsapLocalRoot(adapter.gsapLocalRoot);
 }
 
-export function registerPreviewRoutes(api: Hono, adapter: PreviewApiAdapter): void {
+export function registerPreviewRoutes(
+  api: Hono,
+  adapter: PreviewApiAdapter,
+  { sandboxThumbnailCaptures = false }: CaptureSandboxOption = {},
+): void {
   const gsapBaseUrl = resolvePreviewGsapBaseUrl(adapter);
   const gsapEtagSalt = `:gsap:${createHash("sha1").update(gsapBaseUrl).digest("hex").slice(0, 12)}`;
   const previewCacheHeaders = (etag: string) => ({
@@ -522,7 +528,7 @@ export function registerPreviewRoutes(api: Hono, adapter: PreviewApiAdapter): vo
         adapter,
         project.dir,
         mainCompositionPath,
-        { capture, gsapBaseUrl },
+        { capture, gsapBaseUrl, sandboxThumbnailCaptures },
       );
       if (previewVariables) bundled = injectPreviewVariables(bundled, previewVariables);
       bundled = await injectMediaCodecMap(
@@ -552,7 +558,7 @@ export function registerPreviewRoutes(api: Hono, adapter: PreviewApiAdapter): vo
           adapter,
           project.dir,
           fallback.compositionPath,
-          { capture, gsapBaseUrl },
+          { capture, gsapBaseUrl, sandboxThumbnailCaptures },
         );
         if (previewVariables) {
           fallbackAugmented = injectPreviewVariables(fallbackAugmented, previewVariables);
@@ -674,6 +680,7 @@ export function registerPreviewRoutes(api: Hono, adapter: PreviewApiAdapter): vo
     html = injectStudioPreviewAugmentations(html, adapter, project.dir, compPath, {
       capture,
       gsapBaseUrl,
+      sandboxThumbnailCaptures,
     });
     if (previewVariables) html = injectPreviewVariables(html, previewVariables);
     html = await injectMediaCodecMap(html, adapter, project.dir, compPath, mediaCodecProbeCache);
