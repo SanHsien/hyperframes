@@ -1852,6 +1852,28 @@ const tl = gsap.timeline({ paused: true });
     expect(readFileSync(join(projectDir, "comp.html"), "utf8")).toBe(FROMTO_COMP);
   });
 
+  it("keeps a script end tag inside a saved GSAP string", async () => {
+    const projectDir = createProjectDir();
+    writeHtml(projectDir, "comp.html", FROMTO_COMP);
+    const app = new Hono();
+    registerFileRoutes(app, createAdapter(projectDir));
+    const animation = await getFirstAnimation(app, "comp.html");
+    const response = await app.request("http://localhost/projects/demo/gsap-mutations/comp.html", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        type: "update-meta",
+        animationId: animation.id,
+        updates: { ease: "label </ScRiPt> label" },
+      }),
+    });
+    expect(response.status).toBe(200);
+    const saved = readFileSync(join(projectDir, "comp.html"), "utf8");
+    expect(parseHTML(saved).document.querySelector("script")?.textContent).toContain(
+      "label <\\/ScRiPt> label",
+    );
+  });
+
   it("update-from-property updates a fromTo start value in place", async () => {
     const projectDir = createProjectDir();
     writeHtml(projectDir, "comp.html", FROMTO_COMP);

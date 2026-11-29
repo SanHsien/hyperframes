@@ -26,6 +26,12 @@ let pending: Promise<ModelContext | null> | null = null;
 
 async function importPolyfill(): Promise<ModelContext | null> {
   try {
+    window.__webModelContextOptions = {
+      transport: {
+        tabServer: { allowedOrigins: [window.location.origin] },
+        iframeServer: false,
+      },
+    };
     await import("@mcp-b/global");
     const modelContext = getModelContext();
     if (!modelContext) {

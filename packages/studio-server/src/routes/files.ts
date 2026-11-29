@@ -1095,7 +1095,7 @@ function extractGsapScriptBlock(html: string): {
     document,
     root: clipQueryRoot(script),
     replaceScript(newText: string): string {
-      script.textContent = newText;
+      script.textContent = newText.replace(/<\/(script)/gi, "<\\/$1");
       return document.toString();
     },
   };

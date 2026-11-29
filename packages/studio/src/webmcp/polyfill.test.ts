@@ -29,10 +29,20 @@ beforeEach(async () => {
 
 afterEach(() => {
   Reflect.deleteProperty(document, "modelContext");
+  Reflect.deleteProperty(window, "__webModelContextOptions");
   vi.restoreAllMocks();
 });
 
 describe("loadModelContextPolyfill", () => {
+  it("configures the polyfill for the Studio origin and disables iframe transport", async () => {
+    installModelContext();
+    await loadModelContextPolyfill();
+    expect(window.__webModelContextOptions?.transport).toEqual({
+      tabServer: { allowedOrigins: [window.location.origin] },
+      iframeServer: false,
+    });
+  });
+
   it("returns the model context the package defines", async () => {
     const modelContext = installModelContext();
 

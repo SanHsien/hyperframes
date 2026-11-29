@@ -29,7 +29,7 @@ import {
   bundleToSingleHtml,
   type BundleScriptProvenance,
 } from "../../core/src/compiler/htmlBundler";
-import { closeServer } from "./pageServer";
+import { closeServer, isLoopbackHost } from "./pageServer";
 import { Sources, fingerprint } from "./sources";
 import type { InspectRequest, Snippet } from "./types";
 
@@ -121,6 +121,10 @@ export class Inspector {
     if (fingerprint(this.project) !== digest)
       throw new Error("source_changed_during_load: retry against a stable project");
     const server = createServer((req, res) => {
+      if (!isLoopbackHost(req.headers.host)) {
+        res.writeHead(403).end();
+        return;
+      }
       try {
         const path = decodeURIComponent(new URL(req.url ?? "/", "http://localhost").pathname);
         if (path === "/" || path === "/index.html") {

@@ -11,6 +11,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -153,6 +154,35 @@ describe("loadRuntimeSource", () => {
   it("loads runtime source from the published core entrypoint", async () => {
     await expect(loadRuntimeSource()).resolves.toBe(loadHyperframeRuntimeSource());
   });
+});
+
+it("skips preview image conversion when the asset folder is a link", async () => {
+  const projectDir = tmpProject();
+  const target = tmpProject();
+  mkdirSync(join(projectDir, ".hyperframes"));
+  symlinkSync(
+    target,
+    join(projectDir, ".hyperframes", "prepared-assets"),
+    process.platform === "win32" ? "junction" : "dir",
+  );
+  const prep = await import("../../../producer/src/services/heifImagePrep.js");
+  const convert = vi.spyOn(prep, "prepareHeifImageInputs").mockImplementation(async (html) => ({
+    html,
+    preparedAssets: new Map(),
+    preparedImages: [],
+  }));
+  try {
+    server = createStudioServer({ projectDir });
+    const served = await server.adapter.transformPreviewHtml?.({
+      html: '<div data-composition-id="main"><img src="photo.png"></div>',
+      project: { id: "demo", dir: projectDir },
+      activeCompositionPath: "index.html",
+    });
+    expect(served).toContain('src="photo.png"');
+    expect(convert).not.toHaveBeenCalled();
+  } finally {
+    convert.mockRestore();
+  }
 });
 
 describe("Studio thumbnail GPU capture plumbing", () => {

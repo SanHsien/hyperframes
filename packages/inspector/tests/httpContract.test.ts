@@ -2,16 +2,18 @@ import { spawn } from "node:child_process";
 import { Agent, request as httpRequest } from "node:http";
 import { mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { createInspectorServer } from "../src/server";
 
 const project = mkdtempSync(join(tmpdir(), "hf-inspector-"));
+const packageDir = fileURLToPath(new URL("..", import.meta.url));
 
 function start(env?: NodeJS.ProcessEnv) {
   const server = spawn("bun", ["src/server.ts", project, "0"], {
-    cwd: new URL("..", import.meta.url).pathname,
+    cwd: packageDir,
     stdio: ["ignore", "pipe", "pipe"],
     env,
   });
@@ -119,12 +121,15 @@ it("importing the server does not listen", () => {
   expect(typeof createInspectorServer).toBe("function");
 });
 
-it("starts when the entry path is a symlink", async () => {
+it("starts when the entry path is reached through a link", async () => {
   const dir = mkdtempSync(join(tmpdir(), "hf-bin-"));
   const link = join(dir, "hyperframes-inspector");
-  symlinkSync(new URL("../src/server.ts", import.meta.url).pathname, link);
-  const child = spawn("bun", [link, project, "0"], {
-    cwd: new URL("..", import.meta.url).pathname,
+  const entry = fileURLToPath(new URL("../src/server.ts", import.meta.url));
+  const useJunction = process.platform === "win32";
+  symlinkSync(useJunction ? dirname(entry) : entry, link, useJunction ? "junction" : "file");
+  const linkedEntry = useJunction ? join(link, basename(entry)) : link;
+  const child = spawn("bun", [linkedEntry, project, "0"], {
+    cwd: packageDir,
     stdio: ["ignore", "pipe", "pipe"],
   });
   const lines = createInterface({ input: child.stdout! });
@@ -147,9 +152,10 @@ it("starts when the entry path is a symlink", async () => {
 
 it("a project with no browser answers 503 browser_unavailable", async () => {
   const home = mkdtempSync(join(tmpdir(), "hf-home-"));
+  const isolatedHome = process.platform === "win32" ? { USERPROFILE: home } : { HOME: home };
   writeFileSync(join(project, "index.html"), "<!doctype html><html><body></body></html>");
   for (const env of [
-    { ...process.env, HOME: home, HF_INSPECT_CHROME: "" },
+    { ...process.env, ...isolatedHome, HF_INSPECT_CHROME: "" },
     { ...process.env, HF_INSPECT_CHROME: join(home, "missing-chrome") },
   ]) {
     const server = start(env);

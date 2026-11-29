@@ -73,6 +73,7 @@ import {
   historyCache,
 } from "@hyperframes/studio-server";
 import { encoderJobOptions } from "@hyperframes/studio-server/encoder-options";
+import { isLinkFreeWithinProject } from "@hyperframes/studio-server/safe-path";
 import { resolveAutoProxy } from "../utils/projectConfig.js";
 import {
   clearElementScreenshotIsolation,
@@ -557,15 +558,19 @@ export function createStudioServer(options: StudioServerOptions): StudioServer {
 
     async transformPreviewHtml({ html, project }) {
       const { injectDeterministicFontFaces } = await import("@hyperframes/core/fonts/embed");
+      const gifOutputDir = join(project.dir, ".hyperframes", "prepared-assets", "gif");
+      const gifDownloadDir = join(project.dir, ".hyperframes", "prepared-assets", "downloads");
+      const heifOutputDir = join(project.dir, ".hyperframes", "prepared-assets", "heif");
+      const preparedDirs = [gifOutputDir, gifDownloadDir, heifOutputDir];
+      if (!preparedDirs.every((dir) => isLinkFreeWithinProject(project.dir, dir))) {
+        return injectDeterministicFontFaces(html);
+      }
       const { prepareAnimatedGifInputs } =
         await import("../../../producer/src/services/animatedGifPrep.js");
       const { prepareHeifImageInputs } =
         await import("../../../producer/src/services/heifImagePrep.js");
       const { downloadToTemp, writeUrlDownloadTelemetry } =
         await import("../../../producer/src/utils/urlDownloader.js");
-      const gifOutputDir = join(project.dir, ".hyperframes", "prepared-assets", "gif");
-      const gifDownloadDir = join(project.dir, ".hyperframes", "prepared-assets", "downloads");
-      const heifOutputDir = join(project.dir, ".hyperframes", "prepared-assets", "heif");
       const { html: htmlWithJpegs } = await prepareHeifImageInputs(html, {
         projectDir: project.dir,
         downloadDir: gifDownloadDir,
