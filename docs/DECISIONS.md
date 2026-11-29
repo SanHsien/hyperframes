@@ -1603,3 +1603,9 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 第 2 批的 #7532 將上游靜態畫格驗證上限從 300 秒降至 60 秒。fork 現有上限為 15 秒，保留現行設定，相關 Engine 測試 11 項通過。#7531、#7539、#7542 與 #7135 隨 Share 模組評估，屆時一併核對共享標記、雲端權限及 Windows 相容性。
 
 採用 #7533（`aef7bd8ba`）的區域與模型 ID 檢查，並採用 #7544 的測試環境修正，固定 URL 讀取並行測試使用 8 核心，避免宿主核心數使兩套上限相等。該套件的 URL 讀取測試 5 項通過。
+
+## 2026-11-29：限制專案路徑與修正 WAV 裁切
+
+採用 #7534、#7523、#7549（`53de17070`）。Windows UNC 根名稱比對相容既有 namespace 拼法。Registry 保留專案自訂素材目錄、現有範例安裝和根目錄的 `TEMPLATE.md` 說明。Studio 保留明確允許的 Studio 記錄及媒體目錄，套用新政策時沿用 fork 的獨占上傳。
+
+同一提交採用 #7526 及 #7541。Vitest 逐檔隔離 CLI 狀態，WAV 在 PCM 位元速率不符時用時間戳裁切。各套件的驗收及跳過項見 [REVIEW.md](https://github.com/SanHsien/hyperframes/blob/main/REVIEW.md)。
