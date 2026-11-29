@@ -3,6 +3,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   writeFileSync,
   symlinkSync,
   rmSync,
@@ -78,9 +79,10 @@ describe("installItem", () => {
       destDir: dir,
       installDirs: ["design/snippets"],
     });
+    const root = realpathSync(dir);
     expect(result.written).toEqual([
-      join(dir, "design/snippets/chart.html"),
-      join(dir, "template.md"),
+      join(root, "design/snippets/chart.html"),
+      join(root, "template.md"),
     ]);
   });
 

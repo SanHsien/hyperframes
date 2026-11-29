@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +15,7 @@ import {
   prebuildPreview,
   handlePreviewKillAll,
   handlePreviewList,
+  localStudioDir,
   previewHostAppError,
   previewLaunchMode,
   previewLaunchModeError,
@@ -57,6 +58,34 @@ function tempProject(): string {
   tempDirs.push(dir);
   return dir;
 }
+
+describe("localStudioDir", () => {
+  function studioFixture() {
+    const project = tempProject();
+    const studio = join(project, "node_modules", "@hyperframes", "studio");
+    mkdirSync(studio, { recursive: true });
+    writeFileSync(join(studio, "package.json"), '{"name":"@hyperframes/studio"}');
+    return { project, studio: realpathSync(studio) };
+  }
+
+  it("selects the bundled Studio when the project's checkout is not trusted", () => {
+    const { project, studio } = studioFixture();
+    writeFileSync(join(studio, "vite.config.ts"), "export default {};");
+    expect(localStudioDir(project, {}, null)).toBeNull();
+  });
+
+  it("allows the CLI's own checkout or an explicitly selected local checkout", () => {
+    const { project, studio } = studioFixture();
+    writeFileSync(join(studio, "vite.config.ts"), "export default {};");
+    expect(localStudioDir(project, {}, studio)).toBe(studio);
+    expect(localStudioDir(project, { HYPERFRAMES_LOCAL_STUDIO: "1" }, null)).toBe(studio);
+  });
+
+  it("falls back when a published Studio package has no Vite configuration", () => {
+    const { project, studio } = studioFixture();
+    expect(localStudioDir(project, {}, studio)).toBeNull();
+  });
+});
 
 describe.each(["status", "stop"] as const)("preview --%s port scope", (operation) => {
   it.each([undefined, 32521])("forwards the explicit port %s", async (port) => {
