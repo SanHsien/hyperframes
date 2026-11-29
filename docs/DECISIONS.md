@@ -1593,3 +1593,13 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 分段採用 `24508ce2d`。`4e40089c7` 在 SVG 清理時依瀏覽器的 CSS 規則先正規化換行，再解讀跳脫值，Media Use 產物以修正後的 Windows 相容產生器重建。`5439849ac` 限制 lint 掃描，`22e5d9cd8` 在兩種 GSAP 寫入器以相同方式序列化字串並檢查數值。
 
 `2e3be566c` 將型錄變數作為資料處理，並用 JSON 的 Unicode 跳脫保存單引號，讓命令的 JSON 維持一個參數。`876784060` 固定 registry CDN 版號並檢查託管來源的路徑。驗收見 [REVIEW.md](https://github.com/SanHsien/hyperframes/blob/main/REVIEW.md)。
+
+## 2026-11-29：縮圖擷取與變更紀錄
+
+採用 #7528（`2ea81fc11`）。CLI 與 Vite 各自在擷取頁面啟用專案素材讀取，縮圖來源隔離與既有 CSP 疊加。驗收見 [REVIEW.md](https://github.com/SanHsien/hyperframes/blob/main/REVIEW.md)。
+
+採用 #7594 的變更紀錄防護（`88694a609`）。自動基準同時檢查 Git 歷史的發版提交與本機標籤。上游 v0.9.38 的版號與發版說明依 fork 發行政策保留原樣。
+
+第 2 批的 #7532 將上游靜態畫格驗證上限從 300 秒降至 60 秒。fork 現有上限為 15 秒，保留現行設定，相關 Engine 測試 11 項通過。#7531、#7539、#7542 與 #7135 隨 Share 模組評估，屆時一併核對共享標記、雲端權限及 Windows 相容性。
+
+採用 #7533（`aef7bd8ba`）的區域與模型 ID 檢查，並採用 #7544 的測試環境修正，固定 URL 讀取並行測試使用 8 核心，避免宿主核心數使兩套上限相等。該套件的 URL 讀取測試 5 項通過。
