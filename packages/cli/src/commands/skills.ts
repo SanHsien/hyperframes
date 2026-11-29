@@ -1,6 +1,8 @@
 import { setCommandExitCode, CliResultSignal } from "../utils/commandResult.js";
 import { defineCommand } from "citty";
 import { execFileSync, spawn } from "node:child_process";
+import { statSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import * as clack from "@clack/prompts";
 import { c } from "../ui/colors.js";
 import { diag } from "../ui/diagnostics.js";
@@ -30,10 +32,19 @@ export const examples: Example[] = [
   ["Also install one on-demand skill", "hyperframes skills update slideshow"],
 ];
 
+function skillsInstallDirectory(): string {
+  const home = homedir();
+  return statSync(home, { throwIfNoEntry: false })?.isDirectory() ? home : tmpdir();
+}
+
 function hasNpx(): boolean {
   const npx = buildNpxCommand(["--version"]);
   try {
-    execFileSync(npx.command, npx.args, { stdio: "ignore", timeout: 5000 });
+    execFileSync(npx.command, npx.args, {
+      stdio: "ignore",
+      timeout: 5000,
+      cwd: skillsInstallDirectory(),
+    });
     return true;
   } catch {
     return false;
@@ -54,7 +65,7 @@ function hasGit(): boolean {
   }
 }
 
-function spawnNpx(args: string[], opts: { cwd?: string } = {}): Promise<void> {
+function spawnNpx(args: string[]): Promise<void> {
   const npx = buildNpxCommand(args);
   return new Promise((resolve, reject) => {
     const child = spawn(npx.command, npx.args, {
@@ -68,7 +79,7 @@ function spawnNpx(args: string[], opts: { cwd?: string } = {}): Promise<void> {
       // path that bypasses the laggy skills.sh blob — see GLOBAL_INSTALL_ARGS_TAIL),
       // which is heavier than the blob fetch, so allow more headroom.
       timeout: 300_000,
-      cwd: opts.cwd,
+      cwd: skillsInstallDirectory(),
       env: {
         ...process.env,
         // GH #316 — the upstream `skills` CLI shells out to `git clone`. When
@@ -128,15 +139,16 @@ function skillSelectionArgs(selection: SkillSelection): string[] {
   return names.flatMap((name) => ["--skill", name]);
 }
 
-function runSkillsAdd(
-  source: string,
-  selection: SkillSelection,
-  opts: { cwd?: string } = {},
-): Promise<void> {
-  return spawnNpx(
-    ["skills", "add", source, ...skillSelectionArgs(selection), ...GLOBAL_INSTALL_ARGS_TAIL],
-    opts,
-  );
+const SKILLS_CLI = "skills@1.5.13";
+
+function runSkillsAdd(source: string, selection: SkillSelection): Promise<void> {
+  return spawnNpx([
+    SKILLS_CLI,
+    "add",
+    source,
+    ...skillSelectionArgs(selection),
+    ...GLOBAL_INSTALL_ARGS_TAIL,
+  ]);
 }
 
 // Skill names are kebab-case directory names. Refuse anything that isn't one
@@ -241,7 +253,7 @@ function sanitizeSelection(selection: SkillSelection): SkillSelection | null {
 
 async function installSkills(
   selection: SkillSelection,
-  opts: { cwd?: string; strict?: boolean } = {},
+  opts: { strict?: boolean } = {},
 ): Promise<void> {
   const safeSelection = sanitizeSelection(selection);
   if (safeSelection === null) return;
@@ -255,7 +267,7 @@ async function installSkills(
     diag.notice(c.bold(`Installing ${source.name} skills...`));
     diag.notice();
     try {
-      await runSkillsAdd(source.url, safeSelection, opts);
+      await runSkillsAdd(source.url, safeSelection);
     } catch (err) {
       if (opts.strict) throw err instanceof Error ? err : new Error(String(err));
       // warn, not notice: this is a non-fatal skip after a caught install error.
@@ -401,7 +413,7 @@ export async function updateSkills(
   };
 
   if (toInstall.length > 0) {
-    await installSkills(result.installed, { cwd: opts.cwd, strict });
+    await installSkills(result.installed, { strict });
     verifyInstalled(result.installed, { strict, cwd: opts.cwd });
   }
   // The install (or the fresh canonical check confirming everything current)
@@ -478,7 +490,7 @@ async function updateSkillsOffline(
   );
 
   if (absent.length > 0) {
-    await installSkills(absent, { cwd: opts.cwd, strict: opts.strict });
+    await installSkills(absent, { strict: opts.strict });
     verifyInstalled(absent, opts);
   }
   return {

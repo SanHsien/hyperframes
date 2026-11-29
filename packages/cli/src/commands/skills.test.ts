@@ -4,6 +4,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EventEmitter } from "node:events";
+import { homedir } from "node:os";
 
 async function commandExitCode(): Promise<number> {
   const { consumeCommandResult } = await import("../utils/commandResult.js");
@@ -19,11 +20,13 @@ type SpawnCall = {
   command: string;
   args: ReadonlyArray<string>;
   env: NodeJS.ProcessEnv | undefined;
+  cwd?: string;
 };
 
 type ExecCall = {
   command: string;
   args: ReadonlyArray<string>;
+  cwd?: string;
 };
 
 const originalPlatform = process.platform;
@@ -44,8 +47,8 @@ vi.mock("node:child_process", () => ({
   // never invoke it (no skills-check path runs here), so a bare stub is enough
   // to satisfy the named import — we deliberately don't spread the real module.
   execFile: vi.fn(),
-  execFileSync: vi.fn((command: string, args: ReadonlyArray<string>) => {
-    state.execCalls.push({ command, args });
+  execFileSync: vi.fn((command: string, args: ReadonlyArray<string>, opts?: { cwd?: string }) => {
+    state.execCalls.push({ command, args, cwd: opts?.cwd });
     // Simulate `git` absent from PATH: execFileSync throws ENOENT like the OS would.
     if (state.gitMissing && command === "git") {
       throw Object.assign(new Error("spawn git ENOENT"), { code: "ENOENT" });
@@ -53,8 +56,12 @@ vi.mock("node:child_process", () => ({
     return Buffer.from("11.0.0");
   }),
   spawn: vi.fn(
-    (command: string, args: ReadonlyArray<string>, opts?: { env?: NodeJS.ProcessEnv }) => {
-      state.spawnCalls.push({ command, args, env: opts?.env });
+    (
+      command: string,
+      args: ReadonlyArray<string>,
+      opts?: { env?: NodeJS.ProcessEnv; cwd?: string },
+    ) => {
+      state.spawnCalls.push({ command, args, env: opts?.env, cwd: opts?.cwd });
       const fake = new EventEmitter();
       setImmediate(() => fake.emit("close", state.spawnExitCode, null));
       return fake;
@@ -210,7 +217,7 @@ describe("hyperframes skills", () => {
     const first = state.spawnCalls[0];
     expect(first).toBeDefined();
     expect(first!.command).toBe("npx");
-    expect(first!.args).toContain("skills");
+    expect(first!.args).toContain("skills@1.5.13");
     expect(first!.args).toContain("add");
     expect(first!.env?.GIT_CLONE_PROTECTION_ACTIVE).toBe("0");
     // --full-depth clones the repo; skip LFS so we don't drag in unrelated blobs.
@@ -223,7 +230,7 @@ describe("hyperframes skills", () => {
       "npx",
       ["--version"],
       [
-        "skills",
+        "skills@1.5.13",
         "add",
         "https://github.com/heygen-com/hyperframes",
         "--skill",
@@ -240,7 +247,7 @@ describe("hyperframes skills", () => {
       "npx",
       ["--version"],
       [
-        "skills",
+        "skills@1.5.13",
         "add",
         "https://github.com/heygen-com/hyperframes",
         "--skill",
@@ -261,7 +268,7 @@ describe("hyperframes skills", () => {
         "/s",
         "/c",
         "npx.cmd",
-        "skills",
+        "skills@1.5.13",
         "add",
         "https://github.com/heygen-com/hyperframes",
         "--skill",
@@ -283,8 +290,10 @@ describe("hyperframes skills", () => {
 
       expect(state.execCalls[0]?.command).toBe(expectedCommand);
       expect(state.execCalls[0]?.args).toEqual(expectedPreflightArgs);
+      expect(state.execCalls[0]?.cwd).toBe(homedir());
       expect(state.spawnCalls[0]?.command).toBe(expectedCommand);
       expect(state.spawnCalls[0]?.args).toEqual(expectedInstallArgs);
+      expect(state.spawnCalls[0]?.cwd).toBe(homedir());
     },
   );
 

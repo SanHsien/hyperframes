@@ -172,6 +172,9 @@ The standalone `skills update` command accepts skill names, such as
 `npx skills update hyperframes -g` to update only the global `/hyperframes` skill.
 The repository name belongs in `skills add`, as shown in the install steps above.
 
+The HyperFrames updater runs its pinned installer from your home directory so
+the project's npm configuration does not affect the global install.
+
 ## If an installed skill has a YAML parse error
 
 A `Skipped .../SKILL.md — YAML parse error` warning names the installed file that
