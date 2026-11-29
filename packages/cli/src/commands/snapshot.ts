@@ -30,6 +30,7 @@ import {
 } from "@hyperframes/studio-server/history";
 import { pngDimensions } from "../utils/pngDimensions.js";
 import { runWithConcurrencyLimit } from "../utils/concurrency.js";
+import { createSnapshotVideoInputs } from "./snapshotVideoInputs.js";
 import { CliRuntimeError, failCommand } from "../utils/commandResult.js";
 // fallow-ignore-file complexity
 import { defineCommand } from "citty";
@@ -740,6 +741,9 @@ async function captureSnapshots(
   // path) so snapshots render the real font instead of a fallback sans.
   const html = await bundleWithLocalizedFonts(projectDir);
   const server = await serveCapturePage(projectDir, html, opts.autoProxy);
+  const videoInputs = createSnapshotVideoInputs(projectDir, server.url, (warning) => {
+    warnings.push(warning);
+  });
   const fps = compositionFps(html);
 
   const savedPaths: string[] = [];
@@ -1024,30 +1028,10 @@ async function captureSnapshots(
             active,
             VIDEO_FRAME_EXTRACT_CONCURRENCY,
             async (v) => {
-              // Prefer the project-local file; remote http(s) clips go to FFmpeg directly,
-              // since headless Chrome can't seek them and they would render blank.
-              let ffmpegInput: string | null = null;
-              let inputIsLocal = false;
-              try {
-                const url = new URL(v.src);
-                const decodedPath = decodeURIComponent(url.pathname).replace(/^\//, "");
-                const candidate = resolve(projectDir, decodedPath);
-                const rel = relative(projectDir, candidate);
-                if (!rel.startsWith("..") && !isAbsolute(rel) && existsSync(candidate)) {
-                  ffmpegInput = candidate;
-                  inputIsLocal = true;
-                } else if (url.protocol === "http:" || url.protocol === "https:") {
-                  ffmpegInput = url.href;
-                }
-              } catch {
-                /* unresolvable src (e.g. blob:, data:) — skip */
-              }
+              // FFmpeg receives only project files or copies from the guarded downloader.
+              const ffmpegInput = await videoInputs.resolve(v.src);
               if (!ffmpegInput) return null;
-              // The VP9-alpha probe has no timeout, so only local files get it;
-              // a stalled remote host must not wedge snapshot before the bounded extract.
-              const useVp9AlphaDecoder = inputIsLocal
-                ? await shouldUseVp9AlphaDecoder(ffmpegInput)
-                : false;
+              const useVp9AlphaDecoder = await shouldUseVp9AlphaDecoder(ffmpegInput);
               const png = await extractVideoFrameOrWarn(
                 warnings,
                 ffmpegInput,
@@ -1196,6 +1180,11 @@ async function captureSnapshots(
       await chromeBrowser.close();
     }
   } finally {
+    await videoInputs.close().catch((error: unknown) => {
+      log(
+        `   ${c.warn("⚠")} Could not remove temporary video files: ${normalizeErrorMessage(error)}`,
+      );
+    });
     await server.close();
     const recorded = capture
       ? await recordSnapshotArtifacts(

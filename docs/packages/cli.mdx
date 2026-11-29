@@ -1379,6 +1379,9 @@ nothing reports `motion_selector_missing` rather than quietly passing.
 
 Capture specific frames as PNGs, without waiting for a full render.
 
+Snapshot frame extraction downloads remote video clips over public HTTPS. If a download
+fails, the capture reports the affected host and continues with the other frames.
+
 A transient refusal of the frame screenshot gets one retry; a second failure retains the
 first error.
 
