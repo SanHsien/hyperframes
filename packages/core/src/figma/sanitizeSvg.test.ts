@@ -220,6 +220,11 @@ describe("sanitizeSvg: hostile input", () => {
 });
 
 describe("sanitizeSvg: legitimate content survives", () => {
+  it("keeps an allowed CSS function whose escape ends in CRLF", () => {
+    const clean = sanitizeSvg(`<svg><style>.a{filter:bl\\75\r\nr(1px)}</style></svg>`);
+    expect(clean).toContain("<style>");
+  });
+
   for (const [label, input, mustContain] of LEGITIMATE_CASES) {
     it(`keeps: ${label}`, () => {
       const clean = sanitizeSvg(input);
