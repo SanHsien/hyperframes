@@ -1,7 +1,7 @@
 // Loads a full-reload edit in a hidden shadow iframe and promotes it once painted,
 // so the live iframe never shows a blank frame.
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, type RefObject } from "react";
 import { useMountEffect } from "../../hooks/useMountEffect";
 import {
   afterStudioManualEditGestures,
@@ -46,6 +46,95 @@ function shadowPlayerReachable(iframe: HTMLIFrameElement | null): boolean {
 
 function isDocumentHidden(): boolean {
   return typeof document !== "undefined" && document.visibilityState === "hidden";
+}
+
+interface ShadowReadyBudget {
+  gen: number;
+  spent: number;
+  detached: boolean;
+  onTimeout: () => void;
+}
+
+function useShadowReadyBudget(
+  iframeRef: RefObject<HTMLIFrameElement | null>,
+  generationRef: RefObject<number>,
+) {
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const budgetRef = useRef<ShadowReadyBudget | null>(null);
+
+  const stopBudget = useCallback(() => {
+    clearTimeout(timerRef.current);
+    budgetRef.current = null;
+  }, []);
+
+  const armTimer = useCallback(
+    function arm(budget: ShadowReadyBudget) {
+      clearTimeout(timerRef.current);
+      if (isDocumentHidden() || budget.detached) return;
+      let drew = false;
+      let starved = false;
+      const { gen } = budget;
+      requestAnimationFrame(() => {
+        if (!starved) drew = true;
+        else if (budgetRef.current === budget) arm(budget);
+      });
+      timerRef.current = setTimeout(() => {
+        if (budgetRef.current !== budget || gen !== generationRef.current) return;
+        if (!drew) {
+          starved = true;
+          logReload("shadow-starved", { gen });
+          return;
+        }
+        const frame = iframeRef.current;
+        if (frame && !frame.isConnected) {
+          budget.detached = true;
+          logReload("shadow-detached", { gen });
+          return;
+        }
+        budget.spent += 1;
+        if (budget.spent < SHADOW_READY_BUDGETS) {
+          logReload("shadow-slow", { budgetsSpent: budget.spent });
+          arm(budget);
+          return;
+        }
+        budget.onTimeout();
+      }, SHADOW_READY_TIMEOUT_MS);
+    },
+    [iframeRef, generationRef],
+  );
+
+  const startBudget = useCallback(
+    (gen: number, onTimeout: () => void) => {
+      const budget = { gen, spent: 0, detached: false, onTimeout };
+      budgetRef.current = budget;
+      armTimer(budget);
+    },
+    [armTimer],
+  );
+
+  const setShadowIframeNode = useCallback(
+    (node: HTMLIFrameElement | null) => {
+      iframeRef.current = node;
+      const budget = budgetRef.current;
+      if (!node || !budget?.detached || budget.gen !== generationRef.current) return;
+      budget.detached = false;
+      budget.spent = 0;
+      logReload("shadow-reattached", { gen: budget.gen });
+      armTimer(budget);
+    },
+    [armTimer, iframeRef, generationRef],
+  );
+
+  const onVisibilityChange = useCallback(() => {
+    if (isDocumentHidden()) {
+      clearTimeout(timerRef.current);
+      return;
+    }
+    const budget = budgetRef.current;
+    if (budget?.gen === generationRef.current) armTimer(budget);
+  }, [armTimer, generationRef]);
+
+  return { startBudget, stopBudget, setShadowIframeNode, onVisibilityChange };
 }
 
 type UseShadowPreviewReloadParams = Omit<
@@ -94,10 +183,10 @@ export function useShadowPreviewReload({
   onReloadFailedRef.current = onReloadFailed;
   const handOverPlaybackRef = useRef(handOverPlayback);
   handOverPlaybackRef.current = handOverPlayback;
-  const readyTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const budgetsSpentRef = useRef(0);
-  // The shadow still owed a wait budget, so a hidden tab can resume it when it becomes visible.
-  const budgetGenRef = useRef<number | null>(null);
+  const { startBudget, stopBudget, setShadowIframeNode, onVisibilityChange } = useShadowReadyBudget(
+    shadowIframeRef,
+    shadowGenRef,
+  );
   const cancelPendingLoadRef = useRef<() => void>(() => {});
   const stopHoldRef = useRef<() => void>(() => {});
   const shadowUrlRef = useRef("");
@@ -107,13 +196,12 @@ export function useShadowPreviewReload({
   const [previewSlots, setPreviewSlots] = useState<PreviewIframeSlot[]>([{ gen: 0, role: "live" }]);
 
   const stopPendingShadow = useCallback(() => {
-    clearTimeout(readyTimerRef.current);
-    budgetGenRef.current = null;
+    stopBudget();
     cancelPendingLoadRef.current();
     stopHoldRef.current();
     pendingCommitRef.current = null;
     visuallyReadyGenRef.current = null;
-  }, []);
+  }, [stopBudget]);
 
   const failShadow = useCallback(
     (gen: number, cause: string) => {
@@ -147,8 +235,7 @@ export function useShadowPreviewReload({
 
   const waitThenRetry = useCallback(
     (gen: number, why: string, wait: (retry: () => void) => () => void) => {
-      clearTimeout(readyTimerRef.current);
-      budgetGenRef.current = null;
+      stopBudget();
       stopHoldRef.current();
       logReload("shadow-held", { gen, why });
       stopHoldRef.current = wait(() => {
@@ -157,7 +244,7 @@ export function useShadowPreviewReload({
       });
       return true;
     },
-    [],
+    [stopBudget],
   );
 
   // Nothing replaces the preview under a gesture, and a shadow requested before a gesture's save
@@ -271,56 +358,19 @@ export function useShadowPreviewReload({
     [promoteWhenReady],
   );
 
-  const setShadowIframeNode = useCallback((node: HTMLIFrameElement | null) => {
-    shadowIframeRef.current = node;
-  }, []);
-
-  const armReadyTimer = useCallback(
-    (gen: number) => {
-      clearTimeout(readyTimerRef.current);
-      if (isDocumentHidden()) return;
-      let drew = false;
-      let starved = false;
-      requestAnimationFrame(() => {
-        if (!starved) drew = true;
-        else if (budgetGenRef.current === gen) armReadyTimerRef.current(gen);
-      });
-      readyTimerRef.current = setTimeout(() => {
-        if (gen !== shadowGenRef.current) return;
-        if (!drew) {
-          starved = true;
-          logReload("shadow-starved", { gen });
-          return;
-        }
-        budgetsSpentRef.current += 1;
-        if (budgetsSpentRef.current < SHADOW_READY_BUDGETS) {
-          logReload("shadow-slow", { budgetsSpent: budgetsSpentRef.current });
-          armReadyTimerRef.current(gen);
-          return;
-        }
-        failShadow(gen, "it took too long to load");
-      }, SHADOW_READY_TIMEOUT_MS);
-    },
-    [failShadow],
-  );
-  const armReadyTimerRef = useRef(armReadyTimer);
-  armReadyTimerRef.current = armReadyTimer;
-
   const beginShadowReload = useCallback(
     (url: string) => {
       shadowGenRef.current += 1;
       const gen = shadowGenRef.current;
       stopPendingShadow();
-      budgetGenRef.current = gen;
-      budgetsSpentRef.current = 0;
       shadowUrlRef.current = url;
       savesAtRequestRef.current = gestureSavesOnScreen();
-      armReadyTimer(gen);
+      startBudget(gen, () => failShadow(gen, "it took too long to load"));
       setPreviewSlots((prev) => planShadowReload(prev, gen, url));
       // Thumbnails of the edit wait for the new preview instead of competing with it.
       setPreviewReloading(true);
     },
-    [stopPendingShadow, armReadyTimer, gestureSavesOnScreen],
+    [stopPendingShadow, startBudget, failShadow, gestureSavesOnScreen],
   );
   beginShadowReloadRef.current = beginShadowReload;
 
@@ -338,14 +388,6 @@ export function useShadowPreviewReload({
 
   // Hiding the tab pauses the budget; showing it again restarts the full budget for a pending shadow.
   useMountEffect(() => {
-    const onVisibilityChange = () => {
-      if (isDocumentHidden()) {
-        clearTimeout(readyTimerRef.current);
-        return;
-      }
-      const gen = budgetGenRef.current;
-      if (gen != null && gen === shadowGenRef.current) armReadyTimerRef.current(gen);
-    };
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       document.removeEventListener("visibilitychange", onVisibilityChange);
