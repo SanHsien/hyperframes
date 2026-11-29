@@ -565,6 +565,20 @@ describe("captionImagesWithGemini — Vertex AI provider", () => {
     expect(generateContentMock).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["HYPERFRAMES_VERTEX_LOCATION", "not a region", "not a Google Cloud region"],
+    ["HYPERFRAMES_VERTEX_MODEL", "not a model", "not a model id"],
+  ])("rejects an invalid %s before opening an SDK client", async (name, value, message) => {
+    const dir = makeProjectWithImages();
+    dirs.push(dir);
+    vertexEnv();
+    vi.stubEnv(name, value);
+    const warnings: string[] = [];
+    await expect(captionImagesWithGemini(dir, () => {}, warnings)).resolves.toEqual({});
+    expect(warnings.join(" ")).toContain(message);
+    expect(clientOptions).toHaveLength(0);
+  });
+
   it("honours an explicit region", async () => {
     const dir = makeProjectWithImages();
     dirs.push(dir);
