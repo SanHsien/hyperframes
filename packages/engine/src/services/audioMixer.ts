@@ -771,7 +771,8 @@ async function extractAudioSegment(
       removeScratch(cycleDir);
     }
   }
-  const inputSeek = mediaStart >= (metadata?.latestStreamLeadSeconds ?? 0);
+  const inputSeek =
+    mediaStart >= (metadata?.latestStreamLeadSeconds ?? 0) && !metadata?.misstatedByteRate;
   const start = formatFilterNumber(mediaStart);
   const timestampTrim = inputSeek
     ? null

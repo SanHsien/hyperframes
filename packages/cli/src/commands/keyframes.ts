@@ -1,6 +1,6 @@
 import { defineCommand } from "citty";
 import { existsSync, readFileSync } from "node:fs";
-import { readProjectFile } from "@hyperframes/parsers/asset-resolution";
+import { readProjectFile, resolveCompositionSrc } from "@hyperframes/parsers/asset-resolution";
 import { resolve, dirname, basename, join, relative, sep } from "node:path";
 import {
   parseGsapScript,
@@ -734,7 +734,8 @@ export function collectCompositions(indexPath: string): SurfacedComposition[] {
   for (const div of Array.from(doc.querySelectorAll("[data-composition-src]"))) {
     const src = div.getAttribute("data-composition-src");
     if (!src) continue;
-    const subPath = resolve(baseDir, src);
+    const subPath = resolveCompositionSrc(baseDir, src);
+    if (!subPath) continue;
     const sub = readProjectFile(subPath);
     if (sub.kind !== "file") continue;
     const id = div.getAttribute("data-composition-id") ?? src;

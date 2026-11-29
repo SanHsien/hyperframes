@@ -619,7 +619,7 @@ describe("upload collision races", () => {
     expect(readFileSync(join(project, "upload (2).txt"), "utf8")).toBe("new upload");
   });
 
-  it.each([".gitignore", "archive.tar.txt"])(
+  it.each(["notes", "archive.tar.txt"])(
     "retries suffix races without changing extension rules: %s",
     async (name) => {
       const { app, project } = fixture();

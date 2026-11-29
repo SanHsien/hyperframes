@@ -246,6 +246,8 @@ export interface AudioMetadata {
   latestStreamLeadSeconds?: number;
   audioStreamLeadSeconds?: number;
   audioStreamCount?: number;
+  /** The PCM byte rate in the source header disagrees with its actual sample layout. */
+  misstatedByteRate?: boolean;
   /** The track read for these facts and for the mix, by its place among the audio streams (decodableAudioStream). */
   audioStream: number;
 }
@@ -268,6 +270,8 @@ interface FFProbeStream {
   avg_frame_rate?: string;
   sample_rate?: string;
   channels?: number;
+  bit_rate?: string;
+  bits_per_sample?: number;
   color_range?: string;
   color_transfer?: string;
   color_primaries?: string;
@@ -1313,7 +1317,22 @@ async function probeAudioMetadata(filePath: string, signal?: AbortSignal): Promi
     audioStreamLeadSeconds: streamLeadSeconds(output, audioStream),
     audioStreamCount: audioStreams.length,
     audioStream: audioStreamIndex,
+    ...(misstatesPcmByteRate(audioStream) ? { misstatedByteRate: true } : {}),
   };
+}
+
+function misstatesPcmByteRate(stream: FFProbeStream): boolean {
+  const declared = Number(stream.bit_rate);
+  const { channels, bits_per_sample: bits } = stream;
+  const rate = Number(stream.sample_rate);
+  return Boolean(
+    stream.codec_name?.startsWith("pcm_") &&
+    declared &&
+    channels &&
+    bits &&
+    rate &&
+    declared !== rate * channels * bits,
+  );
 }
 
 /** Chrome's media time 0 is the earliest of these; a stream starting later plays that much in. */

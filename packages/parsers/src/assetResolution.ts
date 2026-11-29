@@ -1,7 +1,9 @@
 import { scanHtmlOpeningTags, decodeAuthoredAttribute } from "./htmlAttributeSpans.js";
 import { closeSync, constants, existsSync, fstatSync, openSync, readFileSync } from "node:fs";
-import { isAbsolute, join, posix, relative, resolve, sep } from "node:path";
+import { isAbsolute, join, parse, posix, relative, resolve, sep } from "node:path";
+import { isNonRelativeUrl, isPathInside } from "./assetPaths.js";
 import { decodeUrlPathVariants } from "./composition.js";
+import { decodedUrlPath } from "./utils/urlPath.js";
 import { rewriteAssetPath } from "./rewriteSubCompPaths.js";
 
 /** The subset of `node:path` that `isWithinProjectRoot` needs to run under
@@ -121,12 +123,39 @@ export function resolveLocalAssetCandidates(projectDir: string, url: string): st
 
     const normalized = posix.normalize(projectRelative.replace(/\\/g, "/"));
     const clamped = normalized.replace(/^(\.\.\/)+/, "");
-    if (clamped && !clamped.startsWith("..")) {
-      addCandidate(candidates, resolve(projectRoot, clamped));
-    }
+    if (!clamped || clamped.startsWith("..")) continue;
+    const reanchored = resolve(projectRoot, clamped);
+    if (isWithinProjectRoot(projectRoot, reanchored)) addCandidate(candidates, reanchored);
   }
 
   return candidates;
+}
+
+function networkRoot(path: string): string {
+  return parse(resolve(path).replace(/^\\\\[?.]\\UNC\\/i, "\\\\")).root.toLowerCase();
+}
+
+/** Check before a filesystem probe, because Windows can connect to a network share during lookup. */
+export function namesAnotherNetworkRoot(projectDir: string, path: string): boolean {
+  const root = networkRoot(path);
+  return root.startsWith("\\\\") && root !== networkRoot(projectDir);
+}
+
+/** Resolve a project-root-relative composition URL before probing the local filesystem. */
+export function resolveCompositionSrc(projectDir: string, src: string): string | null {
+  const rooted = (value: string) => resolve(projectDir, value.replace(/^(?:\.?[\\/])+/, ""));
+  const decoded = rooted(decodedUrlPath(src));
+  if (!isPathInside(decoded, projectDir)) return null;
+  const raw = rooted(src);
+  return !existsSync(decoded) && isPathInside(raw, projectDir) && existsSync(raw) ? raw : decoded;
+}
+
+/** Keep explicitly authored local Windows absolute media paths. */
+export function localAbsoluteAssetFile(projectDir: string, src: string): string | null {
+  const path = cleanAssetUrl(src);
+  if (isNonRelativeUrl(path) || !isAbsolute(path)) return null;
+  const file = resolve(projectDir, path);
+  return namesAnotherNetworkRoot(projectDir, file) || !existsSync(file) ? null : file;
 }
 
 export function resolveExistingLocalAsset(
@@ -150,7 +179,10 @@ export function resolveAuthoredAssetFile(
   const rootRelative = cleanSrc.startsWith("/")
     ? cleanSrc
     : rewriteAssetPath(compositionFile, cleanSrc, (path) => existsSync(join(projectDir, path)));
-  return resolveExistingLocalAsset(projectDir, rootRelative)?.resolved ?? null;
+  return (
+    resolveExistingLocalAsset(projectDir, rootRelative)?.resolved ??
+    localAbsoluteAssetFile(projectDir, cleanSrc)
+  );
 }
 
 // Candidates for a variant whose join escaped the project root, re-anchored at the root.
@@ -175,7 +207,9 @@ export function resolveProjectRelativeSrc(
   const cleanSrc = cleanAssetUrl(src);
 
   // A leading slash is an origin-root URL served from the project root, unless the absolute path exists.
-  if (isAbsolute(cleanSrc) && existsSync(cleanSrc)) return cleanSrc;
+  if (isAbsolute(cleanSrc) && !namesAnotherNetworkRoot(baseDir, cleanSrc) && existsSync(cleanSrc)) {
+    return cleanSrc;
+  }
 
   const candidates = new Set<string>();
   for (const variant of decodeUrlPathVariants(cleanSrc)) {
@@ -185,7 +219,10 @@ export function resolveProjectRelativeSrc(
     if (compiledDir) candidates.add(join(compiledDir, variant));
     candidates.add(join(baseDir, variant));
   }
-  return [...candidates].find(existsSync) ?? join(baseDir, cleanSrc);
+  return (
+    [...candidates].find((path) => !namesAnotherNetworkRoot(baseDir, path) && existsSync(path)) ??
+    join(baseDir, cleanSrc)
+  );
 }
 
 function maskRange(src: string, pattern: RegExp): string {

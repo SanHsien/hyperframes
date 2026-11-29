@@ -252,6 +252,7 @@ async function installAll(
   force: boolean,
   requestedName: string,
   variableValues: Record<string, unknown> | null,
+  installDirs: string[],
 ): Promise<{
   written: string[];
   preserved: string[];
@@ -273,6 +274,7 @@ async function installAll(
           // Only the item the user named. A dependency dragged in behind it never
           // declared these variables and must not be rewritten by them.
           variableValues: planItem.name === requestedName ? variableValues : null,
+          installDirs,
         }),
       );
     }
@@ -363,6 +365,14 @@ export async function addToProject(
       "example-type",
     );
   }
+  // An example lays out a whole project, so the installer trusts it with the root; a block may not bring one along.
+  const exampleDependency = resolved.find((dep) => dep.type === "hyperframes:example");
+  if (exampleDependency) {
+    throw new AddError(
+      `"${item.name}" depends on the example "${exampleDependency.name}", which \`add\` does not install.`,
+      "example-type",
+    );
+  }
 
   // 3. Compatibility-gate every item we're about to install (dependencies
   //    included) before writing anything.
@@ -386,6 +396,7 @@ export async function addToProject(
     opts.force ?? false,
     item.name,
     variableValues,
+    [config.paths.blocks, config.paths.components, config.paths.assets],
   );
 
   // Report what landed, not what was asked for: a failed install throws above,
@@ -446,6 +457,13 @@ export async function addToProject(
 }
 
 // ── Command ─────────────────────────────────────────────────────────────────
+
+function failAdd(error: unknown, json: boolean): never {
+  const message = error instanceof Error ? error.message : String(error);
+  if (json) console.log(JSON.stringify({ ok: false, error: message }));
+  else console.error(c.error(message));
+  return failCommand();
+}
 
 export default defineCommand({
   meta: {
@@ -520,9 +538,7 @@ export default defineCommand({
       if (wroteConfig) {
         console.log(c.dim(`Wrote default ${projectConfigPath(projectDir)}`));
       }
-      for (const warning of result.warnings) {
-        console.warn(c.warn(`Warning: ${warning}`));
-      }
+      result.warnings.forEach((warning) => console.warn(c.warn(`Warning: ${warning}`)));
       console.log("");
       console.log(`${c.success("✓")} Added ${c.accent(result.name)} (${result.type})`);
       const root = realpath(projectDir);
@@ -555,10 +571,7 @@ export default defineCommand({
     } catch (singleErr) {
       // Not a single item — try as a tag for bulk install
       if (!(singleErr instanceof AddError) || singleErr.code !== "unknown-item") {
-        const msg = singleErr instanceof Error ? singleErr.message : String(singleErr);
-        if (json) console.log(JSON.stringify({ ok: false, error: msg }));
-        else console.error(c.error(msg));
-        failCommand();
+        failAdd(singleErr, json);
       }
 
       let config = loadProjectConfig(projectDir);
@@ -578,10 +591,7 @@ export default defineCommand({
       }
 
       if (items.length === 0) {
-        const msg = singleErr instanceof Error ? singleErr.message : String(singleErr);
-        if (json) console.log(JSON.stringify({ ok: false, error: msg }));
-        else console.error(c.error(msg));
-        failCommand();
+        failAdd(singleErr, json);
       }
 
       if (!json) {

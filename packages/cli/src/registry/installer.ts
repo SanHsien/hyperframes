@@ -33,6 +33,8 @@ export interface InstallOptions {
    * per-mount values are strictly better when a mount exists.
    */
   variableValues?: Record<string, unknown> | null;
+  /** Additional content directories configured by the destination project. */
+  installDirs?: readonly string[];
 }
 
 export interface InstallResult {
@@ -155,6 +157,36 @@ function assertSafeTarget(destDir: string, target: string): void {
 }
 
 const PROJECT_CONFIG_FILES = new Set(["package.json", "hyperframes.json", "hyperframes.lock.json"]);
+const STANDARD_INSTALL_DIRS = ["compositions", "assets", "models", "lib"];
+const AGENT_INSTRUCTIONS =
+  /^(agents?|claude|gemini|qwen|crush|warp|conventions|copilot-instructions)(\.[a-z]+)?\.md$/;
+const EXECUTABLE =
+  /\.(exe|com|bat|cmd|ps1|psm1|vbs|vbe|wsf|hta|msi|scr|pif|cpl|lnk|dll|so|dylib|node|sh|bash|zsh|command|jar|appimage|py|rb|pl|php)$/;
+
+const WINDOWS_SHORT_NAME = /~\d+(?:\.|$)/;
+
+function targetSegments(path: string): string[] {
+  return path
+    .normalize("NFC")
+    .toLowerCase()
+    .split(/[\\/]/)
+    .map((part) => {
+      let end = part.length;
+      while (end > 0 && (part[end - 1] === "." || part[end - 1] === " ")) end--;
+      return part.slice(0, end);
+    });
+}
+
+function allowedContentDirs(dirs: readonly string[]): string[][] {
+  return [...STANDARD_INSTALL_DIRS, ...dirs]
+    .filter((dir) => !isAbsolute(dir) && !dir.includes(":"))
+    .map(targetSegments)
+    .filter((parts) =>
+      parts.every(
+        (p) => p && !p.startsWith(".") && p !== "node_modules" && !WINDOWS_SHORT_NAME.test(p),
+      ),
+    );
+}
 
 function isReservedConfigFile(file: string, type: RegistryItem["type"]): boolean {
   if (file === ".gitkeep") return false;
@@ -163,16 +195,36 @@ function isReservedConfigFile(file: string, type: RegistryItem["type"]): boolean
 }
 
 function assertContentTarget(target: string, type: RegistryItem["type"]): void {
-  const parts = target.toLowerCase().split(/[\\/]/);
+  const parts = targetSegments(target);
   const file = parts.pop() ?? "";
-  if ([...parts, file].some((part) => /~\d+(?:\.|$)/.test(part))) {
+  if ([...parts, file].some((part) => WINDOWS_SHORT_NAME.test(part))) {
     throw new Error(`Unsafe target "${target}": Windows short names are not allowed.`);
   }
   if (parts.some((part) => part.startsWith("."))) {
     throw new Error(`Unsafe target "${target}": hidden directories are reserved.`);
   }
+  if (parts.includes("node_modules") || AGENT_INSTRUCTIONS.test(file) || EXECUTABLE.test(file)) {
+    throw new Error(
+      `Unsafe target "${target}": dependency directories, agent instructions and executable files are reserved.`,
+    );
+  }
   if (isReservedConfigFile(file, type)) {
     throw new Error(`Unsafe target "${target}": configuration files are reserved.`);
+  }
+}
+
+function assertAllowedInstallDirectory(
+  target: string,
+  type: RegistryItem["type"],
+  installDirs: readonly string[][],
+): void {
+  if (type === "hyperframes:example") return;
+  const parts = targetSegments(target);
+  const file = parts.pop();
+  const rootNote = parts.length === 0 && file === "template.md";
+  if (rootNote) return;
+  if (!installDirs.some((dir) => dir.every((part, index) => parts[index] === part))) {
+    throw new Error(`Unsafe target "${target}": outside the project's content directories.`);
   }
 }
 
@@ -291,10 +343,12 @@ export async function prepareItem(
   if (!validRegistryItem(item, item.name, item.type)) throw new Error("Invalid registry item");
   const baseUrl = options.baseUrl ?? DEFAULT_REGISTRY_URL;
   const destDir = resolve(options.destDir);
+  const installDirs = allowedContentDirs(options.installDirs ?? []);
 
   // Validate all targets up-front so a malformed item fails before any write.
   for (const file of item.files) {
     assertSafeTarget(destDir, file.target);
+    assertAllowedInstallDirectory(file.target, item.type, installDirs);
   }
 
   const root = registryRoot(destDir);

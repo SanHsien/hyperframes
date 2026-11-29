@@ -5,6 +5,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { parseHTML } from "linkedom";
 import { parseAnimatedGifMetadata, type AnimatedGifMetadata } from "@hyperframes/core";
 import { DEFAULT_VP9_CPU_USED, runFfmpeg, renameWithRetry } from "@hyperframes/engine";
+import { namesAnotherNetworkRoot } from "@hyperframes/parsers/asset-resolution";
 import { isHttpUrl } from "../utils/urlDownloader.js";
 import { encoderFailureError } from "./render/encoderInterruption.js";
 
@@ -89,7 +90,9 @@ export function resolveLocalImageSourcePath(
     options.sourceAssets?.get(trimmed) ??
     options.sourceAssets?.get(basePath) ??
     options.sourceAssets?.get(normalizedBase);
-  if (mapped && existsSync(mapped)) return mapped;
+  if (mapped && !namesAnotherNetworkRoot(options.projectDir, mapped) && existsSync(mapped)) {
+    return mapped;
+  }
   if (isHttpUrl(trimmed)) return null;
 
   const projectRelative = basePath.startsWith("/") ? basePath.slice(1) : basePath;
@@ -98,7 +101,12 @@ export function resolveLocalImageSourcePath(
     resolve(options.downloadDir, normalizedBase),
   ];
 
-  return candidates.find((candidate) => existsSync(candidate)) ?? null;
+  return (
+    candidates.find(
+      (candidate) =>
+        !namesAnotherNetworkRoot(options.projectDir, candidate) && existsSync(candidate),
+    ) ?? null
+  );
 }
 
 function isUsableFile(path: string): boolean {

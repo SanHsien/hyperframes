@@ -2,7 +2,7 @@ import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { defineConfig } from "vitest/config";
-// Before workers fork, as below: the test run gets a home folder of its own.
+// Isolate config evaluation and clear inherited overrides before the file setup runs in workers.
 import "./scripts/test-home.mjs";
 
 // Windows: sharp's first text render builds Fontconfig's cache for every OS font (about 9 s on a
@@ -61,6 +61,7 @@ export default defineConfig({
     // hang. Prefer this one config knob over per-test/per-hook timeout bandaids.
     testTimeout: 20_000,
     hookTimeout: 30_000,
+    setupFiles: ["./scripts/test-file-home.mjs"],
     // Tests that drive a real Chrome (the four *.process.test.ts named here start one) run alone, after
     // everything else: a Chrome beside hundreds of parallel files was starved past its 30 s launch limit.
     projects: [

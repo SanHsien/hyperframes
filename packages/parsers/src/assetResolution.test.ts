@@ -7,8 +7,11 @@ import {
   collectSubCompositionSrcs,
   isUnresolvedAssetPlaceholder,
   isWithinProjectRoot,
+  localAbsoluteAssetFile,
   maskNonScannableRanges,
+  namesAnotherNetworkRoot,
   readProjectFile,
+  resolveCompositionSrc,
   resolveProjectRelativeSrc,
 } from "./assetResolution.js";
 
@@ -284,6 +287,36 @@ describe("isWithinProjectRoot", () => {
   });
 });
 
+describe("project-root composition and media paths", () => {
+  const root = mkdtempSync(join(tmpdir(), "hf-composition-src-"));
+  const clip = join(root, "title slide.html");
+  beforeAll(() => writeFileSync(clip, "<main>Title</main>"));
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+  it("resolves a root-relative URL with escaped spaces and an optional suffix", () => {
+    expect(resolveCompositionSrc(root, "/title%20slide.html?view=wide")).toBe(clip);
+  });
+
+  it("preserves the planned path for a missing composition inside the project", () => {
+    expect(resolveCompositionSrc(root, "slides/next.html")).toBe(join(root, "slides", "next.html"));
+  });
+
+  it.runIf(process.platform === "win32")("preserves an existing local absolute path", () => {
+    expect(localAbsoluteAssetFile(root, clip)).toBe(clip);
+  });
+
+  it.runIf(process.platform === "win32")(
+    "accepts both spellings of the project's own share",
+    () => {
+      const share = String.raw`\\files.example.test\studio\projects`;
+      const ordinary = String.raw`\\files.example.test\studio\assets\title.html`;
+      const namespaced = String.raw`\\?\UNC\files.example.test\studio\assets\title.html`;
+      expect(namesAnotherNetworkRoot(share, ordinary)).toBe(false);
+      expect(namesAnotherNetworkRoot(share, namespaced)).toBe(false);
+    },
+  );
+});
+
 describe("readProjectFile", () => {
   let dir: string;
   beforeAll(() => {
@@ -306,9 +339,19 @@ describe("readProjectFile", () => {
     expect(readProjectFile(join(dir, "scene.html", "inner.html"))).toEqual({ kind: "missing" });
   });
 
-  it("reports a name too long or a symlink loop as missing, as existsSync did", () => {
+  it("reports a name too long as missing", () => {
     expect(readProjectFile(join(dir, `${"a".repeat(300)}.html`))).toEqual({ kind: "missing" });
-    symlinkSync(join(dir, "loop.html"), join(dir, "loop.html"));
+  });
+
+  it("reports a symlink loop as missing", ({ skip }) => {
+    try {
+      symlinkSync(join(dir, "loop.html"), join(dir, "loop.html"));
+    } catch (error) {
+      if (process.platform !== "win32" || (error as NodeJS.ErrnoException).code !== "EPERM") {
+        throw error;
+      }
+      skip("Windows denied creating a file symlink");
+    }
     expect(readProjectFile(join(dir, "loop.html"))).toEqual({ kind: "missing" });
   });
 

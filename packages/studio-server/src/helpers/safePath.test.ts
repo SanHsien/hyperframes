@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isPrivateProjectFile, walkDir } from "./safePath";
+import { isPrivateProjectFile, isWritableProjectPath, walkDir } from "./safePath";
 
 const hooks = vi.hoisted(() => ({ unreadable: new Map<string, string>() }));
 vi.mock("node:fs", async (importOriginal) => {
@@ -92,6 +92,19 @@ describe("walkDir", () => {
 
     expect(() => walkDir(projectDir)).toThrow("EACCES");
   });
+});
+
+describe("Studio project write policy", () => {
+  it.each([
+    "index.html",
+    "assets/title.png",
+    ".hyperframes/prepared-assets/clip.mp4",
+    ".media/ledger.json",
+  ])("allows Studio content at %s", (path) => expect(isWritableProjectPath(path)).toBe(true));
+  it.each(["", ".cache/state.json", "node_modules/library/package.json"])(
+    "keeps project writes out of %s",
+    (path) => expect(isWritableProjectPath(path)).toBe(false),
+  );
 });
 
 describe("isPrivateProjectFile", () => {

@@ -35,11 +35,15 @@ const item = {
   description: "Chart component",
   type: "hyperframes:component",
   files: [
-    { path: "data-chart.html", target: "components/data-chart.html", type: "hyperframes:snippet" },
+    {
+      path: "data-chart.html",
+      target: "compositions/data-chart.html",
+      type: "hyperframes:snippet",
+    },
   ],
 } as unknown as RegistryItem;
 
-const target = "components/data-chart.html";
+const target = "compositions/data-chart.html";
 
 describe("hasLocalEdits", () => {
   it("treats a file with no record as edited", () => {
@@ -61,6 +65,25 @@ describe("hasLocalEdits", () => {
 });
 
 describe("installItem", () => {
+  it("allows a configured content directory and the root template note", async () => {
+    const dir = project();
+    const configured = {
+      ...item,
+      files: [
+        { ...item.files[0]!, target: "design/snippets/chart.html" },
+        { ...item.files[0]!, path: "template.md", target: "template.md" },
+      ],
+    };
+    const result = await installItem(configured, {
+      destDir: dir,
+      installDirs: ["design/snippets"],
+    });
+    expect(result.written).toEqual([
+      join(dir, "design/snippets/chart.html"),
+      join(dir, "template.md"),
+    ]);
+  });
+
   it.each([".tool/settings.json", "assets/.env", "package.json", "ASSET~1.json"])(
     "refuses registry configuration target %s",
     async (path) => {
@@ -76,7 +99,7 @@ describe("installItem", () => {
   it("refuses an allowed-looking directory that resolves to hidden project configuration", async () => {
     const dir = project();
     mkdirSync(join(dir, ".tool"));
-    symlinkSync(join(dir, ".tool"), join(dir, "components"), "junction");
+    symlinkSync(join(dir, ".tool"), join(dir, "compositions"), "junction");
     await expect(installItem(item, { destDir: dir, force: true })).rejects.toThrow(/Unsafe target/);
     expect(existsSync(join(dir, ".tool/data-chart.html"))).toBe(false);
   });
@@ -85,7 +108,7 @@ describe("installItem", () => {
     const dir = project();
     const prepared = await prepareItem(item, { destDir: dir, force: true });
     mkdirSync(join(dir, ".tool"));
-    symlinkSync(join(dir, ".tool"), join(dir, "components"), "junction");
+    symlinkSync(join(dir, ".tool"), join(dir, "compositions"), "junction");
 
     expect(() => publishItem(prepared)).toThrow(/Unsafe target/);
     expect(existsSync(join(dir, ".tool/data-chart.html"))).toBe(false);
@@ -111,14 +134,14 @@ describe("installItem", () => {
   it("rejects a target directory symlink that escapes the project even with force", async () => {
     const dir = project();
     const outside = project();
-    symlinkSync(outside, join(dir, "components"), "junction");
+    symlinkSync(outside, join(dir, "compositions"), "junction");
     await expect(installItem(item, { destDir: dir, force: true })).rejects.toThrow(/Unsafe target/);
     expect(existsSync(join(outside, "data-chart.html"))).toBe(false);
   });
   it("preserves directory symlinks whose destination stays inside the project", async () => {
     const dir = project();
     mkdirSync(join(dir, "actual"));
-    symlinkSync(join(dir, "actual"), join(dir, "components"), "junction");
+    symlinkSync(join(dir, "actual"), join(dir, "compositions"), "junction");
     await installItem(item, { destDir: dir, force: true });
     expect(readFileSync(join(dir, "actual/data-chart.html"), "utf8")).toContain("REGISTRY VERSION");
   });
@@ -134,12 +157,12 @@ describe("installItem", () => {
           const dir = project();
           const conflicting = {
             ...item,
-            files: names.map((name) => ({ ...item.files[0]!, target: `components/${name}` })),
+            files: names.map((name) => ({ ...item.files[0]!, target: `compositions/${name}` })),
           };
           await expect(installItem(conflicting, { destDir: dir, force: true })).rejects.toThrow(
             /duplicate/,
           );
-          expect(existsSync(join(dir, "components"))).toBe(false);
+          expect(existsSync(join(dir, "compositions"))).toBe(false);
         }
       } finally {
         vi.restoreAllMocks();
@@ -197,7 +220,7 @@ describe("installItem", () => {
 
   it("keeps a file that was there before any install", async () => {
     const dir = project();
-    mkdirSync(join(dir, "components"), { recursive: true });
+    mkdirSync(join(dir, "compositions"), { recursive: true });
     writeFileSync(join(dir, target), "PRE-EXISTING\n", "utf-8");
 
     const result = await installItem(item, { destDir: dir });
@@ -227,7 +250,9 @@ describe("installItem", () => {
       dimensions: { width: 100, height: 100 },
       duration: 1,
       type: "hyperframes:block",
-      files: [{ path: "hero.html", target: "blocks/hero.html", type: "hyperframes:composition" }],
+      files: [
+        { path: "hero.html", target: "compositions/hero.html", type: "hyperframes:composition" },
+      ],
     } as unknown as RegistryItem;
 
     const dir = project();
@@ -248,13 +273,13 @@ describe("installing several items, as a dependency plan does", () => {
     files: [
       {
         path: "shared-caption.html",
-        target: "components/shared-caption.html",
+        target: "compositions/shared-caption.html",
         type: "hyperframes:snippet",
       },
     ],
   } as unknown as RegistryItem;
 
-  const otherTarget = "components/shared-caption.html";
+  const otherTarget = "compositions/shared-caption.html";
 
   it("keeps a record for every item, not just the last one installed", () => {
     // `add` installs dependencies first and the requested item last. A record

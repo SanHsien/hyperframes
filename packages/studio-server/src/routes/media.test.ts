@@ -96,14 +96,15 @@ describe("registerMediaRoutes", () => {
   it("finds a project file whose name holds %, # or ?", async () => {
     const probe = vi.fn(async () => ({ kind: "video" as const }));
     const { app, projectDir } = createAdapter(undefined, probe);
-    writeFileSync(join(projectDir, "assets", "sale 50% off #1?.mp4"), "");
+    const name = process.platform === "win32" ? "sale 50% off #1.mp4" : "sale 50% off #1?.mp4";
+    writeFileSync(join(projectDir, "assets", name), "");
 
     const response = await app.request(
-      `http://localhost/projects/demo/media/metadata?path=${encodeURIComponent("assets/sale 50% off #1?.mp4")}`,
+      `http://localhost/projects/demo/media/metadata?path=${encodeURIComponent(`assets/${name}`)}`,
     );
 
     expect(response.status).toBe(200);
-    expect(probe).toHaveBeenCalledWith(join(projectDir, "assets", "sale 50% off #1?.mp4"));
+    expect(probe).toHaveBeenCalledWith(join(projectDir, "assets", name));
   });
 
   it("rejects media metadata paths outside the project", async () => {
