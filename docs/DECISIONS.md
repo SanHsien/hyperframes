@@ -1581,3 +1581,7 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 `866ff5ed3` 避免備份、預覽文件和快取清理跟隨 Studio 內部目錄連結。標記檔和歷史 ID 用原子替換寫入，保留本線既有的無法辨識 ID 拒絕規則。
 
 `c2334bc69` 完成預製素材、GSAP 儲存、Inspector 預覽與 WebMCP 限制。Inspector 的 #6010 測試用 `fileURLToPath` 建立工作路徑，在 Windows 用 junction 驗證連結入口。`b44eba871` 讓 Windows 在無法建立備份時拒絕編輯，並驗證代理轉檔可沿用指定的目錄連結，快取清理則跳過它。
+
+## 2026-11-29：CLI 執行檔與來源防護（#7511）
+
+部分採用 `84c7d02a1`。先限制 Windows 自動搜尋（`b3f774452`）及 Python 模組來源（`ff9440a4e`）。Registry 快取以完整來源分開，沒有來源記錄的舊快取重新抓取（`b21d9ddee`）。Whisper 僅在固定提交相符時編譯（`b18d5bfb1`）。Media Use 沿用啟動中的 CLI，專案環境檔僅能載入允許的設定（`da6f81f7d`、`e10b973d7`）。截至本段仍待審 Skills 安裝、registry 安裝和擷取。驗收見 [REVIEW.md](https://github.com/SanHsien/hyperframes/blob/main/REVIEW.md)。
