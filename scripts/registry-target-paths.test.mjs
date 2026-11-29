@@ -27,9 +27,9 @@ before(() => {
   mkdirSync(join(sandbox, "outside"), { recursive: true });
   writeFileSync(join(project, "demo.html"), "<html>\n");
   writeFileSync(join(sandbox, "secret.txt"), "runner secret\n");
-  symlinkSync(join(sandbox, "outside"), join(project, "escape"));
-  symlinkSync(join(sandbox, "secret.txt"), join(project, "leak.txt"));
-  symlinkSync(join(project, "nested"), join(project, "inward"));
+  const linkType = process.platform === "win32" ? "junction" : "dir";
+  symlinkSync(join(sandbox, "outside"), join(project, "escape"), linkType);
+  symlinkSync(join(project, "nested"), join(project, "inward"), linkType);
 });
 
 after(() => rmSync(sandbox, { recursive: true, force: true }));
@@ -75,7 +75,14 @@ test("a symlinked target directory cannot be written through", () => {
   assert.deepEqual(allow([{ path: "demo.html", target: "escape/pwned.txt" }]), []);
 });
 
-test("a symlinked source file cannot be read through", () => {
+test("a symlinked source file cannot be read through", (t) => {
+  try {
+    symlinkSync(join(sandbox, "secret.txt"), join(project, "leak.txt"), "file");
+  } catch (error) {
+    if (process.platform !== "win32" || error.code !== "EPERM") throw error;
+    t.skip("Windows does not allow file symlinks with the current permissions");
+    return;
+  }
   assert.deepEqual(allow([{ path: "leak.txt", target: "stolen.txt" }]), []);
 });
 

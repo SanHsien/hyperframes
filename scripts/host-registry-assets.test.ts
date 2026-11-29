@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
@@ -68,4 +68,24 @@ test("source replacement between planning and staging aborts before manifest pub
     syncBuiltinESMExports();
     fs.rmSync(f.root, { recursive: true, force: true });
   }
+});
+
+test("dry-run refuses files outside an item and linked directories", async (t) => {
+  const f = await fixture();
+  t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
+  const itemDir = dirname(f.source);
+  const sibling = dirname(itemDir);
+  fs.writeFileSync(join(sibling, "fixture.png"), f.bytes);
+  fs.symlinkSync(sibling, join(itemDir, "alias"), "junction");
+
+  for (const [path, message] of [
+    ["../fixture.png", /outside the item/],
+    ["alias/fixture.png", /goes through a link/],
+  ] as const) {
+    const manifest = JSON.stringify({ name: "test-item", files: [{ path }] });
+    fs.writeFileSync(f.manifestPath, manifest);
+    await assert.rejects(f.main(["test-item", "--dry-run"]), message);
+    assert.equal(fs.readFileSync(f.manifestPath, "utf8"), manifest);
+  }
+  assert.equal(fs.existsSync(join(f.root, ".registry-assets-staging")), false);
 });

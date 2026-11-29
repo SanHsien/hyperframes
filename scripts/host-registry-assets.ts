@@ -38,15 +38,27 @@ import {
   fstatSync,
   openSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { dirname, extname, join, resolve } from "node:path";
+import {
+  basename,
+  dirname,
+  extname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+  sep,
+  win32,
+} from "node:path";
 import { fileURLToPath } from "node:url";
 import { runAsCommand } from "./entrypoint.ts";
 // Import from source, like every other script here: bun workspace linking does
@@ -112,7 +124,7 @@ function allItemDirs(): string[] {
 }
 
 function itemDirFor(name: string): string {
-  const match = allItemDirs().find((dir) => dir.endsWith(`/${name}`));
+  const match = allItemDirs().find((dir) => basename(dir) === name);
   if (match === undefined) throw new Error(`No registry item named "${name}".`);
   return match;
 }
@@ -126,10 +138,35 @@ function needsHosting(file: FileTarget): boolean {
   return file.url === undefined && HOSTED_EXTENSIONS.has(extname(file.path).toLowerCase());
 }
 
+function itemSource(itemName: string, itemDir: string, path: string): string {
+  const root = realpathSync(itemDir);
+  const source = resolve(root, path);
+  const within = relative(root, source);
+  if (
+    !within ||
+    isAbsolute(within) ||
+    win32.isAbsolute(path) ||
+    within === ".." ||
+    within.startsWith(`..${sep}`)
+  ) {
+    throw new Error(`${itemName}: files[] declares "${path}", which is outside the item.`);
+  }
+
+  let current = root;
+  for (const part of within.split(sep)) {
+    current = join(current, part);
+    if (lstatSync(current).isSymbolicLink()) {
+      throw new Error(`${itemName}: files[] declares "${path}", which goes through a link.`);
+    }
+  }
+  return source;
+}
+
 /** Point one file at the CDN, and say which bytes have to get there. */
 function hostFile(itemName: string, itemDir: string, file: FileTarget): Plan {
-  const source = resolve(itemDir, file.path);
-  const fd = openSync(source, constants.O_RDONLY | constants.O_NONBLOCK);
+  const source = itemSource(itemName, itemDir, file.path);
+  const flags = constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0);
+  const fd = openSync(source, flags);
   let digest: string;
   try {
     if (!fstatSync(fd).isFile()) {
@@ -215,7 +252,7 @@ function reportDryRun(itemDirs: string[]): void {
   for (const dir of itemDirs) {
     const { plans } = planItem(dir);
     if (plans.length > 0) {
-      console.log(`${dir.replace(`${repoRoot}/`, "")}: ${plans.length} file(s) would be hosted`);
+      console.log(`${relative(repoRoot, dir)}: ${plans.length} file(s) would be hosted`);
     }
   }
 }
