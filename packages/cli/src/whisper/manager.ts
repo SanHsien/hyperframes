@@ -1,8 +1,8 @@
 // fallow-ignore-file code-duplication complexity
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
-import { homedir, platform } from "node:os";
-import { join } from "node:path";
+import { platform } from "node:os";
+import { dirname, join } from "node:path";
 import { findFFmpeg } from "../browser/ffmpeg.js";
 import { downloadFile } from "../utils/download.js";
 import { stoppableExecFile } from "../utils/stoppableExecFile.js";
@@ -147,6 +147,22 @@ function findFromSystem(): WhisperResult | undefined {
 
 const BUILD_DIR = hyperframesCacheDir("whisper", "whisper.cpp");
 const WHISPER_REPO = "https://github.com/ggml-org/whisper.cpp.git";
+const WHISPER_TAG = "v1.9.5";
+const WHISPER_COMMIT = "d1be6fde11ac6e0407606b4e42fe72d34add8037";
+
+function assertPinnedWhisperCheckout(): void {
+  const head = execFileSync("git", ["rev-parse", "HEAD"], {
+    cwd: BUILD_DIR,
+    encoding: "utf-8",
+    stdio: ["ignore", "pipe", "ignore"],
+    timeout: 10_000,
+  }).trim();
+  if (head !== WHISPER_COMMIT) {
+    throw new Error(
+      `whisper.cpp ${WHISPER_TAG} resolved to an unexpected commit; refusing to build`,
+    );
+  }
+}
 
 function findBuiltBinary(): WhisperResult | undefined {
   // Windows (Visual Studio generator) writes bin/Release/whisper-cli.exe, not bin/whisper-cli.
@@ -172,17 +188,21 @@ async function buildFromSource(
 
   if (!existsSync(BUILD_DIR)) {
     onProgress?.("Downloading whisper.cpp...");
-    mkdirSync(join(homedir(), ".cache", "hyperframes", "whisper"), {
-      recursive: true,
-    });
-    await stoppableExecFile("git", ["clone", "--depth", "1", WHISPER_REPO, BUILD_DIR], {
-      stdio: "ignore",
-      timeout: 60_000,
-      env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
-      signal,
-    });
+    mkdirSync(dirname(BUILD_DIR), { recursive: true });
+    await stoppableExecFile(
+      "git",
+      ["clone", "--depth", "1", "--branch", WHISPER_TAG, WHISPER_REPO, BUILD_DIR],
+      {
+        stdio: "ignore",
+        timeout: 60_000,
+        env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+        signal,
+      },
+    );
   }
 
+  signal?.throwIfAborted();
+  assertPinnedWhisperCheckout();
   onProgress?.("Building whisper.cpp (this may take a minute)...");
   try {
     await stoppableExecFile("cmake", ["-B", "build"], {

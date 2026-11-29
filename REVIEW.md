@@ -101,6 +101,8 @@ gh repo set-default --view
 
 `ff9440a4e`（2026-11-29）移植 #7511 的 Python 防護。Windows 自動搜尋跳過工作目錄中的 Python，CLI 音訊探測移除隱含工作目錄與 `PYTHONPATH`。Media Use 的 `-c` 和 `-m` 模式也隔離搜尋。CLI 67 項及技能 15 項通過，共 7 項跳過。本機 Python 另驗證引數傳遞與 `pip --version`。
 
+`b21d9ddee`（2026-11-29）移植 #7511 的 registry 快取隔離。快取檔名取完整來源網址的 SHA-256，讀取時核對檔內來源。registry 與傳輸測試 39 項通過，包含網址舊檔名衝突及離線回退。舊快取會在下次連線後重建。
+
 ## 接受、不改契約
 
 | ID  | 嚴重度 | 處理                                   |

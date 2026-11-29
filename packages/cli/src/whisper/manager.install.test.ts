@@ -51,6 +51,32 @@ it("names the missing build tool when whisper.cpp cannot be built", async () => 
   await expect(ensure()).rejects.toThrow(/cannot build whisper\.cpp: cmake not found on PATH/);
 });
 
+it("refuses to build when the whisper.cpp tag resolves to a different commit", async () => {
+  const cache = mkdtempSync(join(tmpdir(), "hf-whisper-cache-"));
+  vi.stubEnv("HYPERFRAMES_CACHE_DIR", cache);
+  vi.resetModules();
+  const { ensureWhisper: ensure } = await import("./manager.js");
+  calls.exec.mockImplementation((command: string, args: string[]) => {
+    if (command === "where" || command === "which") {
+      if (args[0] === "brew" || args[0] === "whisper-cli") throw new Error("not available");
+      return `/bin/${args[0]}\n`;
+    }
+    if (command === "git" && args[0] === "rev-parse") return `${"0".repeat(40)}\n`;
+    return "";
+  });
+  try {
+    await expect(ensure()).rejects.toThrow(/whisper\.cpp v1\.9\.5.*refusing to build/i);
+    expect(calls.exec).toHaveBeenCalledWith(
+      "git",
+      expect.arrayContaining(["clone", "--branch", "v1.9.5"]),
+      expect.any(Object),
+    );
+    expect(calls.exec.mock.calls.some(([command]) => command === "cmake")).toBe(false);
+  } finally {
+    rmSync(cache, { recursive: true, force: true });
+  }
+});
+
 it("gives a Linux user one runnable line to get a working engine", async () => {
   vi.resetModules();
   vi.doMock("node:os", async (original) => ({

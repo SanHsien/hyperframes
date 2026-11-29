@@ -1932,6 +1932,9 @@ It reports CLI version, Node.js, CPU, memory, disk, the extracted-frame cache,
 the archive extractor, `/dev/shm` on Linux, environment, whisper-cpp, local TTS
 and BGM models, FFmpeg, FFprobe, Chrome, and Docker.
 
+When HyperFrames builds whisper.cpp from source, it checks the selected release's
+commit before running the build.
+
 On Windows, FFmpeg and FFprobe discovery ignores the working directory and
 relative entries in `PATH`. Use an absolute `PATH` entry or set
 `HYPERFRAMES_FFMPEG_PATH` and `HYPERFRAMES_FFPROBE_PATH` explicitly.
