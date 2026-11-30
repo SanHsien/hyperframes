@@ -1687,3 +1687,5 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 - 採用 #7649（`66694ca53`；上游 `0bce3315e`）。`registerFileRoutes` 對 Windows 暫時鎖定沿用 Core 的短暫退避，耗盡後回覆 `423/busy`，權限不足回覆 `403/permission`，不再誤報不存在或空白的選用檔案；Studio 各讀寫入口保留原因並提示關閉占用程式或檢查權限。實際 Windows 獨占鎖、唯讀檔案及三項前端提示均先失敗再通過，既有版本衝突與原子寫入保留；其他平台的檔案鎖分類出現不同 errno 時重訪。
 
 - 採用 #7644（`fd049d410`；上游 `85503a352`）。確認 fork 仍追蹤 `capture-fixture-key.pem`，未輸出內容；移除私鑰及配對憑證，`createCaptureTlsFixture` 改用固定開發依賴 `selfsigned@5.5.0` 在記憶體產生測試配對，TLS 驗證保持開啟。防護只允許這兩個精確路徑的刪除；新增追蹤清單回歸先失敗再通過。未改寫 Git 歷史；新增 TLS 測試情境時維持不提交私鑰的契約。驗收另修 `check-no-main-deletions.mjs` 的 Windows 入口：以 `pathToFileURL` 比對，讓不存在的基準回覆失敗，實際清冊只允許這兩筆刪除。
+
+- 採用 #7667（上游 `615a44103`）。`packages/producer/src/parity-harness.ts` 的 `parityChromeArgs` 改用 Engine `buildChromeArgs` 的截圖渲染預設，保留 `withHyperframesBrowserMarker` 與原有測試沙盒選擇。原手寫參數清單與正式渲染不一致的回歸先失敗，修正後通過；未跑完整兩頁逐幀 parity，正式預設或 GPU 配置改變時重訪。

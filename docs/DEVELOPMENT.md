@@ -81,3 +81,7 @@ CI 專注於 Windows 原生環境，在 `windows-latest` 執行完整 Python 3.1
 
 - 不要提交含有個人憑證、API key 或敏感資訊的檔案。
 - 不要把 PR 指向上游 `heygen-com/hyperframes`。
+
+## 本機 parity 工具
+
+Producer 的 `parity:check` 沿用正式截圖渲染的預設 Chrome 參數，並保留本次程序的所有權標記。匯入工具模組不會啟動瀏覽器；執行逐幀比較仍須提供兩個受控頁面。
