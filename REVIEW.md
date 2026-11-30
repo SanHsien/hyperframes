@@ -198,3 +198,7 @@ CLI 的 `colorGradingShaderStages.browser` 與 `chromeOrphans.process` 在這台
 ## 2026-11-30 本機渲染外部檔案回註
 
 `64ced43fd`（2026-11-30）採用上游 #7647（`2c2b399bf`，P1）。本機編譯、檔案服務及分散式計畫不再帶入外部私有檔案或任意文件，合法外部媒體、字型、CSS、JS 保留。五項案例在原版失敗，修正後六項安全案例通過，另驗證 URL 與編碼路徑。編譯／檔案服務 243 項、圖片準備與安全測試 17 項、路徑 25 項、compile stage 24 項、probe stage 72 項、媒體檢查 15 項、CLI 上傳 102 項（1 項跳過）、Studio server 路徑 16 項通過。分散式計畫 76 項通過，兩項 POSIX shell FFmpeg 替身失敗已在原版重現；首次編譯套件的一項逾時後以原預算重跑通過。未跑 Linux，也未實際上傳。
+
+## 2026-11-30 Puppeteer 相依安全回註
+
+採用 #7652（上游 `9d1e4e54a`），僅更新相容範圍內的 Puppeteer 依賴鏈。實際解析為 Puppeteer／Core `25.13.0`、Chromium BiDi `157.0.8090-0` 與其 Zod `4.6.7`。Engine 121 項通過、11 項跳過，依套件設定單獨跑 Chrome 7 項通過，Producer probe 72 項通過，兩套型別檢查通過。固定使用 Chrome 154，未驗收 Chrome 157 或 Linux。
