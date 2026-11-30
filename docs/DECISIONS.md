@@ -1676,4 +1676,6 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 
 - 採用 #7652（`6298c6ae9`；上游 `9d1e4e54a`）。Engine／Producer 原解析到 Puppeteer `25.8.0`、Core `25.11.0` 和 Chromium BiDi 的 Zod `3.25.76`；沿現有相容範圍只更新該鏈為 `25.13.0`／`157.0.8090-0`／`4.6.7`，移除舊鏈重複解析，不變更宣告或其他套件。凍結安裝、Chrome 啟動與 Producer 探測通過；瀏覽器或 BiDi 協定相容測試失敗時重訪。
 
-- 採用 #7653（上游 `7603215f0`）的 Vite／Vitest 修補版本。`bun.lock` 原為 `6.4.2`／`4.1.11`，只更新同一相容範圍的 `6.4.5`／`4.1.12` 及 Vitest 同版套件；Tinypool 的 override 與實際解析已為 `2.1.2`，不重改。Studio 三檔 108 項通過；工具鏈再升版或測試隔離／Vite 預覽失敗時重訪。
+- 採用 #7653（`303578ec7`；上游 `7603215f0`）的 Vite／Vitest 修補版本。`bun.lock` 原為 `6.4.2`／`4.1.11`，只更新同一相容範圍的 `6.4.5`／`4.1.12` 及 Vitest 同版套件；Tinypool 的 override 與實際解析已為 `2.1.2`，不重改。Studio 三檔 108 項通過；工具鏈再升版或測試隔離／Vite 預覽失敗時重訪。
+
+- 採用 #7654（`46c2cd8cd`；上游 `0c2384db8`）。已逐包比對實際解析：protobufjs `7.5.7→7.6.6`、gRPC `1.14.4→1.14.7`、兩條 brace-expansion、form-data、fast-uri、js-yaml、source-map-js、Browserslist 與 WS 等 18 筆，均在現有父依賴範圍內。只更新該組鎖檔與移除失去呼叫端的舊解析；凍結安裝、模擬 GCP、樣式及 Chrome 通訊通過，不授信安裝腳本。上游 API 或編解碼相容測試失敗時重訪。
