@@ -1682,4 +1682,6 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 
 - 採用 #7656（`36969bc2f`；上游 `f01209d4a`）。逐包確認原解析後，只將 tar `7.5.15→7.5.22`、Hono `4.12.18→4.13.16`、Node server `2.0.12→2.1.6`、ADM ZIP `0.6.0→0.6.1` 與 selector parser `7.1.4→7.1.7` 更新在鎖檔；Sharp 原已是 `0.35.5`，不重改。保留現有宣告，HTTP、封存檔、圖片及七套型別檢查通過。平台封存或 HTTP 相容測試失敗時重訪。
 
-- 採用 #7663（上游 `273672ab1`）。`packages/engine/src/services/browserManager.ts` 的 `buildChromeArgs` 在三種擷取模式共用 `--disable-lcd-text`，保留既有 Windows GPU 與沙盒參數。三項參數回歸先失敗再通過；尚未用實際字型畫格比較色邊，特定字型仍出現色邊時重訪像素驗收。
+- 採用 #7663（`1006d96bf`；上游 `273672ab1`）。`packages/engine/src/services/browserManager.ts` 的 `buildChromeArgs` 在三種擷取模式共用 `--disable-lcd-text`，保留既有 Windows GPU 與沙盒參數。三項參數回歸先失敗再通過；尚未用實際字型畫格比較色邊，特定字型仍出現色邊時重訪像素驗收。
+
+- 採用 #7649（上游 `0bce3315e`）。`registerFileRoutes` 對 Windows 暫時鎖定沿用 Core 的短暫退避，耗盡後回覆 `423/busy`，權限不足回覆 `403/permission`，不再誤報不存在或空白的選用檔案；Studio 各讀寫入口保留原因並提示關閉占用程式或檢查權限。實際 Windows 獨占鎖、唯讀檔案及三項前端提示均先失敗再通過，既有版本衝突與原子寫入保留；其他平台的檔案鎖分類出現不同 errno 時重訪。

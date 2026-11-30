@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { renameWithRetry, renameWithRetryAsync } from "./renameWithRetry.js";
+import { renameWithRetry, renameWithRetryAsync, retryWindowsHold } from "./renameWithRetry.js";
 
 function failing(code: string, times: number) {
   let calls = 0;
@@ -12,6 +12,29 @@ function failing(code: string, times: number) {
     },
   };
 }
+
+describe("retryWindowsHold", () => {
+  it.each(["EBUSY", "EACCES", "EPERM"])("retries a transient %s on Windows", async (code) => {
+    const held = failing(code, 2);
+    const result = await retryWindowsHold(
+      () => {
+        held.fn();
+        return "opened";
+      },
+      { platform: "win32" },
+    );
+    expect(result).toBe("opened");
+    expect(held.calls()).toBe(3);
+  });
+
+  it("does not retry a permission failure on Linux", async () => {
+    const held = failing("EACCES", 2);
+    await expect(retryWindowsHold(held.fn, { platform: "linux" })).rejects.toMatchObject({
+      code: "EACCES",
+    });
+    expect(held.calls()).toBe(1);
+  });
+});
 
 describe("renameWithRetry", () => {
   it("retries EPERM on win32 until the lock clears", () => {
