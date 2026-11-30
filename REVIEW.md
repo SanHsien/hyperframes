@@ -210,3 +210,7 @@ CLI 的 `colorGradingShaderStages.browser` 與 `chromeOrphans.process` 在這台
 ## 2026-11-30 間接相依安全回註
 
 `46c2cd8cd`（2026-11-30）採用 #7654（上游 `0c2384db8`）的 18 筆相容鎖檔解析。逐一核對已安裝版本；GCP 路由 28 項、樣式解析 2 項、Chrome 通訊 7 項、編解碼與設定格式 smoke 8 項通過。GCP 和 Lint 型別檢查通過。驗收用模擬 GCP，沒有呼叫正式服務；新 protobufjs 安裝腳本維持預設封鎖，套件編解碼功能已驗證。
+
+## 2026-11-30 HTTP／封存相依安全回註
+
+採用 #7656（上游 `f01209d4a`），五筆鎖檔更新均在現有宣告範圍，Sharp 保持已採用的 `0.35.5`。HTTP／CLI／Lint 124 項通過、6 項跳過，GCS 13 項、S3 27 項、Producer 檔案服務 56 項、ZIP／TAR／原生 Sharp／CSS selector smoke 4 項通過；CLI、Engine、Producer、Studio server、Lint、GCP、Lambda 七套型別檢查通過。未操作 AWS／GCP 正式服務或 Linux。
