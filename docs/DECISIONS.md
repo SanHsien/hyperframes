@@ -1658,3 +1658,5 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 - #7643 隨 #7637 編輯通道評估。fork 的畫布選取同步完成，尚無上游的 hover 序號與非同步查詢競爭。#7635 待在共用素材目錄命名與已產生的分散式計畫之間保留相容。v1 和 v2 都用 `mediaIdPathSegment` 讀取畫格，直接更名會找不到舊大寫 ID 的畫格目錄。
 - 採用 #7581 的編譯提示（`1372f5e57`），讓兩個動態模糊繪製方式都可辨識。預覽品質的測量說明隨 #7547 評估，目前 fork 的指南還沒有這段測量結果。
 - 採用 #6695（`2d38314fb`）。fork 的 CLI 和 Engine 沒有直接宣告 Undici，更新 jsdom 解析到的鎖檔版本即可。
+- 採用 #7626（`030533bf9`）。快速擷取依 Chrome 提供的 API 選擇畫布屬性，舊版用 `layoutsubtree`，157 起用 `content=drawable`。Producer 編譯同時辨識兩種寫法。
+- 採用 #7625／#7629／#7630／#7634（`cac18a377`）。本機渲染在主機支援時保留 Chrome 沙盒，Chrome 只收到所需的環境變數，啟動失敗時以實際失敗那次的參數和環境診斷。fork 保留 `explainChromeLaunchFailure` 直接傳入 `AbortSignal` 的呼叫方式。只有 Linux 會改用無沙盒重試；Windows 與 macOS 不會，需要時設 `HYPERFRAMES_CHROME_SANDBOX=0`。GPU 探測與 HDR 擷取沿用上游寫法，固定帶 `--no-sandbox`。真實 Linux、WSL、macOS 尚未驗收。第 5 批已記錄 15／25 筆裁決。

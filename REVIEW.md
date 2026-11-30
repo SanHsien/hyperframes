@@ -165,6 +165,14 @@ gh repo set-default --view
 
 `2d38314fb`（2026-11-30）採用 #6695 的相依版本。fork 經由 jsdom 取得 Undici，鎖檔更新到 `7.30.1`。套件登錄的完整性摘要與上游鎖檔一致，凍結鎖檔安裝成功，從 jsdom 解析到 `7.30.1`，使用 jsdom 的 6 檔共 209 項通過。
 
+`030533bf9`（2026-11-30）採用 #7626，讓快速擷取支援 Chrome 157 以後的 HTML in Canvas。Producer `htmlCompiler` 以 `bun test` 執行 182 項通過。
+
+`cac18a377`（2026-11-30）採用 #7625／#7629／#7630／#7634。獨立審查對照上游五個提交，判定可合併。審查指出的沙盒文件缺漏已在同一提交補上。Core 28 項通過；Engine 相關測試 206 項通過、16 項跳過。五個套件的型別檢查、子路徑檢查、lint 與格式檢查均通過。用 CLI 實際渲染 320×180 影片，輸出 30 格 H.264，採用 `drawelement` 擷取，抽查畫格內容正確，並觀察到未帶 `--no-sandbox` 的 Chrome 行程。
+
+同一提交修正兩個 Engine 測試逾時。測試未指定 `chromePath`，路徑解析會啟動本機 Chrome，高負載時超過 5 秒。改用固定路徑後，stderr 測試從 1,616 毫秒降到 4 毫秒，未放寬時限。
+
+CLI 的 `colorGradingShaderStages.browser` 與 `chromeOrphans.process` 在這台 Windows 主機以預設設定執行時失敗，修改前的 `a9d8906fd` 也有相同錯誤。以 `HYPERFRAMES_BROWSER_PATH` 和 `PRODUCER_HEADLESS_SHELL_PATH` 指定快取的 headless shell 154 後，新版分別為 2／2 與 3／3 通過。測試會換掉家目錄，推測因此找不到快取的 shell，預設執行的問題尚未修正。
+
 ## 接受、不改契約
 
 | ID  | 嚴重度 | 處理                                   |
