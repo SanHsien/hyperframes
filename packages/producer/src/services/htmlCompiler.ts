@@ -82,6 +82,7 @@ import {
   toExternalAssetKey,
   outsideAssetRefusal,
   refusesOutsideAsset,
+  refusesRenderInput,
 } from "../utils/paths.js";
 import { collectHiddenVideoIds, collectRenderMedia } from "./renderMediaCollector.js";
 import {
@@ -562,7 +563,7 @@ async function resolveMediaDuration(
     !isHttpUrl(filePath) &&
     (namesAnotherNetworkRoot(baseDir, filePath) ||
       !existsSync(filePath) ||
-      refusesOutsideAsset(baseDir, filePath))
+      refusesRenderInput(baseDir, filePath, downloadDir))
   ) {
     return { duration: null, resolvedPath: filePath };
   }
@@ -1408,6 +1409,8 @@ export function collectExternalAssets(
     if (isPathInside(absPath, absProjectDir)) {
       return null; // inside projectDir, file server handles this
     }
+    // Check before existsSync: on Windows, looking up a share name can connect to that server.
+    if (namesAnotherNetworkRoot(absProjectDir, absPath)) return null;
     if (!existsSync(absPath) || refusesOutsideAsset(projectDir, absPath)) return null;
     // resolve() already canonicalises the path (no .. components remain);
     // toExternalAssetKey() produces a cross-platform relative key that

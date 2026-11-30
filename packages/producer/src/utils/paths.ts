@@ -36,6 +36,24 @@ export function refusesOutsideAsset(projectDir: string, path: string): boolean {
   return true;
 }
 
+/**
+ * Whether a render input is a private file from outside the project. Files the render downloaded
+ * itself are allowed, because on Windows its work folder is in AppData. Real paths are compared,
+ * so a link in the download folder does not count as a download.
+ */
+export function isPrivateRenderInput(
+  projectDir: string,
+  path: string,
+  downloadDir: string,
+): boolean {
+  return linksOutside(downloadDir, path) && outsideAssetRefusal(projectDir, path) === "blocklisted";
+}
+
+/** {@link refusesOutsideAsset}, except for files the render downloaded itself. */
+export function refusesRenderInput(projectDir: string, path: string, downloadDir: string): boolean {
+  return linksOutside(downloadDir, path) && refusesOutsideAsset(projectDir, path);
+}
+
 export interface RenderPaths {
   absoluteProjectDir: string;
   absoluteOutputPath: string;

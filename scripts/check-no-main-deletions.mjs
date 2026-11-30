@@ -744,7 +744,7 @@ const FALLOW_PRUNE_REASON =
 export const ALLOWED_DELETIONS = new Map([
   [
     "packages/cli/src/capture/fixtures/capture-fixture-key.pem",
-    "owner-directed removal of committed plaintext key material; tests generate ephemeral TLS fixtures in memory",
+    "upstream #7644 removed this committed plaintext test key; tests generate ephemeral TLS fixtures in memory",
   ],
   [
     "packages/cli/src/capture/fixtures/capture-fixture-certificate.pem",

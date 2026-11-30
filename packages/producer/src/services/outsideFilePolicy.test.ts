@@ -1,4 +1,6 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
+import * as fs from "node:fs";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -158,3 +160,103 @@ describe("private linked render inputs", () => {
     }
   });
 });
+
+// Windows keeps the render work folder in AppData, which the policy treats as private. A hidden
+// folder is private on every platform, so these tests cover the same case everywhere.
+describe("the render's own downloads in a private location", () => {
+  function fixture() {
+    const root = mkdtempSync(join(tmpdir(), "hf-private-work-"));
+    const project = join(root, "project");
+    const downloadDir = join(root, ".work", "downloads");
+    mkdirSync(project);
+    mkdirSync(downloadDir, { recursive: true });
+    return { root, project, downloadDir };
+  }
+
+  function silentWav(): Buffer {
+    const samples = Buffer.alloc(8000 * 2);
+    const header = Buffer.alloc(44);
+    header.write("RIFF", 0);
+    header.writeUInt32LE(36 + samples.length, 4);
+    header.write("WAVEfmt ", 8);
+    header.writeUInt32LE(16, 16);
+    header.writeUInt16LE(1, 20);
+    header.writeUInt16LE(1, 22);
+    header.writeUInt32LE(8000, 24);
+    header.writeUInt32LE(16000, 28);
+    header.writeUInt16LE(2, 32);
+    header.writeUInt16LE(16, 34);
+    header.write("data", 36);
+    header.writeUInt32LE(samples.length, 40);
+    return Buffer.concat([header, samples]);
+  }
+
+  it("keeps downloaded media whose duration has to be measured", async () => {
+    const { root, project, downloadDir } = fixture();
+    try {
+      // The downloader reuses this file, so the test needs no network.
+      const url = "https://media.example.com/tone.wav";
+      const name = createHash("md5").update(url).digest("hex").slice(0, 12);
+      writeFileSync(join(downloadDir, `download_${name}.wav`), silentWav());
+      const entry = join(project, "index.html");
+      writeFileSync(
+        entry,
+        `<html><body><div data-composition-id="root" data-width="64" data-height="36" data-duration="1"><audio id="tone" src="${url}" data-start="0"></audio></div></body></html>`,
+      );
+      const compiled = await compileForRender(project, entry, downloadDir);
+      expect(compiled.audios.map(({ id }) => id)).toEqual(["tone"]);
+      expect(compiled.audios[0]!.end).toBeCloseTo(1);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("prepares a downloaded image but not one linked out of the download folder", () => {
+    const { root, project, downloadDir } = fixture();
+    try {
+      const downloaded = join(downloadDir, "image.gif");
+      writeFileSync(downloaded, "fixture");
+      const url = "https://media.example.com/image.gif";
+      const options = { projectDir: project, downloadDir };
+      const sourceAssets = new Map([[url, downloaded]]);
+      expect(resolveLocalImageSourcePath(url, { ...options, sourceAssets })).toBe(downloaded);
+      expect(resolveLocalImageSourcePath("image.gif", options)).toBe(downloaded);
+
+      mkdirSync(join(root, ".ssh"));
+      writeFileSync(join(root, ".ssh", "image.gif"), "private fixture");
+      symlinkSync(
+        join(root, ".ssh"),
+        join(downloadDir, "linked"),
+        process.platform === "win32" ? "junction" : "dir",
+      );
+      const linked = join(downloadDir, "linked", "image.gif");
+      expect(resolveLocalImageSourcePath("linked/image.gif", options)).toBeNull();
+      expect(
+        resolveLocalImageSourcePath(url, { ...options, sourceAssets: new Map([[url, linked]]) }),
+      ).toBeNull();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+it.skipIf(process.platform !== "win32")(
+  "never asks Windows to look up a network share named by the page",
+  () => {
+    const root = mkdtempSync(join(tmpdir(), "hf-network-root-"));
+    const lookups: string[] = [];
+    const exists = spyOn(fs, "existsSync").mockImplementation((path) => {
+      lookups.push(String(path));
+      return true;
+    });
+    try {
+      const html = String.raw`<img src="\\server.invalid\share\first.png"><div style="background:url('\\server.invalid\share\second.png')"></div>`;
+      const { externalAssets } = collectExternalAssets(html, root);
+      expect(externalAssets.size).toBe(0);
+      expect(lookups.filter((path) => path.includes("server.invalid"))).toEqual([]);
+    } finally {
+      exists.mockRestore();
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);

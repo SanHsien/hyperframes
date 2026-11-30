@@ -875,8 +875,10 @@ export function createFileServer(options: FileServerOptions): Promise<FileServer
     let file: ReturnType<typeof openRegularFile> = null;
     for (const root of compiledDir ? [compiledDir, projectDir] : [projectDir]) {
       const candidate = join(root, relativePath);
-      if (isPathInside(candidate, root) && !refusesOutsideAsset(root, candidate))
-        file = openRegularFile(candidate);
+      if (!isPathInside(candidate, root)) continue;
+      // The render created compiledDir, so only links in the project need checking.
+      if (root !== compiledDir && refusesOutsideAsset(root, candidate)) continue;
+      file = openRegularFile(candidate);
       if (file) break;
     }
 
