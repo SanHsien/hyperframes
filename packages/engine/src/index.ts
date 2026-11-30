@@ -522,3 +522,4 @@ export {
   pipeLaunchClosedOnMac,
   sandboxDeniedRemediation,
 } from "./services/sandboxLaunch.js";
+export { launchWithChromeSandboxFallback } from "./services/chromeSandbox.js";

@@ -10,6 +10,9 @@ import {
   resolveBrowserGpuMode,
 } from "./browserManager.js";
 
+// An explicit path keeps the mocked launches from starting the host's real Chrome.
+const chromePath = process.execPath;
+
 const wsl = {
   platform: "linux" as const,
   release: "6.6.87.2-microsoft-standard-WSL2",
@@ -63,19 +66,20 @@ describe("WSL GPU without WAYLAND_DISPLAY", () => {
 
   it("renders on the GPU without WAYLAND_DISPLAY when only that reaches it", async () => {
     const launch = fakeChrome(offWayland);
-    expect(await resolveBrowserGpuMode("auto", { platform: "linux", wslHost: wsl })).toBe(
-      "hardware",
-    );
+    expect(
+      await resolveBrowserGpuMode("auto", { platform: "linux", wslHost: wsl, chromePath }),
+    ).toBe("hardware");
     const withoutWaylandDisplay = await captureWithoutWaylandDisplay("hardware");
     expect(withoutWaylandDisplay).toBe(true);
     const lease = await acquireBrowser(["--no-sandbox"], {
+      chromePath,
       forceScreenshot: true,
       withoutWaylandDisplay,
     });
     await lease.release();
 
     const envs = launch.mock.calls.map(([options]) => options.env);
-    expect(envs[0]).toBeUndefined();
+    expect(envs[0]).toMatchObject({ WAYLAND_DISPLAY: "wayland-0" });
     expect(envs[1]).toMatchObject({ PATH: process.env.PATH });
     expect(envs[1]).not.toHaveProperty("WAYLAND_DISPLAY");
     expect(envs[2]).not.toHaveProperty("WAYLAND_DISPLAY");
@@ -83,34 +87,34 @@ describe("WSL GPU without WAYLAND_DISPLAY", () => {
 
   it("keeps the inherited environment when neither probe reaches the GPU", async () => {
     const launch = fakeChrome(() => false);
-    expect(await resolveBrowserGpuMode("auto", { platform: "linux", wslHost: wsl })).toBe(
-      "software",
-    );
+    expect(
+      await resolveBrowserGpuMode("auto", { platform: "linux", wslHost: wsl, chromePath }),
+    ).toBe("software");
     expect(await captureWithoutWaylandDisplay("hardware")).toBe(false);
     expect(launch).toHaveBeenCalledTimes(2);
   });
 
   it("keeps the inherited environment when the first probe reaches the GPU", async () => {
     const launch = fakeChrome(() => true);
-    expect(await resolveBrowserGpuMode("auto", { platform: "linux", wslHost: wsl })).toBe(
-      "hardware",
-    );
+    expect(
+      await resolveBrowserGpuMode("auto", { platform: "linux", wslHost: wsl, chromePath }),
+    ).toBe("hardware");
     expect(await captureWithoutWaylandDisplay("hardware")).toBe(false);
     expect(launch).toHaveBeenCalledTimes(1);
   });
 
   it("never drops WAYLAND_DISPLAY for a software render", async () => {
     fakeChrome(offWayland);
-    await resolveBrowserGpuMode("auto", { platform: "linux", wslHost: wsl });
+    await resolveBrowserGpuMode("auto", { platform: "linux", wslHost: wsl, chromePath });
     expect(await captureWithoutWaylandDisplay("software")).toBe(false);
   });
 
   it("tries only once outside WSL", async () => {
     const launch = fakeChrome(offWayland);
     const linux = { ...wsl, release: "6.8.0-45-generic", readProcVersion: () => "Linux 6.8.0" };
-    expect(await resolveBrowserGpuMode("auto", { platform: "linux", wslHost: linux })).toBe(
-      "software",
-    );
+    expect(
+      await resolveBrowserGpuMode("auto", { platform: "linux", wslHost: linux, chromePath }),
+    ).toBe("software");
     expect(launch).toHaveBeenCalledTimes(1);
   });
 });

@@ -8,6 +8,7 @@
 
 import { explainChromeLaunchFailure } from "./chromeStartup.js";
 import { withHyperframesBrowserMarker } from "@hyperframes/core/browser-marker";
+import { buildChromeLaunchEnv } from "@hyperframes/core/chrome-env";
 import {
   inAgentSandbox,
   machServiceDenied,
@@ -31,6 +32,7 @@ import {
 } from "./chromeHostCeiling.js";
 import { DEFAULT_CONFIG, type EngineConfig } from "../config.js";
 import { getSystemTotalMb, LOW_MEMORY_TOTAL_MB_THRESHOLD } from "./systemMemory.js";
+import { chromeSandboxArgs, launchWithChromeSandboxFallback } from "./chromeSandbox.js";
 import { describeWslGpuAccess, detectWsl, type WslHostFacts } from "./wslHost.js";
 import {
   BrowserLeasePool,
@@ -125,7 +127,7 @@ async function probeHardwareWebGlInfo(
       args: withHyperframesBrowserMarker(options.args),
       defaultViewport: { width: 64, height: 64 },
       executablePath: options.executablePath,
-      env: options.env,
+      env: buildChromeLaunchEnv(options.env),
       timeout: options.browserTimeout,
       waitForInitialPage: false,
     };
@@ -677,15 +679,13 @@ const VULKAN_VARS_THAT_OVERRIDE_SWIFTSHADER = [
   "VK_LOADER_DRIVERS_DISABLE",
 ];
 
-function launchEnv(fingerprint: Readonly<BrowserLaunchFingerprint>): NodeJS.ProcessEnv | undefined {
-  if (fingerprint.withoutWaylandDisplay) return envWithoutWaylandDisplay();
+function launchEnv(fingerprint: Readonly<BrowserLaunchFingerprint>): NodeJS.ProcessEnv {
+  if (fingerprint.withoutWaylandDisplay) return buildChromeLaunchEnv(envWithoutWaylandDisplay());
+  const env = buildChromeLaunchEnv();
   const swiftShader = fingerprint.args.some(
     (arg) => arg === "--use-angle=swiftshader" || arg === "--use-vulkan=swiftshader",
   );
-  const overriding = VULKAN_VARS_THAT_OVERRIDE_SWIFTSHADER.filter((name) => name in process.env);
-  if (!swiftShader || overriding.length === 0) return undefined;
-  const env = { ...process.env };
-  for (const name of overriding) delete env[name];
+  if (swiftShader) for (const name of VULKAN_VARS_THAT_OVERRIDE_SWIFTSHADER) delete env[name];
   return env;
 }
 
@@ -899,15 +899,18 @@ export async function acquireBrowser(
 }
 
 /** An agent's macOS seatbelt allows one launch shape only: Chrome in one process over a pipe. */
-async function launchInsideSandbox(ppt: PuppeteerNode, options: LaunchOptions): Promise<Browser> {
+async function launchInsideSandbox(
+  launch: (options: LaunchOptions) => Promise<Browser>,
+  options: LaunchOptions,
+): Promise<Browser> {
   const sandboxed = inAgentSandbox();
   try {
-    return await ppt.launch(sandboxed ? oneProcessOverPipe(options) : options);
+    return await launch(sandboxed ? oneProcessOverPipe(options) : options);
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     const refused = machServiceDenied(message) || pipeLaunchClosedOnMac(error);
     if (process.platform !== "darwin" || sandboxed || !refused) throw error;
-    return ppt.launch(oneProcessOverPipe(options));
+    return launch(oneProcessOverPipe(options));
   }
 }
 
@@ -919,27 +922,35 @@ async function launchBrowser(
   const env = launchEnv(fingerprint);
   let captureMode = fingerprint.requestedCaptureMode;
   let browser: Browser | undefined;
-  const launch = (args: readonly string[]) =>
-    launchInsideSandbox(ppt, {
-      ...ownedLaunchOptions(),
-      headless: true,
-      args: withHyperframesBrowserMarker(args),
-      defaultViewport: null,
-      executablePath: fingerprint.executablePath,
-      env,
-      timeout: fingerprint.browserTimeoutMs,
-      protocolTimeout: fingerprint.protocolTimeoutMs,
-    }).catch(async (error: unknown) => {
+  const launch = (args: readonly string[]) => {
+    let attempted = args;
+    const start = (options: LaunchOptions) => {
+      attempted = options.args ?? args;
+      return ppt.launch(options);
+    };
+    return launchWithChromeSandboxFallback(args, (launchArgs) =>
+      launchInsideSandbox(start, {
+        ...ownedLaunchOptions(),
+        headless: true,
+        args: withHyperframesBrowserMarker(launchArgs),
+        defaultViewport: null,
+        executablePath: fingerprint.executablePath,
+        env,
+        timeout: fingerprint.browserTimeoutMs,
+        protocolTimeout: fingerprint.protocolTimeoutMs,
+      }),
+    ).catch(async (error: unknown) => {
       const remediation =
         process.platform === "darwin" &&
         sandboxDeniedRemediation(error instanceof Error ? error.message : "");
       if (remediation) throw new Error(remediation, { cause: error });
       const defaults = await ppt.defaultArgs({
         headless: true,
-        args: withHyperframesBrowserMarker(args),
+        args: withHyperframesBrowserMarker(attempted),
       });
-      throw await explainChromeLaunchFailure(error, fingerprint.executablePath, defaults);
+      throw await explainChromeLaunchFailure(error, fingerprint.executablePath, defaults, { env });
     });
+  };
   const probe = (target: Browser, timeoutMs?: number) =>
     probeBeginFrameSupport(target, timeoutMs).catch((error) => ({
       supported: true,
@@ -1101,6 +1112,7 @@ export interface BuildChromeArgsOptions {
   platform?: NodeJS.Platform;
   /** The composition declares `data-requires-webgpu`; forces the WebGPU flag even in "software" mode. */
   requiresWebGpu?: boolean;
+  sandbox?: boolean;
 }
 
 const CANVAS_DRAW_ELEMENT_FEATURE_FLAG = "--enable-features=CanvasDrawElement";
@@ -1139,8 +1151,7 @@ export function buildChromeArgs(options: BuildChromeArgsOptions, config?: GpuCon
   // appear in Puppeteer's defaults, Playwright, Remotion, and Chrome's own
   // headless-shell guidance.
   const chromeArgs = [
-    "--no-sandbox",
-    "--disable-setuid-sandbox",
+    ...chromeSandboxArgs(options.sandbox),
     "--disable-dev-shm-usage",
     softwareWebGpu
       ? `${CANVAS_DRAW_ELEMENT_FEATURE_FLAG},Vulkan`
@@ -1171,7 +1182,6 @@ export function buildChromeArgs(options: BuildChromeArgsOptions, config?: GpuCon
     "--disable-domain-reliability",
     "--disable-print-preview",
     "--no-pings",
-    "--no-zygote",
     // Memory — scale GPU budget to available system RAM
     `--force-gpu-mem-available-mb=${getGpuMemBudgetMb()}`,
     "--disk-cache-size=268435456",

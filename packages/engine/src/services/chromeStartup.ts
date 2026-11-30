@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { buildChromeLaunchEnv } from "@hyperframes/core/chrome-env";
 import { removeTreeBestEffort } from "@hyperframes/core/remove-tree";
 
 const STDERR_TAIL_LINES = 8;
@@ -45,11 +46,16 @@ function tail(stderr: string): string {
     .join("\n");
 }
 
-/** Starts the browser once more with the failed launch's flags and says how it ended. */
+/** Starts the browser again with the failed launch's flags and environment. */
 export async function diagnoseChromeStartup(
   executablePath: string,
   args: readonly string[],
-  options: { timeoutMs?: number; platform?: NodeJS.Platform; signal?: AbortSignal } = {},
+  options: {
+    timeoutMs?: number;
+    platform?: NodeJS.Platform;
+    signal?: AbortSignal;
+    env?: NodeJS.ProcessEnv;
+  } = {},
 ): Promise<string> {
   const profile = mkdtempSync(join(tmpdir(), "hf-chrome-probe-"));
   const timeoutMs = options.timeoutMs ?? PROBE_TIMEOUT_MS;
@@ -57,6 +63,7 @@ export async function diagnoseChromeStartup(
     return await new Promise<string>((resolve) => {
       let stderr = "";
       const child = spawn(executablePath, startupArgs(args, profile), {
+        env: buildChromeLaunchEnv(options.env),
         stdio: ["ignore", "ignore", "pipe"],
         windowsHide: true,
       });
@@ -102,9 +109,10 @@ export async function explainChromeLaunchFailure(
   error: unknown,
   executablePath: string | undefined,
   args: readonly string[] | undefined,
-  signal?: AbortSignal,
+  options: AbortSignal | { signal?: AbortSignal; env?: NodeJS.ProcessEnv } = {},
 ): Promise<unknown> {
   if (!executablePath || !(error instanceof Error)) return error;
-  const diagnosis = await diagnoseChromeStartup(executablePath, args ?? [], { signal });
+  const probeOptions = "aborted" in options ? { signal: options } : options;
+  const diagnosis = await diagnoseChromeStartup(executablePath, args ?? [], probeOptions);
   return new Error(`${error.message}\n${diagnosis}`, { cause: error });
 }

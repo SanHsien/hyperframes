@@ -1601,7 +1601,12 @@ describe("browser pool", () => {
   // forceScreenshot: true bypasses the BeginFrame probe path, which on Linux
   // CI would trigger a second ppt.launch() when the mock's newPage() doesn't
   // return a real page and the probe falls back to screenshot mode.
-  const poolCfg = { enableBrowserPool: true, forceScreenshot: true } as const;
+  // The explicit path keeps path lookup from starting the host's real Chrome.
+  const poolCfg = {
+    chromePath: process.execPath,
+    enableBrowserPool: true,
+    forceScreenshot: true,
+  } as const;
 
   let launchFn: ReturnType<typeof vi.fn>;
 
