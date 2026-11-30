@@ -1649,6 +1649,10 @@ it, undoing the newer entries too.
 
 Render a composition to MP4, WebM, MOV, GIF, or an RGBA PNG sequence.
 
+Local renders only bring media, fonts, CSS and JavaScript from outside the project.
+References and project links into private locations (including hidden folders and
+credentials) are left out with a warning. This also applies to local range renders.
+
 Local renders can load the CLI's bundled `gsap.min.js` without contacting the
 default CDN. Custom mirrors, other versions, and scripts whose integrity
 metadata requires different bytes still use their configured URL.

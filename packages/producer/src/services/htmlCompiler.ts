@@ -77,7 +77,12 @@ import {
   resolveCompositionSrc,
 } from "@hyperframes/parsers/asset-resolution";
 import { extractMediaMetadata, extractAudioMetadata } from "../utils/ffprobe.js";
-import { isPathInside, toExternalAssetKey } from "../utils/paths.js";
+import {
+  isPathInside,
+  toExternalAssetKey,
+  outsideAssetRefusal,
+  refusesOutsideAsset,
+} from "../utils/paths.js";
 import { collectHiddenVideoIds, collectRenderMedia } from "./renderMediaCollector.js";
 import {
   type VideoElement,
@@ -262,6 +267,10 @@ function assertSubCompositionsUsable(
     // Circular reference guard. parseSubCompositions (below) silently
     // `continue`s on a repeat visit with no reporting at all — mirror that
     // silence here rather than pretend it surfaces an error somewhere else.
+    if (outsideAssetRefusal(projectDir, filePath) === "blocklisted") {
+      problems.push({ srcPath, detail: "it is outside the project in a private location" });
+      continue;
+    }
     if (visited.has(filePath)) continue;
 
     const read = readProjectFile(filePath);
@@ -551,7 +560,9 @@ async function resolveMediaDuration(
 
   if (
     !isHttpUrl(filePath) &&
-    (namesAnotherNetworkRoot(baseDir, filePath) || !existsSync(filePath))
+    (namesAnotherNetworkRoot(baseDir, filePath) ||
+      !existsSync(filePath) ||
+      refusesOutsideAsset(baseDir, filePath))
   ) {
     return { duration: null, resolvedPath: filePath };
   }
@@ -1397,7 +1408,7 @@ export function collectExternalAssets(
     if (isPathInside(absPath, absProjectDir)) {
       return null; // inside projectDir, file server handles this
     }
-    if (!existsSync(absPath)) return null;
+    if (!existsSync(absPath) || refusesOutsideAsset(projectDir, absPath)) return null;
     // resolve() already canonicalises the path (no .. components remain);
     // toExternalAssetKey() produces a cross-platform relative key that
     // `path.join(compileDir, key)` cannot escape on any OS.
@@ -1820,7 +1831,12 @@ function projectStylesheetFontFamilies(html: string, projectDir: string): string
     const href = /\bhref=["']([^"']+)["']/i.exec(tag)?.[1];
     if (!href || /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(href)) continue;
     const sheet = resolve(projectDir, decodedUrlPath(href).replace(/^(?:\.?\/)+/, ""));
-    if (!isPathInside(sheet, projectDir) || !existsSync(sheet)) continue;
+    if (
+      !isPathInside(sheet, projectDir) ||
+      !existsSync(sheet) ||
+      refusesOutsideAsset(projectDir, sheet)
+    )
+      continue;
     for (const face of extractFontFaceBlocks(readFileSync(sheet, "utf8"))) {
       const family = /font-family\s*:\s*([^;}]+)/i
         .exec(face)?.[1]
@@ -1831,7 +1847,11 @@ function projectStylesheetFontFamilies(html: string, projectDir: string): string
         const file = path.startsWith("/")
           ? resolve(projectDir, `.${path}`)
           : resolve(dirname(sheet), path);
-        return isPathInside(file, projectDir) && existsSync(file);
+        return (
+          isPathInside(file, projectDir) &&
+          existsSync(file) &&
+          !refusesOutsideAsset(projectDir, file)
+        );
       });
       if (family && shipsFile) families.push(family);
     }
@@ -1962,7 +1982,8 @@ async function embedLocalFontFaces(html: string, projectDir: string): Promise<st
         const localPath = urlMatch[1];
         if (!localPath || embeddedPaths.has(localPath)) continue;
         const absPath = localPath.startsWith("/") ? localPath : resolve(projectDir, localPath);
-        if (!isPathInside(absPath, projectDir)) continue;
+        if (!isPathInside(absPath, projectDir) || refusesOutsideAsset(projectDir, absPath))
+          continue;
         const ext = absPath.match(/\.(woff2?|ttf|otf|ttc)$/i)?.[1]?.toLowerCase() ?? "ttf";
         try {
           if (fileBackedAbsolutePaths.has(absPath)) {
@@ -2371,7 +2392,12 @@ export async function compileForRender(
   for (const video of videos) {
     if (isHttpUrl(video.src)) continue;
     const videoPath = resolve(projectDir, video.src);
-    if (advised.has(videoPath) || namesAnotherNetworkRoot(projectDir, videoPath)) continue;
+    if (
+      advised.has(videoPath) ||
+      namesAnotherNetworkRoot(projectDir, videoPath) ||
+      refusesOutsideAsset(projectDir, videoPath)
+    )
+      continue;
     advised.add(videoPath);
     const reencode = `ffmpeg -i "${video.src}" -c:v libx264 -r 30 -g 30 -keyint_min 30 -movflags +faststart -c:a copy output.mp4`;
     (async () => {

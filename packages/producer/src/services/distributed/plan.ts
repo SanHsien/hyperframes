@@ -56,6 +56,7 @@ import {
   renameWithRetry,
   declareProbeFactsUrl,
 } from "@hyperframes/engine";
+import { refusesOutsideAsset } from "../../utils/paths.js";
 import { defaultLogger, type ProducerLogger } from "../../logger.js";
 import {
   applyRenderWarningPolicy,
@@ -1255,6 +1256,7 @@ async function compilePlanComposition(
       // false-positive every descendant.
       const rel = relative(projectDir, src);
       if (rel === "" || rel.startsWith("..")) return true;
+      if (refusesOutsideAsset(projectDir, src)) return false;
       const firstSegment = rel.split(sep, 1)[0];
       return firstSegment === undefined || !PLAN_PROJECT_DIR_SKIP_SEGMENTS.has(firstSegment);
     },

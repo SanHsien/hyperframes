@@ -1667,3 +1667,7 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 - #7624 延後。它修改的 `differentialPage.ts` 與 `captureMotionBlur.generated.browser.test.ts` 在 fork 都不存在。引入整套差異測試時，先用 seed 63098 重現誤報。
 - #7536 延後。提交涉及 53 個檔案，包括換掉素材網址，也把部分產生的輸出改成 LFS。fork 沒有可核對新舊網址內容的本機素材；取得素材或舊網址失效時，只移植需要的來源網址，並重新核對輸出。
 - #7642 延後。fork 的 `tier-3-data-driven` fixture 仍使用 zod 3，且不屬於根 workspace。以該 fixture 自己的依賴驗證 zod 4 型別和輸出後再更新，同時更新 `skills-manifest.json`。第 5 批 25／25 筆均已記錄裁決，上游水位不變。
+
+## 2026-11-30：第 6 批
+
+- 採用 #7647（`2c2b399bf`，P1）。`collectExternalAssets` 原會複製專案外的任意檔案，`createFileServer` 也會提供連結指向的私有檔案。將既有上傳的檔案類型與私有位置規則移至 Studio server 共用子路徑，CLI 保留原有匯入紀錄檢查及 Windows 比對；本機編譯、檔案服務、分散式計畫、媒體探測、GIF／HEIC 與字型內嵌共用限制。五項回歸在原版失敗、修正後通過；未測 Linux。硬連結、NTFS 資料流與 `.ts` 副檔名的既有限制仍在，能重現相關匯入路徑或區分 TypeScript 與 MPEG-TS 時重訪。上游水位不動。

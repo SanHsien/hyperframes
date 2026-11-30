@@ -180,11 +180,12 @@ describe("isPathInside", () => {
     const rootDir = mkdtempSync(join(tmpdir(), "hf-file-server-root-"));
     const outsideDir = mkdtempSync(join(tmpdir(), "hf-file-server-outside-"));
     const outsideFile = join(outsideDir, "secret.txt");
-    const symlinkPath = join(rootDir, "escaped.txt");
+    const linkDir = join(rootDir, "linked");
+    const symlinkPath = join(linkDir, "secret.txt");
 
     try {
       writeFileSync(outsideFile, "secret");
-      symlinkSync(outsideFile, symlinkPath);
+      symlinkSync(outsideDir, linkDir, process.platform === "win32" ? "junction" : "dir");
 
       expect(isPathInside(symlinkPath, rootDir)).toBe(true);
       expect(isPathInside(symlinkPath, rootDir, { resolveSymlinks: true })).toBe(false);
@@ -481,7 +482,11 @@ describe("createFileServer", () => {
         join(sharedDir, "brand.css"),
         ".aisplus-glass { backdrop-filter: blur(28px); }",
       );
-      symlinkSync("../shared", join(projectDir, "shared"));
+      symlinkSync(
+        sharedDir,
+        join(projectDir, "shared"),
+        process.platform === "win32" ? "junction" : "dir",
+      );
 
       await withFileServer(projectDir, async (server) => {
         await expectTextResponse(`${server.url}/shared/brand.css`, {

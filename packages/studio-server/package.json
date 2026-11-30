@@ -116,6 +116,12 @@
       "node": "./dist/helpers/encoderOptions.js",
       "import": "./src/helpers/encoderOptions.ts",
       "types": "./src/helpers/encoderOptions.ts"
+    },
+    "./outside-file": {
+      "bun": "./src/helpers/outsideFile.ts",
+      "node": "./dist/helpers/outsideFile.js",
+      "import": "./src/helpers/outsideFile.ts",
+      "types": "./src/helpers/outsideFile.ts"
     }
   },
   "publishConfig": {
@@ -189,6 +195,10 @@
       "./encoder-options": {
         "import": "./dist/helpers/encoderOptions.js",
         "types": "./dist/helpers/encoderOptions.d.ts"
+      },
+      "./outside-file": {
+        "import": "./dist/helpers/outsideFile.js",
+        "types": "./dist/helpers/outsideFile.d.ts"
       }
     },
     "main": "./dist/index.js",

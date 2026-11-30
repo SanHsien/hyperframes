@@ -1,4 +1,5 @@
 [
+  "src/services/outsideFilePolicy.test.ts",
   "tests/distributed/_smoke/webm-concat-copy.test.ts",
   "tests/playback-rate-av-parity/playback-rate-av-parity.test.ts",
   "src/regression-harness-psnr.test.ts",

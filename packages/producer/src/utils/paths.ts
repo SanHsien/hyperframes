@@ -10,6 +10,31 @@ import {
   isAbsolute as nodeIsAbsolute,
 } from "node:path";
 import { fileURLToPath } from "node:url";
+import { statSync } from "node:fs";
+import {
+  isCopiedOutsideFileType,
+  isPrivateOutsideFile,
+  linksOutside,
+} from "@hyperframes/studio-server/outside-file";
+
+export function outsideAssetRefusal(
+  projectDir: string,
+  path: string,
+): "blocklisted" | "file_type" | null {
+  if (!linksOutside(projectDir, path)) return null;
+  if (isPrivateOutsideFile(projectDir, path)) return "blocklisted";
+  if (statSync(path, { throwIfNoEntry: false })?.isDirectory()) return null;
+  return isCopiedOutsideFileType(path) ? null : "file_type";
+}
+
+export function refusesOutsideAsset(projectDir: string, path: string): boolean {
+  const reason = outsideAssetRefusal(projectDir, path);
+  if (!reason) return false;
+  const why =
+    reason === "blocklisted" ? "it is in a private location" : "it is not media, a font, CSS or JS";
+  console.warn(`[Render] ${path}, ${why}; it was left out of the render.`);
+  return true;
+}
 
 export interface RenderPaths {
   absoluteProjectDir: string;

@@ -2,6 +2,7 @@ import { defineConfig } from "tsup";
 
 export default defineConfig({
   entry: {
+    "helpers/outsideFile": "src/helpers/outsideFile.ts",
     "helpers/mime": "src/helpers/mime.ts",
     index: "src/index.ts",
     "helpers/screenshotClip": "src/helpers/screenshotClip.ts",
@@ -34,5 +35,5 @@ export default defineConfig({
   clean: true,
   dts: true,
   // An optional dependency, so tsup would otherwise inline it.
-  external: ["sharp"],
+  external: ["sharp", "@hyperframes/studio-server/safe-path"],
 });

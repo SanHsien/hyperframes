@@ -1,3 +1,7 @@
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { namesAnotherNetworkRoot } from "@hyperframes/parsers/asset-resolution";
+import { isPathInside, refusesOutsideAsset } from "../utils/paths.js";
 import { existsSync } from "node:fs";
 import {
   fingerprintElementId,
@@ -177,4 +181,28 @@ export async function preflightCompositionAssetMediaTypes(input: {
   // actionable diagnosis, while the type mismatch it also produces is a symptom.
   if (notMediaFingerprints.length > 0) throw new NotMediaPayloadError(notMediaFingerprints);
   if (mismatches.length > 0) throw new AssetMediaTypeMismatchError(mismatches);
+}
+
+export function dropRefusedOutsideMedia(input: {
+  projectDir: string;
+  workDir: string;
+  composition: { videos: VideoElement[]; audios: AudioElement[]; images: ImageElement[] };
+}): void {
+  const keep = ({ src }: { src: string }) => {
+    if (!src || isRemoteOrInlineSource(src)) return true;
+    if (/^file:/i.test(src)) {
+      try {
+        src = fileURLToPath(src);
+      } catch {
+        return false;
+      }
+    }
+    const path = resolveProjectRelativeSrc(src, input.projectDir, join(input.workDir, "compiled"));
+    if (namesAnotherNetworkRoot(input.projectDir, path)) return false;
+    if (isPathInside(path, input.workDir)) return true;
+    return !refusesOutsideAsset(input.projectDir, path);
+  };
+  input.composition.videos = input.composition.videos.filter(keep);
+  input.composition.audios = input.composition.audios.filter(keep);
+  input.composition.images = input.composition.images.filter(keep);
 }

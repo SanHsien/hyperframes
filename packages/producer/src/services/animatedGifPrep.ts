@@ -6,6 +6,7 @@ import { parseHTML } from "linkedom";
 import { parseAnimatedGifMetadata, type AnimatedGifMetadata } from "@hyperframes/core";
 import { DEFAULT_VP9_CPU_USED, runFfmpeg, renameWithRetry } from "@hyperframes/engine";
 import { namesAnotherNetworkRoot } from "@hyperframes/parsers/asset-resolution";
+import { outsideAssetRefusal } from "../utils/paths.js";
 import { isHttpUrl } from "../utils/urlDownloader.js";
 import { encoderFailureError } from "./render/encoderInterruption.js";
 
@@ -91,7 +92,7 @@ export function resolveLocalImageSourcePath(
     options.sourceAssets?.get(basePath) ??
     options.sourceAssets?.get(normalizedBase);
   if (mapped && !namesAnotherNetworkRoot(options.projectDir, mapped) && existsSync(mapped)) {
-    return mapped;
+    return outsideAssetRefusal(options.projectDir, mapped) === "blocklisted" ? null : mapped;
   }
   if (isHttpUrl(trimmed)) return null;
 
@@ -104,7 +105,9 @@ export function resolveLocalImageSourcePath(
   return (
     candidates.find(
       (candidate) =>
-        !namesAnotherNetworkRoot(options.projectDir, candidate) && existsSync(candidate),
+        !namesAnotherNetworkRoot(options.projectDir, candidate) &&
+        existsSync(candidate) &&
+        outsideAssetRefusal(options.projectDir, candidate) !== "blocklisted",
     ) ?? null
   );
 }

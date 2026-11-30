@@ -32,6 +32,7 @@ import { fpsToNumber, type Fps } from "@hyperframes/core";
 import { stripSdrPngColourTags } from "@hyperframes/core/compiler/png-colour-tags";
 import { getVerifiedHyperframeRuntimeSource } from "./hyperframeRuntimeLoader.js";
 import { getHfEarlyStub } from "../generated/hf-early-stub-inline.js";
+import { refusesOutsideAsset } from "../utils/paths.js";
 import { defaultLogger, type ProducerLogger } from "../logger.js";
 
 const readFileAsync = promisify(readFile);
@@ -874,7 +875,8 @@ export function createFileServer(options: FileServerOptions): Promise<FileServer
     let file: ReturnType<typeof openRegularFile> = null;
     for (const root of compiledDir ? [compiledDir, projectDir] : [projectDir]) {
       const candidate = join(root, relativePath);
-      if (isPathInside(candidate, root)) file = openRegularFile(candidate);
+      if (isPathInside(candidate, root) && !refusesOutsideAsset(root, candidate))
+        file = openRegularFile(candidate);
       if (file) break;
     }
 

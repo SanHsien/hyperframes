@@ -80,7 +80,10 @@ import {
 } from "../shared.js";
 import type { RenderJob } from "../../renderOrchestrator.js";
 import { isActionableProbeFailure } from "./probeFailures.js";
-import { preflightCompositionAssetMediaTypes } from "../../assetMediaType.js";
+import {
+  preflightCompositionAssetMediaTypes,
+  dropRefusedOutsideMedia,
+} from "../../assetMediaType.js";
 import { resolveCaptureImageFormat, resolveCaptureJpegQuality } from "../captureImageFormat.js";
 
 export interface ProbeStageInput {
@@ -789,6 +792,7 @@ export async function runProbeStage(input: ProbeStageInput): Promise<ProbeStageR
       }
     }
 
+    dropRefusedOutsideMedia({ projectDir, workDir, composition });
     await preflightCompositionAssetMediaTypes({
       projectDir,
       compiledDir: join(workDir, "compiled"),

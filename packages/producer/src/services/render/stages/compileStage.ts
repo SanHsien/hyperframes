@@ -50,7 +50,10 @@ import {
   type CompositionMetadata,
 } from "../shared.js";
 import type { RenderJob } from "../../renderOrchestrator.js";
-import { preflightCompositionAssetMediaTypes } from "../../assetMediaType.js";
+import {
+  preflightCompositionAssetMediaTypes,
+  dropRefusedOutsideMedia,
+} from "../../assetMediaType.js";
 
 export interface CompileStageInput {
   projectDir: string;
@@ -332,6 +335,7 @@ export async function runCompileStage(input: CompileStageInput): Promise<Compile
     width: compiled.width,
     height: compiled.height,
   };
+  dropRefusedOutsideMedia({ projectDir, workDir, composition });
   await preflightCompositionAssetMediaTypes({
     projectDir,
     compiledDir: join(workDir, "compiled"),
