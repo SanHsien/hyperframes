@@ -201,4 +201,8 @@ CLI 的 `colorGradingShaderStages.browser` 與 `chromeOrphans.process` 在這台
 
 ## 2026-11-30 Puppeteer 相依安全回註
 
-採用 #7652（上游 `9d1e4e54a`），僅更新相容範圍內的 Puppeteer 依賴鏈。實際解析為 Puppeteer／Core `25.13.0`、Chromium BiDi `157.0.8090-0` 與其 Zod `4.6.7`。Engine 121 項通過、11 項跳過，依套件設定單獨跑 Chrome 7 項通過，Producer probe 72 項通過，兩套型別檢查通過。固定使用 Chrome 154，未驗收 Chrome 157 或 Linux。
+`6298c6ae9`（2026-11-30）採用 #7652（上游 `9d1e4e54a`），僅更新相容範圍內的 Puppeteer 依賴鏈。實際解析為 Puppeteer／Core `25.13.0`、Chromium BiDi `157.0.8090-0` 與其 Zod `4.6.7`。Engine 121 項通過、11 項跳過，依套件設定單獨跑 Chrome 7 項通過，Producer probe 72 項通過，兩套型別檢查通過。固定使用 Chrome 154，未驗收 Chrome 157 或 Linux。
+
+## 2026-11-30 Vite／Vitest 相依安全回註
+
+採用 #7653（上游 `7603215f0`）的相容修補版。Vite 實際解析 `6.4.5`、Vitest 及同版元件 `4.1.12`；Tinypool 保留既有 `2.1.2`。凍結鎖檔安裝與 Studio 108 項測試通過。沒有升級 Vite 主版本或其他依賴。

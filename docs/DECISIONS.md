@@ -1674,4 +1674,6 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 
 - #7641（`d77731aab`）的版本目標已滿足：根與 SDK 的 `devDependencies.happy-dom` 及鎖檔均為 `21.0.4`。保留 fork 的 `inlineTextStyleRange.test.ts` 樣式替身及既有 iframe 設定；文字樣式、拖曳和慢啟動 108 項通過，不重複移植上游測試重組。Happy DOM 再升版或上述案例失敗時重訪。
 
-- 採用 #7652（上游 `9d1e4e54a`）。Engine／Producer 原解析到 Puppeteer `25.8.0`、Core `25.11.0` 和 Chromium BiDi 的 Zod `3.25.76`；沿現有相容範圍只更新該鏈為 `25.13.0`／`157.0.8090-0`／`4.6.7`，移除舊鏈重複解析，不變更宣告或其他套件。凍結安裝、Chrome 啟動與 Producer 探測通過；瀏覽器或 BiDi 協定相容測試失敗時重訪。
+- 採用 #7652（`6298c6ae9`；上游 `9d1e4e54a`）。Engine／Producer 原解析到 Puppeteer `25.8.0`、Core `25.11.0` 和 Chromium BiDi 的 Zod `3.25.76`；沿現有相容範圍只更新該鏈為 `25.13.0`／`157.0.8090-0`／`4.6.7`，移除舊鏈重複解析，不變更宣告或其他套件。凍結安裝、Chrome 啟動與 Producer 探測通過；瀏覽器或 BiDi 協定相容測試失敗時重訪。
+
+- 採用 #7653（上游 `7603215f0`）的 Vite／Vitest 修補版本。`bun.lock` 原為 `6.4.2`／`4.1.11`，只更新同一相容範圍的 `6.4.5`／`4.1.12` 及 Vitest 同版套件；Tinypool 的 override 與實際解析已為 `2.1.2`，不重改。Studio 三檔 108 項通過；工具鏈再升版或測試隔離／Vite 預覽失敗時重訪。
