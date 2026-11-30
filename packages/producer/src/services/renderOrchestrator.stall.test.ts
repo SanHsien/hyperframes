@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -226,7 +226,7 @@ vi.mock("./render/perfSummary.js", async (importOriginal) => ({
 
 const PENDING = Symbol("pending");
 const dirs: string[] = [];
-beforeEach(() => {
+function resetCapture(): void {
   capture.scripts = [];
   capture.calls = 0;
   capture.retriedWithWorkers = [];
@@ -234,14 +234,38 @@ beforeEach(() => {
   capture.shaderTransitions = false;
   capture.workerCount = 4;
   capture.blocked = 0;
+}
+
+function useRenderTimers(): void {
   vi.useFakeTimers({
     toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"],
   });
-});
-afterEach(() => {
+}
+
+function cleanRender(): void {
   vi.useRealTimers();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+}
+
+// Move one-time render initialization outside the tests that measure stall handling.
+beforeAll(async () => {
+  resetCapture();
+  useRenderTimers();
+  try {
+    capture.scripts = [{ firstFrameAfterMs: 1_000, frameEveryMs: 1_000 }];
+    const outcome = startRender();
+    await untilHeld(outcome, { ms: 15_000 });
+    await runFor(60_000, outcome);
+    expect(await settled(outcome)).toBe("completed");
+  } finally {
+    cleanRender();
+  }
+}, 30_000);
+beforeEach(() => {
+  resetCapture();
+  useRenderTimers();
 });
+afterEach(cleanRender);
 
 /** Starts a render; `outcome()` is "completed", the thrown error, or PENDING. */
 function startRender(
