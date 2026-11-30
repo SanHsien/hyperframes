@@ -177,6 +177,10 @@ CLI 的 `colorGradingShaderStages.browser` 與 `chromeOrphans.process` 在這台
 
 最終 CLI 相關測試有 331 項通過、5 項跳過、2 項失敗；Studio server 有 829 項通過、15 項跳過、3 項失敗。這 5 項在修改前的 `6a9cad93f` 以相同方式失敗，分別是 `offload.undecodableTrack` 2 項、`hfIdPersist` 2 項和 `undecodableAudioTrack` 1 項。其中音軌選擇與測試預期不同，可能和本機 FFmpeg 9.1 有關；`hfIdPersist` 有 1 項只處理 `/` 路徑。這些失敗尚未修正。型別、lint、格式、子路徑、fallow 與維護 gate 均通過。
 
+`064a91ebd`（2026-12-01，P1）修正 `64ced43fd` 的 Windows 回歸。獨立審查發現，專案不在 `AppData` 時，網路下載的影音會失去偵測到的長度，GIF 和 HEIC 也不會準備。新增的 3 項測試在修正前都失敗；其中下載音訊測試會走完整編譯，不連網。修正後，Producer 相關測試 258 項通過。暫時移除網路主機檢查時，對應的測試也會失敗。防誤刪規則仍只放行兩個精確路徑；原本寫成依維護者指示，已改為實際來源，也就是上游 #7644。刪除不會移除 Git 歷史中的測試金鑰。
+
+第 6 批前 14 個提交（`64ced43fd`～`3c45d2127`）驗收時，六個套件的型別檢查、建置、維護 gate、子路徑和刪除防護均通過。CLI 有 950 項通過、44 項跳過、2 項失敗，是第 5 批已記錄的 `offload.undecodableTrack`。Studio server 的 `src/helpers` 與 `src/routes` 有 1,383 項通過、45 項跳過、12 項失敗；修改前的 `2ff89ae68` 也有完全相同的 12 項失敗：`hfIdPersist` 2 項、`undecodableAudioTrack` 1 項、`files.renameReferences` 7 項、`imageThumbnail` 1 項和 `loudness` 1 項。這些失敗尚未修正。實際字型畫面、完整 parity，以及真實 Linux、WSL、macOS 渲染尚未驗收。
+
 ## 接受、不改契約
 
 | ID  | 嚴重度 | 處理                                   |

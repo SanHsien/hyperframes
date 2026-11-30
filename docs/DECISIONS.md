@@ -1672,6 +1672,9 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 
 - 採用 #7647（`64ced43fd`；上游 `2c2b399bf`，P1）。`collectExternalAssets` 原會複製專案外的任意檔案，`createFileServer` 也會提供連結指向的私有檔案。將既有上傳的檔案類型與私有位置規則移至 Studio server 共用子路徑，CLI 保留原有匯入紀錄檢查及 Windows 比對；本機編譯、檔案服務、分散式計畫、媒體探測、GIF／HEIC 與字型內嵌共用限制。五項回歸在原版失敗、修正後通過；未測 Linux。硬連結、NTFS 資料流與 `.ts` 副檔名的既有限制仍在，能重現相關匯入路徑或區分 TypeScript 與 MPEG-TS 時重訪。上游水位不動。
 
+- #7647 審查後修正（`064a91ebd`，2026-12-01）。Windows 預設的渲染工作資料夾在 `AppData`，原移植會把渲染自己下載的影音、GIF 和 HEIC 當成私有檔案。現在以真實路徑判斷，只放行下載資料夾內的檔案；從該資料夾連結到外面的檔案仍會排除。`collectExternalAssets` 會先排除其他網路主機的路徑，再查檔案，避免 Windows 連線到頁面指定的主機。編譯資料夾由渲染自己產生，比照上游不檢查連結。fork 沒有上游的 `allowOutsideProjectAssets`，所以這組規則適用於所有渲染。
+- `verify:packed-manifests` 需要 `pnpm`，只在上游的發佈流程執行，這台電腦沒有跑成。`bun pm pack --dry-run` 量到 producer 約 3.10 MB、studio-server 約 0.64 MB，可能略高於現有上限。兩種工具的計算方式可能不同，fork 也不發佈套件，因此不調高上限；要發佈前再用正式指令確認。
+
 - #7641（`d77731aab`）的版本目標已滿足：根與 SDK 的 `devDependencies.happy-dom` 及鎖檔均為 `21.0.4`。保留 fork 的 `inlineTextStyleRange.test.ts` 樣式替身及既有 iframe 設定；文字樣式、拖曳和慢啟動 108 項通過，不重複移植上游測試重組。Happy DOM 再升版或上述案例失敗時重訪。
 
 - 採用 #7652（`6298c6ae9`；上游 `9d1e4e54a`）。Engine／Producer 原解析到 Puppeteer `25.8.0`、Core `25.11.0` 和 Chromium BiDi 的 Zod `3.25.76`；沿現有相容範圍只更新該鏈為 `25.13.0`／`157.0.8090-0`／`4.6.7`，移除舊鏈重複解析，不變更宣告或其他套件。凍結安裝、Chrome 啟動與 Producer 探測通過；瀏覽器或 BiDi 協定相容測試失敗時重訪。
@@ -1690,4 +1693,4 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 
 - 採用 #7667（`466dfa4d2`；上游 `615a44103`）。`packages/producer/src/parity-harness.ts` 的 `parityChromeArgs` 改用 Engine `buildChromeArgs` 的截圖渲染預設，保留 `withHyperframesBrowserMarker` 與原有測試沙盒選擇。原手寫參數清單與正式渲染不一致的回歸先失敗，修正後通過；未跑完整兩頁逐幀 parity，正式預設或 GPU 配置改變時重訪。
 
-- 採用 #7545（上游 `0ca4bb8ae`）。`compare.ts::parseCompareArgs` 只接受正整數 timeout，不再以預設值吞掉無效輸入或截斷小數；本線 handler 保留 JSON 錯誤格式與退出碼，分類改為 `usage_error`。fork 沒有上游 agent-mode 測試，改以本線 handler 回歸驗證分類與已呈現狀態；四種無效值及分類均先失敗再通過。計時器需要額外上限或公開結果合約升版時重訪。
+- 採用 #7545（`3c45d2127`；上游 `0ca4bb8ae`）。`compare.ts::parseCompareArgs` 只接受正整數 timeout，不再以預設值吞掉無效輸入或截斷小數；本線 handler 保留 JSON 錯誤格式與退出碼，分類改為 `usage_error`。fork 沒有上游 agent-mode 測試，改以本線 handler 回歸驗證分類與已呈現狀態；四種無效值及分類均先失敗再通過。計時器需要額外上限或公開結果合約升版時重訪。
