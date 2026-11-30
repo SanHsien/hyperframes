@@ -741,6 +741,14 @@ const FALLOW_PRUNE_REASON =
   "fallow 3 reuses one audit snapshot per checkout and the hook prunes with `fallow audit-cache prune`, replacing this script";
 
 export const ALLOWED_DELETIONS = new Map([
+  [
+    "packages/cli/src/capture/fixtures/capture-fixture-key.pem",
+    "owner-directed removal of committed plaintext key material; tests generate ephemeral TLS fixtures in memory",
+  ],
+  [
+    "packages/cli/src/capture/fixtures/capture-fixture-certificate.pem",
+    "paired with the removed plaintext key; tests generate an ephemeral certificate in memory",
+  ],
   // Prompt Guide as six topic pages
   [
     "docs/prompting/anatomy.mdx",
