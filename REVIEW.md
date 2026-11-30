@@ -173,6 +173,10 @@ gh repo set-default --view
 
 CLI 的 `colorGradingShaderStages.browser` 與 `chromeOrphans.process` 在這台 Windows 主機以預設設定執行時失敗，修改前的 `a9d8906fd` 也有相同錯誤。以 `HYPERFRAMES_BROWSER_PATH` 和 `PRODUCER_HEADLESS_SHELL_PATH` 指定快取的 headless shell 154 後，新版分別為 2／2 與 3／3 通過。測試會換掉家目錄，推測因此找不到快取的 shell，預設執行的問題尚未修正。
 
+`0d794f890`（2026-11-30，P1）修正專案外檔案可能被放進上傳封存，採用 #7577／#7598／#7636 的安全規則。舊碼的邊界測試有 13 項失敗、1 項通過，媒體轉檔測試有 1 項失敗、8 項通過；檔案類型限制加入前另有 3 項失敗。測試在本機建立封存，沒有上傳，也沒有調查過去是否曾誤傳。獨立安全審查沒有找到繞過方式，並指出 `publish` 和 `feedback` 沒有顯示警告，這一點已在同一提交修正並加上測試。真實跨磁碟、檔案 symlink、UNC 與實際上傳尚未驗收。
+
+最終 CLI 相關測試有 331 項通過、5 項跳過、2 項失敗；Studio server 有 829 項通過、15 項跳過、3 項失敗。這 5 項在修改前的 `6a9cad93f` 以相同方式失敗，分別是 `offload.undecodableTrack` 2 項、`hfIdPersist` 2 項和 `undecodableAudioTrack` 1 項。其中音軌選擇與測試預期不同，可能和本機 FFmpeg 9.1 有關；`hfIdPersist` 有 1 項只處理 `/` 路徑。這些失敗尚未修正。型別、lint、格式、子路徑、fallow 與維護 gate 均通過。
+
 ## 接受、不改契約
 
 | ID  | 嚴重度 | 處理                                   |

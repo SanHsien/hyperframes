@@ -1660,3 +1660,10 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 - 採用 #6695（`2d38314fb`）。fork 的 CLI 和 Engine 沒有直接宣告 Undici，更新 jsdom 解析到的鎖檔版本即可。
 - 採用 #7626（`030533bf9`）。快速擷取依 Chrome 提供的 API 選擇畫布屬性，舊版用 `layoutsubtree`，157 起用 `content=drawable`。Producer 編譯同時辨識兩種寫法。
 - 採用 #7625／#7629／#7630／#7634（`cac18a377`）。本機渲染在主機支援時保留 Chrome 沙盒，Chrome 只收到所需的環境變數，啟動失敗時以實際失敗那次的參數和環境診斷。fork 保留 `explainChromeLaunchFailure` 直接傳入 `AbortSignal` 的呼叫方式。只有 Linux 會改用無沙盒重試；Windows 與 macOS 不會，需要時設 `HYPERFRAMES_CHROME_SANDBOX=0`。GPU 探測與 HDR 擷取沿用上游寫法，固定帶 `--no-sandbox`。真實 Linux、WSL、macOS 尚未驗收。第 5 批已記錄 15／25 筆裁決。
+- 採用 #7598／#7636 與第 3 批 #7577 的上傳安全規則（`0d794f890`，P1）。修正前，頁面引用的專案外檔案會被放進上傳封存，包括隱藏資料夾內的檔案和 PDF、TXT、JSON。現在只複製圖片、影音、字型、CSS 和 JS，私有位置的檔案會排除並顯示警告，被排除的媒體也不會轉檔。專案內連到外部的連結套用同一組規則。fork 另把匯入紀錄的路徑正規化後再比對，Windows 不分大小寫。fork 本身不寫入 `.hyperframes/received-files.json`，所以匯入專案的限制只在紀錄已存在時生效；沒有紀錄時，仍由私有位置和檔案類型兩項規則把關。
+- 上傳限制仍有以下範圍：硬連結無法辨識；`secret.txt:x.png` 這類已存在的 NTFS 資料流沒有另外排除；`.ts` 視為影片副檔名，因此專案外的同名類型原始碼可被複製。前兩項在有可重現的匯入路徑時重訪，第三項在區分 MPEG-TS 與 TypeScript 時重訪。
+- #7631 延後。`0d794f890` 已在 `publish`、`feedback` 和 `cloud render` 顯示被排除的檔案，但 `cloud render --json` 還沒有 `left_out` 欄位。有程式需要讀取這份清單時移植，並確認 JSON 與 stderr 一致，遙測不含檔名或路徑。#7582 仍沿用第 3 批裁決。
+- #7613／#7628／#7637／#7639 隨 #7556 編輯通道整組延後，#7561、#7602、#7603、#7643 也在同一組。fork 沒有 `installEditingAgent`、`createEditingPortClient`、`pointerTargetsAt` 或 `layersOf`，`useDomEditOverlayRects` 仍直接讀 `iframe.contentDocument`。重訪時須一次帶入完整通道，並驗收不透明 iframe 的來源檢查、重新載入、逾時清理、編輯與復原，不單獨移植其中一段。
+- #7624 延後。它修改的 `differentialPage.ts` 與 `captureMotionBlur.generated.browser.test.ts` 在 fork 都不存在。引入整套差異測試時，先用 seed 63098 重現誤報。
+- #7536 延後。提交涉及 53 個檔案，包括換掉素材網址，也把部分產生的輸出改成 LFS。fork 沒有可核對新舊網址內容的本機素材；取得素材或舊網址失效時，只移植需要的來源網址，並重新核對輸出。
+- #7642 延後。fork 的 `tier-3-data-driven` fixture 仍使用 zod 3，且不屬於根 workspace。以該 fixture 自己的依賴驗證 zod 4 型別和輸出後再更新，同時更新 `skills-manifest.json`。第 5 批 25／25 筆均已記錄裁決，上游水位不變。
