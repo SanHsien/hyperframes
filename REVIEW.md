@@ -155,6 +155,10 @@ gh repo set-default --view
 
 `f0c263e8a`（2026-11-30）補修 Registry 的 Windows 測試。上輪 runner 的 `realpathSync` 仍保留 `RUNNER~1`，本次用 `realpathSync.native` 解析已寫檔案，再以專案相對路徑比對。Registry 及 CLI 參數測試共 48 項在本機通過。本機暫存目錄未使用 DOS 短路徑，runner 結果以新 CI 為準。
 
+`e9acf8b88`（2026-11-30）採用 #7587／#7586。Studio 的 Volume 調整整段素材，既有淡入淡出與音量關鍵畫格繼續作用。DOM、GSAP 與時間軸編輯可在歷史目標上記錄圖層名稱，舊記錄仍可省略該欄位。Studio 142 項及 Studio server 歷史路由 33 項通過。
+
+`0215ca756`（2026-11-30）採用 #7503。Producer 在停滯與影片畫格視窗測試前先暖機，測試完成或失敗都會還原計時器、環境及暫存目錄。兩檔以單 worker 執行共 31 項通過。併行時曾逾時，完整 Producer 套件亦有其他 Windows 失敗，尚未取得完整綠燈。
+
 ## 接受、不改契約
 
 | ID  | 嚴重度 | 處理                                   |
