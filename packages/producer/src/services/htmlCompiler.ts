@@ -1559,13 +1559,35 @@ export async function localizeRemoteMediaSources(
       if (m[1]) urlSet.add(m[1]);
     }
   }
-  return downloadAndRewriteUrls(
+  const localized = await downloadAndRewriteUrls(
     urlSet,
     html,
     join(downloadDir, REMOTE_MEDIA_SUBDIR),
     "Remote media download failed",
     "Localized remote media source(s)",
   );
+  return {
+    ...localized,
+    html: dropBindingOnLocalizedMedia(localized.html, localized.remoteMediaAssets),
+  };
+}
+
+/**
+ * A bound element now holds the downloaded copy. Its `data-var-src` would make the browser set the
+ * link back, giving the clip a second name and its sound a second lane.
+ */
+function dropBindingOnLocalizedMedia(html: string, assets: ReadonlyMap<string, string>): string {
+  if (!assets.size || !html.includes("data-var-src")) return html;
+  const { document } = parseHTML(html);
+  let changed = false;
+  for (const el of document.querySelectorAll("video[data-var-src], audio[data-var-src]")) {
+    if (el.closest("[data-variable-values]")) continue;
+    const src = el.getAttribute("src");
+    if (!src || !assets.has(src)) continue;
+    el.removeAttribute("data-var-src");
+    changed = true;
+  }
+  return changed ? document.toString() : html;
 }
 
 /**
