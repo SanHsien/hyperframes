@@ -213,4 +213,8 @@ CLI 的 `colorGradingShaderStages.browser` 與 `chromeOrphans.process` 在這台
 
 ## 2026-11-30 HTTP／封存相依安全回註
 
-採用 #7656（上游 `f01209d4a`），五筆鎖檔更新均在現有宣告範圍，Sharp 保持已採用的 `0.35.5`。HTTP／CLI／Lint 124 項通過、6 項跳過，GCS 13 項、S3 27 項、Producer 檔案服務 56 項、ZIP／TAR／原生 Sharp／CSS selector smoke 4 項通過；CLI、Engine、Producer、Studio server、Lint、GCP、Lambda 七套型別檢查通過。未操作 AWS／GCP 正式服務或 Linux。
+`36969bc2f`（2026-11-30）採用 #7656（上游 `f01209d4a`），五筆鎖檔更新均在現有宣告範圍，Sharp 保持已採用的 `0.35.5`。HTTP／CLI／Lint 124 項通過、6 項跳過，GCS 13 項、S3 27 項、Producer 檔案服務 56 項、ZIP／TAR／原生 Sharp／CSS selector smoke 4 項通過；CLI、Engine、Producer、Studio server、Lint、GCP、Lambda 七套型別檢查通過。未操作 AWS／GCP 正式服務或 Linux。
+
+## 2026-11-30 Windows 文字擷取回註
+
+採用 #7663（上游 `273672ab1`）。共用 Chrome 啟動參數關閉 LCD 子像素文字，三種擷取模式的參數回歸在原版失敗。Windows GPU、Chrome 沙盒與離線規則保留。Engine 122 項通過、5 項跳過，型別檢查通過；尚未做實際字型像素前後比較。

@@ -1680,4 +1680,6 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 
 - 採用 #7654（`46c2cd8cd`；上游 `0c2384db8`）。已逐包比對實際解析：protobufjs `7.5.7→7.6.6`、gRPC `1.14.4→1.14.7`、兩條 brace-expansion、form-data、fast-uri、js-yaml、source-map-js、Browserslist 與 WS 等 18 筆，均在現有父依賴範圍內。只更新該組鎖檔與移除失去呼叫端的舊解析；凍結安裝、模擬 GCP、樣式及 Chrome 通訊通過，不授信安裝腳本。上游 API 或編解碼相容測試失敗時重訪。
 
-- 採用 #7656（上游 `f01209d4a`）。逐包確認原解析後，只將 tar `7.5.15→7.5.22`、Hono `4.12.18→4.13.16`、Node server `2.0.12→2.1.6`、ADM ZIP `0.6.0→0.6.1` 與 selector parser `7.1.4→7.1.7` 更新在鎖檔；Sharp 原已是 `0.35.5`，不重改。保留現有宣告，HTTP、封存檔、圖片及七套型別檢查通過。平台封存或 HTTP 相容測試失敗時重訪。
+- 採用 #7656（`36969bc2f`；上游 `f01209d4a`）。逐包確認原解析後，只將 tar `7.5.15→7.5.22`、Hono `4.12.18→4.13.16`、Node server `2.0.12→2.1.6`、ADM ZIP `0.6.0→0.6.1` 與 selector parser `7.1.4→7.1.7` 更新在鎖檔；Sharp 原已是 `0.35.5`，不重改。保留現有宣告，HTTP、封存檔、圖片及七套型別檢查通過。平台封存或 HTTP 相容測試失敗時重訪。
+
+- 採用 #7663（上游 `273672ab1`）。`packages/engine/src/services/browserManager.ts` 的 `buildChromeArgs` 在三種擷取模式共用 `--disable-lcd-text`，保留既有 Windows GPU 與沙盒參數。三項參數回歸先失敗再通過；尚未用實際字型畫格比較色邊，特定字型仍出現色邊時重訪像素驗收。
