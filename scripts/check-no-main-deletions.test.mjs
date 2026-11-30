@@ -1,7 +1,23 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 import { ALLOWED_DELETIONS, classify, parseBase } from "./check-no-main-deletions.mjs";
+
+test("the CLI rejects a missing base on every platform", () => {
+  const result = spawnSync(
+    process.execPath,
+    [
+      fileURLToPath(new URL("./check-no-main-deletions.mjs", import.meta.url)),
+      "--base",
+      "refs/heads/__hyperframes_missing_guard_base__",
+    ],
+    { cwd: new URL("../", import.meta.url), encoding: "utf8" },
+  );
+  assert.equal(result.status, 2, result.stderr);
+  assert.match(result.stderr, /cannot diff against/);
+});
 
 test("a branch that only adds reports nothing", () => {
   const { deleted, renamed } = classify("A\tpackages/cli/src/new.ts\nM\tpackages/cli/src/old.ts\n");
