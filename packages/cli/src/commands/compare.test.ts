@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import {
+import compareCommand, {
   buildCompareSuccessPayload,
   capCompareVariants,
   parseCompareArgs,
@@ -13,6 +13,35 @@ const temporaryRoot = vi.hoisted(() => ({ path: "" }));
 vi.mock("node:os", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:os")>();
   return { ...actual, tmpdir: () => temporaryRoot.path || actual.tmpdir() };
+});
+
+it("reports an invalid timeout as an already-presented usage error", async () => {
+  const run = compareCommand.run;
+  if (typeof run !== "function") throw new Error("Missing compare command handler");
+  const printed = vi.spyOn(console, "log").mockImplementation(() => {});
+  try {
+    await expect(
+      run({
+        args: {
+          path: "__hf_timeout_a__.html",
+          _: ["__hf_timeout_a__.html", "__hf_timeout_b__.html"],
+          labels: "",
+          out: "",
+          at: "0",
+          cols: "1",
+          timeout: "invalid",
+          json: true,
+        },
+        rawArgs: [],
+        cmd: compareCommand,
+      }),
+    ).rejects.toMatchObject({ result: { kind: "usage_error", presented: true } });
+    expect(printed).toHaveBeenCalledWith(
+      expect.stringContaining("--timeout must be a positive integer"),
+    );
+  } finally {
+    printed.mockRestore();
+  }
 });
 
 function tempDir(): string {
@@ -43,6 +72,22 @@ describe("parseCompareArgs", () => {
     // — separators + drive letter on Windows — and are covered by the resolution
     // tests; asserting them literally here made this a POSIX-only test.)
     expect(parsed.variants.map((v) => v.label)).toEqual(["warm", "cool", "hero.alt"]);
+  });
+
+  it("uses the default timeout when --timeout is omitted", () => {
+    expect(parseCompareArgs({ _: ["variant-a", "variant-b"] }, "/tmp").timeoutMs).toBe(5000);
+  });
+
+  it("accepts a positive integer --timeout", () => {
+    expect(
+      parseCompareArgs({ _: ["variant-a", "variant-b"], timeout: "1000" }, "/tmp").timeoutMs,
+    ).toBe(1000);
+  });
+
+  it.each(["abc", "-1", "0", "2.5"])("rejects --timeout %s", (timeout) => {
+    expect(() => parseCompareArgs({ _: ["variant-a", "variant-b"], timeout }, "/tmp")).toThrow(
+      "--timeout must be a positive integer",
+    );
   });
 });
 

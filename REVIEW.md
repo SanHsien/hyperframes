@@ -233,4 +233,8 @@ CLI 的 `colorGradingShaderStages.browser` 與 `chromeOrphans.process` 在這台
 
 ## 2026-11-30 parity 擷取參數回註
 
-採用 #7667（上游 `615a44103`）。比較工具使用正式截圖渲染的參數生成器，程序標記保留，測試匯入不會自動啟動瀏覽器。參數回歸先失敗再通過；Vitest 1 項、Bun parity 契約／分析 9 項及 Producer 型別檢查通過。Engine 已重建，未執行完整兩頁逐幀比較。
+`466dfa4d2`（2026-11-30）採用 #7667（上游 `615a44103`）。比較工具使用正式截圖渲染的參數生成器，程序標記保留，測試匯入不會自動啟動瀏覽器。參數回歸先失敗再通過；Vitest 1 項、Bun parity 契約／分析 9 項及 Producer 型別檢查通過。Engine 已重建，未執行完整兩頁逐幀比較。
+
+## 2026-11-30 Compare timeout 回註
+
+採用 #7545（上游 `0ca4bb8ae`）。無效、負數、零及小數 timeout 不再啟動比較；正整數與原有預設值保留。四項解析及一項 handler 分類回歸先失敗，修正後 Compare／命令結果共 19 項通過，CLI 型別檢查通過；JSON 錯誤仍只輸出一次。
