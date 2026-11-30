@@ -83,6 +83,16 @@ afterEach(() => {
 });
 
 describe("bakeMediaProxies", () => {
+  it("never converts media excluded by staging", async () => {
+    mocks.scanProjectMediaCodecMap.mockResolvedValue({
+      "/secret.mov": { codecName: "prores", browserHostile: true, representativeMime: null },
+    });
+    const files = new Map([["index.html", indexHtml('<video src="secret.mov"></video>')]]);
+    await bakeMediaProxies(PROJECT_DIR, files);
+    expect(mocks.resolveProxy).not.toHaveBeenCalled();
+    expect([...files.keys()]).toEqual(["index.html"]);
+  });
+
   it("bakes a proxy for a hostile video: original stays, proxy is added under _proxy/, HTML rewritten to it", async () => {
     mocks.scanProjectMediaCodecMap.mockResolvedValue({
       "/clip.mp4": { codecName: "hevc", browserHostile: true, representativeMime: "video/mp4" },

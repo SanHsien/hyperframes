@@ -1,4 +1,16 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import * as clack from "@clack/prompts";
 import { afterEach, expect, it, vi } from "vitest";
+
+// Only the network upload is replaced; the archive is built for real.
+const publishProjectArchive = vi.hoisted(() => vi.fn());
+vi.mock("open", () => ({ default: vi.fn() }));
+vi.mock("../utils/publishProject.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../utils/publishProject.js")>()),
+  publishProjectArchive,
+}));
 
 const mocks = vi.hoisted(() => ({
   // Never settles: waiting on it would hang the command.
@@ -95,4 +107,28 @@ it("keeps the rating error for an unreadable rating, so a retry keeps the rating
   expect(String(errors.mock.calls.at(-1)?.[0])).toContain(
     "Rating must be an integer between 0 and 10",
   );
+});
+
+it("warns about a referenced file that stays out of the published repro", async () => {
+  const root = mkdtempSync(join(tmpdir(), "hf-feedback-left-out-"));
+  const project = join(root, "project");
+  mkdirSync(project);
+  mkdirSync(join(root, ".private"));
+  writeFileSync(join(root, ".private", "key.png"), "private");
+  writeFileSync(join(project, "index.html"), '<img src="../.private/key.png" />');
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  const warn = vi.spyOn(clack.log, "warn").mockImplementation(() => {});
+  publishProjectArchive.mockResolvedValueOnce({ url: "https://hyperframes.dev/p/repro" });
+
+  try {
+    const { default: feedback } = await import("./feedback.js");
+    await feedback.run?.({
+      args: { rating: "2", comment: "broken", "file-issue": true, yes: true, dir: project },
+    } as never);
+    expect(publishProjectArchive).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("it was left out of the upload"));
+  } finally {
+    warn.mockRestore();
+    rmSync(root, { recursive: true, force: true });
+  }
 });

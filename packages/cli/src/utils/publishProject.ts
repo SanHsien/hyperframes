@@ -6,7 +6,6 @@ import {
   openSync,
   readdirSync,
   readFileSync,
-  realpathSync,
   type Stats,
   statSync,
 } from "node:fs";
@@ -16,13 +15,23 @@ import type { Ignore } from "ignore";
 import { projectIgnore } from "@hyperframes/lint";
 import { CSS_URL_RE, isNonRelativeUrl, isPathInside, rewriteSrcsetUrls } from "@hyperframes/core";
 import { decodeUrlPathVariants, encodeUrlPath } from "@hyperframes/parsers";
+import { srcOnAnotherNetworkRoot } from "@hyperframes/parsers/asset-resolution";
 import { buildAuthHeaders } from "../auth/client.js";
 import { tryResolveCredential } from "../auth/index.js";
 import { isAuthError } from "../auth/errors.js";
 import { envCredentialVar, isTokenExpired, type ResolvedCredential } from "../auth/resolver.js";
 import { refreshIfNeeded } from "../cloud/auth.js";
 import { writeProjectLink } from "./projectLink.js";
-import { isEnvOrGitPath, isPrivateCompositionFile } from "./privateProjectFile.js";
+import {
+  isEnvOrGitPath,
+  isPrivateCompositionFile,
+  isPrivateOutsideFile,
+  linksOutside,
+  linksToPrivateOutsideFile,
+  receivedFiles,
+} from "./privateProjectFile.js";
+
+import { isCopiedOutsideFileType } from "./outsideFileType.js";
 
 const IGNORED_DIRS = new Set([".git", "node_modules", "dist", ".next", "coverage"]);
 const IGNORED_FILES = new Set([".DS_Store", "Thumbs.db"]);
@@ -394,6 +403,9 @@ interface ExternalAssetContext {
   onDiskMinBytes: number;
   externalMap: Map<string, string>;
   usedArchivePaths: Set<string>;
+  leftOut: Set<string>;
+  onLeftOut?: (warning: string) => void;
+  received: (path: string) => boolean;
 }
 
 function addExternalAsset(ctx: ExternalAssetContext, absPath: string): string {
@@ -418,12 +430,37 @@ function addExternalAsset(ctx: ExternalAssetContext, absPath: string): string {
   return archivePath;
 }
 
-function isExcludedReference(ctx: ExternalAssetContext, rel: string, path: string): boolean {
+const PRIVATE = "which is outside the project in a private location";
+const FILE_TYPE =
+  "which is outside the project and is not an image, video, audio, font, CSS or JS file";
+const RECEIVED = "which leads outside the project and came in with an imported project";
+
+/** Why an upload leaves out this file from outside the project, or `undefined` when it may be copied. */
+function outsideBlockReason(
+  projectDir: string,
+  absPath: string,
+  received: boolean,
+): string | undefined {
+  if (received) return RECEIVED;
+  if (isPrivateOutsideFile(projectDir, absPath)) return PRIVATE;
+  return isCopiedOutsideFileType(absPath) ? undefined : FILE_TYPE;
+}
+
+/** {@link outsideBlockReason} for a path inside the project, which a link can lead outside. */
+function linkBlockReason(
+  projectDir: string,
+  absPath: string,
+  received: boolean,
+): string | undefined {
+  if (!linksOutside(projectDir, absPath)) return undefined;
+  return outsideBlockReason(projectDir, absPath, received);
+}
+
+function staysOut(ctx: ExternalAssetContext, rel: string, absPath: string): boolean {
+  if (!rel || ctx.fileContents.has(rel) || rel.split("/").some(shouldIgnoreSegment)) return true;
   return (
-    !rel ||
-    ctx.fileContents.has(rel) ||
-    rel.split("/").some(shouldIgnoreSegment) ||
-    isPrivateCompositionFile(ctx.absProjectDir, path)
+    isPrivateCompositionFile(ctx.absProjectDir, absPath) ||
+    (existsSync(absPath) && linksToPrivateOutsideFile(ctx.absProjectDir, absPath))
   );
 }
 
@@ -433,14 +470,17 @@ function includeReferencedProjectFile(
   resolvedPath: string,
   rawPath: string,
   requireOnDisk: boolean,
+  entryPath: string,
 ): void {
   const fromRoot = resolve(ctx.absProjectDir, rawPath);
   for (const candidate of [resolvedPath, fromRoot]) {
     const absPath = candidate.replace(/[?#].*$/, "");
     if (!isPathInside(absPath, ctx.absProjectDir)) continue;
     const rel = relative(ctx.absProjectDir, absPath).replaceAll("\\", "/");
-    if (isExcludedReference(ctx, rel, absPath)) return;
+    if (staysOut(ctx, rel, absPath)) return;
     if (!existsSync(absPath)) continue;
+    const blocked = linkBlockReason(ctx.absProjectDir, absPath, ctx.received(entryPath));
+    if (blocked) return leaveOut(ctx, entryPath, rawPath, blocked);
     if (statSync(absPath).isFile()) {
       ctx.fileContents.set(rel, stageFile(absPath, ctx.onDiskMinBytes));
     }
@@ -456,37 +496,61 @@ const HARD_REFERENCES = new Set(["video[src]", "audio[src]", "img[src]", "video[
 const relativeToProject = (ctx: ExternalAssetContext, absPath: string) =>
   encodeUrlPath(relative(ctx.absProjectDir, absPath).replaceAll("\\", "/"));
 
+function leaveOut(
+  ctx: ExternalAssetContext,
+  entryPath: string,
+  rawPath: string,
+  why: string,
+): void {
+  const warning = `${entryPath} references ${rawPath}, ${why}; it was left out of the upload.`;
+  if (ctx.leftOut.has(warning)) return;
+  ctx.leftOut.add(warning);
+  ctx.onLeftOut?.(warning);
+}
+
 function archiveTargetOf(
   ctx: ExternalAssetContext,
   absPath: string,
   rawPath: string,
-  options: { requireOnDisk: boolean; filesystemPath: boolean },
+  options: { entryPath: string; requireOnDisk: boolean; filesystemPath: boolean },
 ): string | null | undefined {
   if (isPathInside(absPath, ctx.absProjectDir)) {
-    includeReferencedProjectFile(ctx, absPath, rawPath, options.requireOnDisk);
+    includeReferencedProjectFile(ctx, absPath, rawPath, options.requireOnDisk, options.entryPath);
     return options.filesystemPath ? relativeToProject(ctx, absPath) : null;
   }
   try {
     if (!existsSync(absPath) || !statSync(absPath).isFile()) return undefined;
-    if (isEnvOrGitPath(absPath) || isEnvOrGitPath(realpathSync(absPath))) return undefined;
+    const blocked = outsideBlockReason(ctx.absProjectDir, absPath, ctx.received(options.entryPath));
+    if (blocked) {
+      leaveOut(ctx, options.entryPath, rawPath, blocked);
+      return null;
+    }
   } catch {
     return undefined;
   }
   return encodeUrlPath(addExternalAsset(ctx, absPath));
 }
 
+/** Splits the query or hash off a filesystem path; other references keep theirs. */
+function splitPathSuffix(rawPath: string, filesystemPath: boolean): [string, string] {
+  const cut = filesystemPath ? rawPath.search(/[?#]/) : -1;
+  return cut < 0 ? [rawPath, ""] : [rawPath.slice(0, cut), rawPath.slice(cut)];
+}
+
 function tryResolveExternal(
   ctx: ExternalAssetContext,
   rawPath: string,
   referrerAbsDir: string,
+  entryPath: string,
   requireOnDisk = false,
 ): string | null {
+  if (srcOnAnotherNetworkRoot(ctx.absProjectDir, rawPath)) return null;
   const filesystemPath = isAbsolute(rawPath) && !rawPath.startsWith("//");
   if (isNonRelativeUrl(rawPath) && !filesystemPath) return null;
-  const cut = filesystemPath ? rawPath.search(/[?#]/) : -1;
-  const [path, suffix] = cut < 0 ? [rawPath, ""] : [rawPath.slice(0, cut), rawPath.slice(cut)];
+  const [path, suffix] = splitPathSuffix(rawPath, filesystemPath);
   for (const variant of decodeUrlPathVariants(path)) {
     const target = archiveTargetOf(ctx, resolve(referrerAbsDir, variant), rawPath, {
+      entryPath,
       requireOnDisk,
       filesystemPath,
     });
@@ -622,6 +686,7 @@ function localizeHtmlEntry(ctx: ExternalAssetContext, entryPath: string, content
       ctx,
       val,
       dir,
+      entryPath,
       ref !== undefined && HARD_REFERENCES.has(`${ref.tag}[${ref.attr}]`),
     );
   const attrsChanged = rewriteHtmlAttributes(document, referrerAbsDir, entryPath, resolveTarget, {
@@ -639,7 +704,7 @@ function localizeCssEntry(ctx: ExternalAssetContext, entryPath: string, content:
   const css = content.toString("utf-8");
   if (!css.includes("url(")) return;
   const result = rewriteCssUrls(css, referrerAbsDir, entryPath, (val, dir) =>
-    tryResolveExternal(ctx, val, dir),
+    tryResolveExternal(ctx, val, dir, entryPath),
   );
   if (result.modified) {
     ctx.fileContents.set(entryPath, Buffer.from(result.css, "utf-8"));
@@ -655,6 +720,7 @@ export function localizeExternalAssets(
   absProjectDir: string,
   fileContents: Map<string, StagedFile>,
   onDiskMinBytes = Infinity,
+  onLeftOut?: (warning: string) => void,
 ): number {
   const ctx: ExternalAssetContext = {
     absProjectDir,
@@ -662,6 +728,9 @@ export function localizeExternalAssets(
     onDiskMinBytes,
     externalMap: new Map(),
     usedArchivePaths: new Set(fileContents.keys()),
+    leftOut: new Set(),
+    onLeftOut,
+    received: receivedFiles(absProjectDir),
   };
 
   for (const [entryPath, content] of [...fileContents.entries()]) {
@@ -683,14 +752,18 @@ export function localizeExternalAssets(
  * and `zipPublishFileMap` below. `cloud render` never sees this seam: it
  * keeps calling `createPublishArchive` directly.
  */
-export function buildPublishFileMap(projectDir: string): Map<string, Buffer> {
-  return stagePublishFiles(projectDir, Infinity) as Map<string, Buffer>;
+export function buildPublishFileMap(
+  projectDir: string,
+  onLeftOut?: (warning: string) => void,
+): Map<string, Buffer> {
+  return stagePublishFiles(projectDir, Infinity, onLeftOut) as Map<string, Buffer>;
 }
 
 /** {@link buildPublishFileMap}, but non-text files of `onDiskMinBytes` or more stay on disk. */
 export function stagePublishFiles(
   projectDir: string,
   onDiskMinBytes: number,
+  onLeftOut: (warning: string) => void = console.warn,
 ): Map<string, StagedFile> {
   const absProjectDir = resolve(projectDir);
   const filePaths: string[] = [];
@@ -702,11 +775,17 @@ export function stagePublishFiles(
   }
 
   const fileContents = new Map<string, StagedFile>();
+  const received = receivedFiles(absProjectDir);
   for (const filePath of filePaths) {
-    fileContents.set(filePath, stageFile(join(absProjectDir, filePath), onDiskMinBytes));
+    const absPath = join(absProjectDir, filePath);
+    if (linkBlockReason(absProjectDir, absPath, received(filePath))) {
+      onLeftOut?.(`${filePath} links outside the project; it was left out of the upload.`);
+      continue;
+    }
+    fileContents.set(filePath, stageFile(absPath, onDiskMinBytes));
   }
 
-  localizeExternalAssets(absProjectDir, fileContents, onDiskMinBytes);
+  localizeExternalAssets(absProjectDir, fileContents, onDiskMinBytes, onLeftOut);
   return fileContents;
 }
 
@@ -752,8 +831,11 @@ export function zipPublishFileMap(fileContents: Map<string, Buffer>): PublishArc
  * byte-identical (never see baked proxies); only `publish.ts` inserts a baking
  * transform between them.
  */
-export function createPublishArchive(projectDir: string): PublishArchiveResult {
-  return zipPublishFileMap(buildPublishFileMap(projectDir));
+export function createPublishArchive(
+  projectDir: string,
+  onLeftOut?: (warning: string) => void,
+): PublishArchiveResult {
+  return zipPublishFileMap(buildPublishFileMap(projectDir, onLeftOut));
 }
 
 export function getPublishApiBaseUrl(): string {

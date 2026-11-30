@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
+import * as clack from "@clack/prompts";
 
 const publishState = vi.hoisted(() => ({ publish: vi.fn() }));
 
@@ -359,4 +360,28 @@ describe("publish --update / --space ownership preflight", () => {
       error.mockRestore();
     }
   });
+});
+
+it("warns about a referenced file that stays out of the upload", async () => {
+  const root = mkdtempSync(join(tmpdir(), "hf-publish-left-out-"));
+  const project = join(root, "project");
+  mkdirSync(project);
+  mkdirSync(join(root, ".private"));
+  writeFileSync(join(root, ".private", "key.png"), "private");
+  writeFileSync(
+    join(project, "index.html"),
+    VISIBLE_INDEX.replace("Visible", 'Visible<img src="../.private/key.png" />'),
+  );
+  mockPublished({ projectId: "project-id", url: "https://hyperframes.dev/p/project-id" });
+  const warn = vi.spyOn(clack.log, "warn").mockImplementation(() => {});
+
+  try {
+    await captureLog(async () => {
+      await publishCommand.run?.({ args: { dir: project, yes: true, proxy: false } } as never);
+    });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("it was left out of the upload"));
+  } finally {
+    warn.mockRestore();
+    rmSync(root, { recursive: true, force: true });
+  }
 });

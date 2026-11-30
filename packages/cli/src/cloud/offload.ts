@@ -42,6 +42,8 @@ import {
   TEXT_FILE_EXTS,
 } from "../utils/publishProject.js";
 
+import { AUDIO_EXTS, CONVERTIBLE_IMAGE_EXTS, VIDEO_EXTS } from "./mediaExtensions.js";
+
 const execFileAsync = promisify(execFile);
 
 /** Media at or above this size leaves the zip as a HeyGen asset. */
@@ -63,39 +65,6 @@ const ACCEPTED: Record<string, { contentType: string; maxBytes: number }> = {
   ".wav": { contentType: "audio/wav", maxBytes: AUDIO_MAX_BYTES },
   ".mp3": { contentType: "audio/mpeg", maxBytes: AUDIO_MAX_BYTES },
 };
-
-const VIDEO_EXTS = new Set([
-  ".mp4",
-  ".m4v",
-  ".mov",
-  ".webm",
-  ".mkv",
-  ".avi",
-  ".mpg",
-  ".mpeg",
-  ".ts",
-  ".m2ts",
-  ".mts",
-  ".flv",
-  ".wmv",
-  ".ogv",
-  ".3gp",
-]);
-const AUDIO_EXTS = new Set([
-  ".wav",
-  ".mp3",
-  ".m4a",
-  ".aac",
-  ".ogg",
-  ".oga",
-  ".opus",
-  ".flac",
-  ".aif",
-  ".aiff",
-  ".wma",
-]);
-// Still images the API refuses; converted to PNG unless animated.
-const CONVERTIBLE_IMAGE_EXTS = new Set([".gif", ".avif", ".bmp", ".tif", ".tiff"]);
 
 /** Visually lossless re-encodes for media the asset API refuses or caps. Quality lives here. */
 const REENCODE_PRESETS = {
@@ -581,6 +550,12 @@ interface FilePlan {
   segments?: PlayedSegment[];
 }
 
+/** Whether the cache can matter for this file, so it is worth hashing. */
+function mayBeCached(ctx: OffloadContext, size: number, asIs: boolean): boolean {
+  if (ctx.opts.upload !== undefined) return true;
+  return asIs ? ctx.cachedSizes.has(size) : ctx.cachedSizes.size > 0;
+}
+
 async function planFile(
   ctx: OffloadContext,
   path: string,
@@ -591,9 +566,7 @@ async function planFile(
   if (!kind || size < OFFLOAD_MIN_BYTES) return null;
   const accepted = ACCEPTED[extname(path).toLowerCase()];
   const asIs = accepted !== undefined && size <= accepted.maxBytes;
-  const mayBeCached =
-    ctx.opts.upload !== undefined || (asIs ? ctx.cachedSizes.has(size) : ctx.cachedSizes.size > 0);
-  const sha256 = mayBeCached ? await stagedSha256(file) : undefined;
+  const sha256 = mayBeCached(ctx, size, asIs) ? await stagedSha256(file) : undefined;
   const keyFor = (variant: string) => sha256 && `${ctx.opts.apiBaseUrl} ${sha256} ${variant}`;
   if (asIs) {
     return { key: keyFor("as-is"), sourcePath: "", contentType: accepted?.contentType };

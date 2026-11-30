@@ -14,6 +14,12 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
+    "./mime": {
+      "bun": "./src/helpers/mime.ts",
+      "node": "./dist/helpers/mime.js",
+      "import": "./src/helpers/mime.ts",
+      "types": "./src/helpers/mime.ts"
+    },
     ".": {
       "bun": "./src/index.ts",
       "node": "./dist/index.js",
@@ -115,6 +121,10 @@
   "publishConfig": {
     "access": "public",
     "exports": {
+      "./mime": {
+        "import": "./dist/helpers/mime.js",
+        "types": "./dist/helpers/mime.d.ts"
+      },
       ".": {
         "import": "./dist/index.js",
         "types": "./dist/index.d.ts"

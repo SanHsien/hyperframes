@@ -2,6 +2,12 @@
   "package": "@hyperframes/studio-server",
   "localNodeRuntime": true,
   "subpaths": {
+    "./mime": {
+      "source": "./src/helpers/mime.ts",
+      "runtime": "./dist/helpers/mime.js",
+      "types": "./dist/helpers/mime.d.ts",
+      "environments": ["bun", "node"]
+    },
     ".": {
       "source": "./src/index.ts",
       "runtime": "./dist/index.js",

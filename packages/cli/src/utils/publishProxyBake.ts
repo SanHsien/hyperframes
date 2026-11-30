@@ -94,7 +94,9 @@ export async function bakeMediaProxies(
   }));
 
   const codecMap = await scanProjectMediaCodecMap(absProjectDir, htmlSources);
-  const hostileEntries = Object.entries(codecMap).filter(([, facts]) => facts.browserHostile);
+  const hostileEntries = Object.entries(codecMap).filter(
+    ([pathname, facts]) => facts.browserHostile && fileContents.has(pathname.replace(/^\/+/, "")),
+  );
   if (hostileEntries.length === 0) return manifest;
 
   // Absolute source path -> archive path of its baked proxy. Built by
