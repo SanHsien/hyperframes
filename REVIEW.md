@@ -246,3 +246,7 @@ CLI 的 `colorGradingShaderStages.browser` 與 `chromeOrphans.process` 在這台
 ## 2026-12-02 Check 數值旗標回註
 
 `d5a4943ba` 採用 #7673（上游 `564a597be`）。15 個無效值在原版回報成功，修正後回報 `usage_error`、退出碼 1，正常值與預設值保留。CLI `check` 176 項及型別檢查通過。
+
+## 2026-12-02 Catalog 類型旗標回註
+
+`0e8b23ffc` 採用 #7678（上游 `affa03b60`）。未知類型原被歸為執行錯誤，空字串原被忽略。兩項回歸由紅轉綠，Catalog 相關 77 項及 CLI 型別檢查通過。
