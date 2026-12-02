@@ -242,3 +242,7 @@ CLI 的 `colorGradingShaderStages.browser` 與 `chromeOrphans.process` 在這台
 ## 2026-11-30 Compare timeout 回註
 
 採用 #7545（上游 `0ca4bb8ae`）。無效、負數、零及小數 timeout 不再啟動比較；正整數與原有預設值保留。四項解析及一項 handler 分類回歸先失敗，修正後 Compare／命令結果共 19 項通過，CLI 型別檢查通過；JSON 錯誤仍只輸出一次。
+
+## 2026-12-02 Check 數值旗標回註
+
+`d5a4943ba` 採用 #7673（上游 `564a597be`）。15 個無效值在原版回報成功，修正後回報 `usage_error`、退出碼 1，正常值與預設值保留。CLI `check` 176 項及型別檢查通過。
