@@ -966,6 +966,8 @@ Start a live preview server with hot reload.
 
 The preview opens the Web Audio context when it starts playing a composition with
 sound. Loading a paused preview or playing a silent composition leaves it unopened.
+If a clip reloads while the preview is paused, it resynchronizes to the playhead
+without resynchronizing the other clips.
 
 ```bash
 npx hyperframes preview [dir]

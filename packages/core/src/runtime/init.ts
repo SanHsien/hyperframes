@@ -2649,9 +2649,10 @@ export function initSandboxRuntimeModular(): void {
       isRenderMode(el)
     )
       return;
-    lastSyncedMediaTimeSeconds = null;
-    state.mediaForceSyncNextTick = true;
-    syncMediaForCurrentState();
+    // The paused playhead did not move, so preserve the transport sweep's cursor.
+    const clips = withTimingResolver(() => buildRuntimeMediaCache([el]).mediaClips);
+    syncTransportMediaClips(clips, true, 0);
+    syncTimedElementVisibility(state.currentTime, [el]);
   };
   const onMediaErrorForProxy = (event: Event) => {
     if (isMediaElement(event.currentTarget)) {
@@ -3642,6 +3643,49 @@ export function initSandboxRuntimeModular(): void {
   });
 
   let lastVisibilityPassSeconds: number | null = null;
+  const syncTransportMediaClips = (
+    clips: ReturnType<typeof buildRuntimeMediaCache>["mediaClips"],
+    forceSync: boolean,
+    cueAheadSeconds: number,
+    timingRevision?: number,
+  ) => {
+    for (const clip of clips) {
+      const keyframes = volumeKeyframeCache.get(clip.el as HTMLMediaElement);
+      if (keyframes) clip.volumeKeyframes = keyframes;
+    }
+    const syncedClips = transportMovableClips(clips);
+    if (!syncedClips) return false;
+    syncRuntimeMedia({
+      clips: syncedClips,
+      timeSeconds: state.currentTime,
+      playing: state.isPlaying,
+      playbackRate: state.playbackRate,
+      outputMuted: state.mediaOutputMuted,
+      userMuted: state.bridgeMuted,
+      userVolume: state.bridgeVolume,
+      forceSync,
+      cueAheadSeconds,
+      clockAhead: (el) => clock.aheadOf(el),
+      clockAdvancing:
+        clock.getSource() !== "audio" ||
+        lastSyncedMediaTimeSeconds === null ||
+        state.currentTime > lastSyncedMediaTimeSeconds,
+      getCompositionDuration: () =>
+        getSafeTimelineDurationSeconds(state.capturedTimeline, 0, timingRevision),
+      onElementVolume: (el, _effectiveVolume, authorVolume, clipGain, unfadedVolume) =>
+        webAudio.setElementVolume(el, authorVolume, clipGain, unfadedVolume),
+      isWebAudioOwned: (el) => webAudio.ownsElement(el),
+      isWebAudioRouted: (el) => webAudio.routesElement(el),
+      seekUnderDip: (el, target) => webAudio.seekUnderDip(el, target),
+      onAutoplayBlocked: () => {
+        if (state.mediaAutoplayBlockedPosted) return;
+        state.mediaAutoplayBlockedPosted = true;
+        postRuntimeMessage({ source: "hf-preview", type: "media-autoplay-blocked" });
+      },
+    });
+    return true;
+  };
+
   const syncMediaForCurrentState = (timingRevision?: number) => {
     if (previewSeek?.time !== undefined) return;
     // Scope 1 of 3 (see `withTimingResolver`). Closes before `syncRuntimeMedia`,
@@ -3670,48 +3714,10 @@ export function initSandboxRuntimeModular(): void {
         collectMediaElementsToVisit(index, state.currentTime, cueAheadSeconds),
       ).mediaClips;
     });
-    // Attach probed volume keyframes to clips so syncRuntimeMedia can use the
-    // same envelope the renderer uses instead of tracking GSAP-change diffs.
-    for (const clip of mediaClips) {
-      const kf = volumeKeyframeCache.get(clip.el as HTMLMediaElement);
-      if (kf) clip.volumeKeyframes = kf;
-    }
-
-    // Filtered here rather than out of `mediaClips` so the in-window bookkeeping
-    // below still records a leased clip and the pass after its release visits it.
-    const syncedClips = transportMovableClips(mediaClips);
-
     const forceSync = state.mediaForceSyncNextTick;
     if (forceSync) state.mediaForceSyncNextTick = false;
-    if (syncedClips) {
-      syncRuntimeMedia({
-        clips: syncedClips,
-        timeSeconds: state.currentTime,
-        playing: state.isPlaying,
-        playbackRate: state.playbackRate,
-        outputMuted: state.mediaOutputMuted,
-        userMuted: state.bridgeMuted,
-        userVolume: state.bridgeVolume,
-        forceSync,
-        cueAheadSeconds,
-        clockAhead: (el) => clock.aheadOf(el),
-        clockAdvancing:
-          clock.getSource() !== "audio" ||
-          lastSyncedMediaTimeSeconds === null ||
-          state.currentTime > lastSyncedMediaTimeSeconds,
-        getCompositionDuration: () =>
-          getSafeTimelineDurationSeconds(state.capturedTimeline, 0, timingRevision),
-        onElementVolume: (el, _effectiveVolume, authorVolume, clipGain, unfadedVolume) =>
-          webAudio.setElementVolume(el, authorVolume, clipGain, unfadedVolume),
-        isWebAudioOwned: (el) => webAudio.ownsElement(el),
-        isWebAudioRouted: (el) => webAudio.routesElement(el),
-        seekUnderDip: (el, target) => webAudio.seekUnderDip(el, target),
-        onAutoplayBlocked: () => {
-          if (state.mediaAutoplayBlockedPosted) return;
-          state.mediaAutoplayBlockedPosted = true;
-          postRuntimeMessage({ source: "hf-preview", type: "media-autoplay-blocked" });
-        },
-      });
+    // Keep leased clips in the bookkeeping so the pass after release visits them.
+    if (syncTransportMediaClips(mediaClips, forceSync, cueAheadSeconds, timingRevision)) {
       if (indexed) {
         lastSyncedMediaTimeSeconds = state.currentTime;
         // Every clip not visited was out of window at both ends of this seek, so
