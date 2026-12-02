@@ -1702,3 +1702,5 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 - 延後 #7646（`87c4a07dc`）／#7657（`6bdf92916`）。`packages/studio/src/components/editor/useDomEditOverlayRects.ts::useDomEditOverlayRects` 仍直接讀取 iframe，Core 尚無 `installEditingAgent`。隨 #7556 完整通道驗收來源、重載、連續拖曳、縮放與復原後重訪。
 
 - 採用 #7674（`87429691b`）。移除 `packages/player/tests/perf/runner.ts::launchBrowser` 與 Producer 使用相同參數的舊註解。兩套共用參數來源時再補記。
+
+- 延後 #7660（`d7202bd42`）。`scripts/draft-changelog.ts::createDraft` 保留可離線的 `HEAD` 及顯式 `--to`，避免產生草稿時強制更新本機標籤。若 fork 需要遠端草稿，再驗證可選同步及保留本機標籤。
