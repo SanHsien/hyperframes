@@ -302,6 +302,21 @@ beforeEach(() => {
   ];
 });
 
+it.each(["widget", ""])("reports an invalid --type value (%j) as a usage error", async (type) => {
+  const { default: command } = await import("./catalog.js");
+  const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  try {
+    await expect(
+      runCommand(command, { rawArgs: ["--json", `--type=${type}`] }),
+    ).rejects.toMatchObject({
+      result: { exitCode: 1, kind: "usage_error", presented: true },
+    });
+    expect(error).toHaveBeenCalledWith(`Invalid --type: "${type}". Use "block" or "component".`);
+  } finally {
+    error.mockRestore();
+  }
+});
+
 describe("catalog when the registry cannot be read", () => {
   it.each([{}, { json: true }, { "human-friendly": true }])(
     "exits non-zero with the reason instead of printing an empty list (%j)",

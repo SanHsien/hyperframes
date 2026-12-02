@@ -1706,3 +1706,5 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 - 延後 #7660（`d7202bd42`）。`scripts/draft-changelog.ts::createDraft` 保留可離線的 `HEAD` 及顯式 `--to`，避免產生草稿時強制更新本機標籤。若 fork 需要遠端草稿，再驗證可選同步及保留本機標籤。
 
 - 延後 #7680（`45882027b`）。`packages/cli/src/commands/check.ts::parseCaptionZone` 目前由使用者選用，社群安全區會預設改變直式影片的報告。待核對三平台遮罩並驗收字幕、`--strict`、問題上限及舊 JSON 讀取端。
+
+- 採用 #7678（`affa03b60`）。`packages/cli/src/commands/catalog.ts` 的命令入口將無效及空白的 `--type` 歸為 `usage_error`，保留本線的退出碼 1 與 stderr。新增項目類型或 CLI 結果合約變更時重訪。

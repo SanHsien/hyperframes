@@ -195,6 +195,8 @@ and tags, shaped for agents to parse; `--json` is the structured form. Each
 `--json` row has the item's name, type, title, description and tags, plus its
 dimensions, duration and `preview` (`video` and `poster` URLs) when it has them.
 `--human-friendly` opens a picker that runs `add` on whatever you select.
+An invalid or empty `--type` value is a usage error, prints the allowed values
+to stderr, and exits with code 1.
 
 If the registry cannot be read and no valid cached copy is available, `catalog`
 prints the reason to stderr and exits with code 1 instead of listing an empty

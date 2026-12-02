@@ -17,7 +17,7 @@ import { loadAllItems } from "../registry/resolver.js";
 import { readRegistryManifest } from "../registry/remote.js";
 import { loadProjectConfig, DEFAULT_PROJECT_CONFIG } from "../utils/projectConfig.js";
 import { relative, resolve } from "node:path";
-import { finishCommand } from "../utils/commandResult.js";
+import { failUsage, finishCommand } from "../utils/commandResult.js";
 import { isAttendedTerminal } from "../utils/attendedTerminal.js";
 import { runAdd } from "./add.js";
 import { hasNoSearchableTokens, searchByWords } from "../registry/localSearch.js";
@@ -224,9 +224,9 @@ export default defineCommand({
     let typeFilter: ItemType | undefined;
     if (args.type === "block") typeFilter = "hyperframes:block";
     else if (args.type === "component") typeFilter = "hyperframes:component";
-    else if (args.type) {
+    else if (args.type !== undefined) {
       console.error(`Invalid --type: "${args.type}". Use "block" or "component".`);
-      finishCommand(1);
+      failUsage();
     }
 
     // Asked for the whole manifest on purpose: its item list defines coverage,
