@@ -964,6 +964,9 @@ is deliberate: inspect the measurement before passing `--write`. Use
 
 Start a live preview server with hot reload.
 
+The preview opens the Web Audio context when it starts playing a composition with
+sound. Loading a paused preview or playing a silent composition leaves it unopened.
+
 ```bash
 npx hyperframes preview [dir]
 npx hyperframes preview --port 4567

@@ -288,6 +288,10 @@ export class WebAudioTransport {
   private _restTimer: ReturnType<typeof setTimeout> | null = null;
 
   async init(): Promise<boolean> {
+    return this.open();
+  }
+
+  open(): boolean {
     try {
       this._ctx = new AudioContext();
       this._ctx.onstatechange = () => this.rest();

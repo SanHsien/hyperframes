@@ -3000,6 +3000,7 @@ describe("initSandboxRuntimeModular", () => {
   });
 
   it("excludes a data-hidden audio clip from Web Audio scheduling", () => {
+    vi.spyOn(WebAudioTransport.prototype, "open").mockReturnValue(true);
     const root = document.createElement("div");
     root.setAttribute("data-composition-id", "main");
     root.setAttribute("data-root", "true");
@@ -3088,6 +3089,7 @@ describe("initSandboxRuntimeModular", () => {
   });
 
   it("batches a mid-playback data-hidden toggle into exactly one Web Audio reschedule", () => {
+    vi.spyOn(WebAudioTransport.prototype, "open").mockReturnValue(true);
     const root = document.createElement("div");
     root.setAttribute("data-composition-id", "main");
     root.setAttribute("data-root", "true");
@@ -3147,6 +3149,7 @@ describe("initSandboxRuntimeModular", () => {
   // a second buffer source over every sounding clip — the whole mix doubled,
   // slightly out of phase, from one mute click until the next pause.
   it("stops the running sources before rescheduling on a data-hidden toggle", () => {
+    vi.spyOn(WebAudioTransport.prototype, "open").mockReturnValue(true);
     const root = document.createElement("div");
     root.setAttribute("data-composition-id", "main");
     root.setAttribute("data-root", "true");

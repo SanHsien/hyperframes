@@ -612,16 +612,19 @@ export function initSandboxRuntimeModular(): void {
   const clock = new TransportClock();
   state.transportClock = clock;
   const webAudio = new WebAudioTransport();
-  let webAudioReady = false;
-  void webAudio.init().then((ok) => {
-    webAudioReady = ok;
-  });
+  let webAudioOpened: boolean | undefined;
   window.__hf = window.__hf || {};
   /** Hidden by an ancestor, or by the BUS this clip belongs to. The bus is
    *  never an ancestor — membership is on the member's `data-audio-group` — so
    *  `closest()` alone could not see a muted group, which the render drops. */
   const isSilencedByHidden = (el: Element): boolean =>
     el.closest("[data-hidden]") !== null || isMemberGroupHidden(el.ownerDocument, el);
+  const openWebAudioFor = (clips: HTMLMediaElement[]): boolean => {
+    if (state.nativeMediaSyncDisabled || state.webAudioMediaDisabled) return false;
+    if (webAudioOpened !== undefined) return webAudioOpened;
+    if (clips.every(isSilencedByHidden)) return false;
+    return (webAudioOpened = webAudio.open());
+  };
   // `_auto` is a Studio-internal keyframe marker (an auto-tracked endpoint the
   // parser reads back), NOT an animatable property. Register it as a no-op GSAP
   // plugin so GSAP doesn't log "Invalid property _auto" on every tween build —
@@ -4300,8 +4303,8 @@ export function initSandboxRuntimeModular(): void {
     const pageAnimations = seekTimelineAndAdapters(state.currentTime);
     runAdapters("pause", 0, pageAnimations);
     runAdapters("play");
-    if (webAudioReady && !state.nativeMediaSyncDisabled && !state.webAudioMediaDisabled)
-      scheduleWebAudioFor(hosts.flatMap(webAudioMediaIn), webAudio.currentGeneration());
+    const clips = hosts.flatMap(webAudioMediaIn);
+    if (openWebAudioFor(clips)) scheduleWebAudioFor(clips, webAudio.currentGeneration());
   };
   // What a load does after scene markup changed: bindings, media, captions, the root timeline, then a redraw.
   const settleChangedScenes = (
@@ -4868,14 +4871,12 @@ export function initSandboxRuntimeModular(): void {
       state.isPlaying = true;
       state.mediaForceSyncNextTick = true;
       hardSyncAllMedia(clock.now());
-      // Schedule audio through WebAudio for sample-accurate timing.
-      // Falls back to HTMLMediaElement playback if WebAudio isn't ready
-      // or decoding fails (the syncRuntimeMedia path handles that).
-      if (webAudioReady && !state.nativeMediaSyncDisabled && !state.webAudioMediaDisabled) {
-        scheduleWebAudioForActiveClips();
-      }
+      const previousAudioGeneration = webAudio.currentGeneration();
       runAdapters("play");
       syncMediaForCurrentState();
+      // Visibility changes during the sync can already have rebuilt the mix.
+      if (webAudio.currentGeneration() === previousAudioGeneration)
+        scheduleWebAudioForActiveClips();
       colorGrading.redraw();
       postState(true);
     },
@@ -5959,10 +5960,9 @@ export function initSandboxRuntimeModular(): void {
   // handler (a rate change can't rescale a bounded source in place).
   const scheduleWebAudioForActiveClips = () => {
     if (state.nativeMediaSyncDisabled || state.webAudioMediaDisabled) return;
-    const gen = webAudio.startGeneration();
     const clips = webAudioMediaIn(document);
     webAudio.releaseDecodedExcept(clips);
-    scheduleWebAudioFor(clips, gen);
+    if (openWebAudioFor(clips)) scheduleWebAudioFor(clips, webAudio.startGeneration());
   };
   // Clips of the playing generation that start beyond the horizon: the tick schedules each as it comes near.
   const WEB_AUDIO_AHEAD_SECONDS = 10;
@@ -6098,7 +6098,7 @@ export function initSandboxRuntimeModular(): void {
       changed &&
       !state.nativeMediaSyncDisabled &&
       !state.webAudioMediaDisabled &&
-      webAudioReady &&
+      webAudioOpened === true &&
       clock.isPlaying() &&
       webAudio.hasBoundedActiveSources()
     ) {
