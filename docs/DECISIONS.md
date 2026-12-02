@@ -1670,6 +1670,10 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 
 ## 2026-11-30：第 6 批
 
+已記錄固定範圍第 126–150 筆的裁決，25/25，上游水位維持原值。
+
+- 拒絕 #7655（`30c0935a2`）／#7664（`c727e890f`）。上游只更新各套件與外掛版號和發版文件；fork 保留 `packages/cli/package.json::version` 與自身的版本節奏。整體版本對齊時重訪。
+
 - 採用 #7647（`64ced43fd`；上游 `2c2b399bf`，P1）。`collectExternalAssets` 原會複製專案外的任意檔案，`createFileServer` 也會提供連結指向的私有檔案。將既有上傳的檔案類型與私有位置規則移至 Studio server 共用子路徑，CLI 保留原有匯入紀錄檢查及 Windows 比對；本機編譯、檔案服務、分散式計畫、媒體探測、GIF／HEIC 與字型內嵌共用限制。五項回歸在原版失敗、修正後通過；未測 Linux。硬連結、NTFS 資料流與 `.ts` 副檔名的既有限制仍在，能重現相關匯入路徑或區分 TypeScript 與 MPEG-TS 時重訪。上游水位不動。
 
 - #7647 審查後修正（`064a91ebd`，2026-12-01）。Windows 預設的渲染工作資料夾在 `AppData`，原移植會把渲染自己下載的影音、GIF 和 HEIC 當成私有檔案。現在以真實路徑判斷，只放行下載資料夾內的檔案；從該資料夾連結到外面的檔案仍會排除。`collectExternalAssets` 會先排除其他網路主機的路徑，再查檔案，避免 Windows 連線到頁面指定的主機。編譯資料夾由渲染自己產生，比照上游不檢查連結。fork 沒有上游的 `allowOutsideProjectAssets`，所以這組規則適用於所有渲染。
@@ -1708,3 +1712,11 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 - 延後 #7680（`45882027b`）。`packages/cli/src/commands/check.ts::parseCaptionZone` 目前由使用者選用，社群安全區會預設改變直式影片的報告。待核對三平台遮罩並驗收字幕、`--strict`、問題上限及舊 JSON 讀取端。
 
 - 採用 #7678（`affa03b60`）。`packages/cli/src/commands/catalog.ts` 的命令入口將無效及空白的 `--type` 歸為 `usage_error`，保留本線的退出碼 1 與 stderr。新增項目類型或 CLI 結果合約變更時重訪。
+
+- 採用 #7658（`7164b5ae5`；上游 `ccdcf6710`）。`packages/core/src/runtime/init.ts::initSandboxRuntimeModular` 延至實際播放有聲素材才開啟 Web Audio，暫停預覽與無聲組合保持關閉。多軌音訊路由或瀏覽器自動播放規則變更時重訪。
+
+- 延後 #7659（`b8f630c64`）。`packages/core/src/runtime/init.ts::refreshTransportClockSource` 等待音訊時固定時間來源，保留播放狀態，並無上游暫停時鐘的 `bufferingFor`。若引入媒體等待狀態或能重現第二輪循環停止，以場景重載及持續播放的紅綠測試重訪。
+
+- 延後 #7679（`f7b49f120`）。`packages/core/src/runtime/init.ts::preloadNearPlayhead` 已對離開窗口且曾預載的單一 `src` 呼叫 `releaseMedia`；本線仍保留 `<source>` 與瀏覽器啟動的載入。待用 Chromium 重現解析器延遲載入後保留解碼器，並驗證 WebKit、音訊及回拖預載後重訪。
+
+- 採用 #7684（`92816ed56`）。`packages/core/src/runtime/init.ts::onMediaLoadedMetadataForPlayhead` 只同步重載的媒體及其可見性，保留全片掃描的游標。長場景回歸覆蓋重載後的時間與其他元素的解析次數；若中繼資料使其他片段的時間範圍變更，以共用時間軸案例重訪。
