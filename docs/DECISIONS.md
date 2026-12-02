@@ -1698,3 +1698,5 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 - 採用 #7673（`564a597be`）。`packages/cli/src/commands/check.ts::parseCheckOptions` 拒絕無效的四種數值旗標，保留省略時的預設值及 fork 的退出碼 1、JSON 錯誤格式。數值旗標的公開合約變更時重訪。
 
 - 拒絕 #7676（`0f6ed7d57`）。上游新增 MCP Registry 的 OIDC 發布；fork 保留 `.github/workflows/publish.yml::jobs.publish` 的母庫閘門，維持 `server.json` 既有官方身分。僅在 fork 另獲發布授權及獨立名稱後重訪。
+
+- 延後 #7646（`87c4a07dc`）／#7657（`6bdf92916`）。`packages/studio/src/components/editor/useDomEditOverlayRects.ts::useDomEditOverlayRects` 仍直接讀取 iframe，Core 尚無 `installEditingAgent`。隨 #7556 完整通道驗收來源、重載、連續拖曳、縮放與復原後重訪。
