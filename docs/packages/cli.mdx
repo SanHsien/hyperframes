@@ -1231,6 +1231,10 @@ cover every finding from the full check.
 | `--proxy` / `--no-proxy`                     | Auto-transcode browser-hostile codecs before checking (default: on)                                                        |
 | `--prepare-media`                            | Only make the browser-playable video copies, then exit: no browser, no report. `--json` lists each file as `ready`, `cached` or `failed`; exit 1 if any failed |
 
+`--samples`, `--max-issues`, and `--max-transition-samples` require positive integers.
+`--tolerance` accepts a finite non-negative number. Omitted flags use their defaults.
+An invalid value names the flag and exits with code 1 before checking the project.
+
 A video Chrome cannot decode (HEVC, ProRes) is copied once, and the first check waits
 for it. A source longer than 22 seconds is copied in 15-second pieces that are kept, so a
 copy that is stopped continues from its finished pieces on the next run. While it works, the

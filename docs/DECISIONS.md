@@ -1694,3 +1694,5 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 - 採用 #7667（`466dfa4d2`；上游 `615a44103`）。`packages/producer/src/parity-harness.ts` 的 `parityChromeArgs` 改用 Engine `buildChromeArgs` 的截圖渲染預設，保留 `withHyperframesBrowserMarker` 與原有測試沙盒選擇。原手寫參數清單與正式渲染不一致的回歸先失敗，修正後通過；未跑完整兩頁逐幀 parity，正式預設或 GPU 配置改變時重訪。
 
 - 採用 #7545（`3c45d2127`；上游 `0ca4bb8ae`）。`compare.ts::parseCompareArgs` 只接受正整數 timeout，不再以預設值吞掉無效輸入或截斷小數；本線 handler 保留 JSON 錯誤格式與退出碼，分類改為 `usage_error`。fork 沒有上游 agent-mode 測試，改以本線 handler 回歸驗證分類與已呈現狀態；四種無效值及分類均先失敗再通過。計時器需要額外上限或公開結果合約升版時重訪。
+
+- 採用 #7673（`564a597be`）。`packages/cli/src/commands/check.ts::parseCheckOptions` 拒絕無效的四種數值旗標，保留省略時的預設值及 fork 的退出碼 1、JSON 錯誤格式。數值旗標的公開合約變更時重訪。
