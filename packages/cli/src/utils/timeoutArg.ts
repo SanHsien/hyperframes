@@ -1,3 +1,4 @@
+const MAX_TIMER_MS = 2_147_483_647;
 const UNIT_MS = { ms: 1, s: 1_000, m: 60_000 } as const;
 
 /** Reads a `--timeout` as milliseconds, raised to `floorMs`; `45s`, `2m` and `45000ms` carry a unit.
@@ -19,6 +20,10 @@ export function parseTimeoutMs(
   const unit = match[2]?.toLowerCase() as keyof typeof UNIT_MS | undefined;
   const ms = Math.round(Number(match[1]) * UNIT_MS[unit ?? "ms"]);
   if (ms <= 0) return fallback;
+  if (ms > MAX_TIMER_MS) {
+    warn(`[hyperframes] ${flag} is out of range; using ${fallback} ms.`);
+    return fallback;
+  }
   const used = Math.max(ms, floorMs);
   if (!unit && ms < 1_000) {
     warn(

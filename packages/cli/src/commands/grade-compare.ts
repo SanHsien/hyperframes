@@ -30,6 +30,9 @@ import { trackCompareSheet } from "../telemetry/events.js";
 import { serveStaticProjectHtml } from "../utils/staticProjectServer.js";
 import { withMeta } from "../utils/updateCheck.js";
 
+import { parseTimeoutMs } from "../utils/timeoutArg.js";
+
+const DEFAULT_RENDER_READY_TIMEOUT_MS = 5_000;
 const COMPOSITION_ID = "grade-compare";
 const COMPOSITION_DURATION = "1";
 const DEFAULT_CELL_WIDTH = 560;
@@ -287,7 +290,7 @@ export function parseGradeCompareArgs(args: {
       ? { kind: "grades", path: resolveFromBase(projectDir, gradesArg) }
       : { kind: "luts", value: lutsArg ?? "" },
     json: args.json === true,
-    timeoutMs: Number.parseInt(readOptionalString(args.timeout) ?? "", 10) || 5000,
+    timeoutMs: parseTimeoutMs(args.timeout, DEFAULT_RENDER_READY_TIMEOUT_MS),
   };
 }
 
@@ -610,7 +613,7 @@ export default defineCommand({
     },
     timeout: {
       type: "string",
-      description: "Render-ready timeout in ms before capture (default: 5000)",
+      description: "Render-ready timeout in ms or a duration such as 30s (default: 5000)",
     },
     baseline: {
       type: "boolean",
