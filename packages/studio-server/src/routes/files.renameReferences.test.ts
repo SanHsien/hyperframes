@@ -490,6 +490,97 @@ describe("renaming a folder over the route", () => {
     },
   );
 
+  it("publishes a self-reference when the requested directory differs in Unicode case", async (ctx) => {
+    const project = mkdtempSync(join(tmpdir(), "hf-rename-unicode-dir-"));
+    dirs.push(project);
+    mkdirSync(join(project, "é"));
+    ctx.skip(!existsSync(join(project, "É")), "requires a case-insensitive directory");
+    writeFileSync(join(project, "é/index.html"), '<a href="/É/index.html">');
+
+    const response = await fileRoutesFor(project).request("/projects/demo/files/%C3%89", {
+      method: "PATCH",
+      body: JSON.stringify({ newPath: "moved" }),
+    });
+
+    expect(readdirSync(join(project, "moved"))).toEqual(["index.html"]);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ updatedReferences: 1 });
+    expect(readFileSync(join(project, "moved/index.html"), "utf8")).toBe(
+      '<a href="/moved/index.html">',
+    );
+  });
+
+  it("rewrites a percent-encoded Unicode case variant using URL spelling", async (ctx) => {
+    const project = mkdtempSync(join(tmpdir(), "hf-rename-unicode-url-"));
+    dirs.push(project);
+    writeFileSync(join(project, "é.html"), "asset");
+    ctx.skip(!existsSync(join(project, "É.html")), "requires a case-insensitive directory");
+    writeFileSync(join(project, "index.html"), '<a href="/%C3%89.html?keep#anchor">');
+
+    const response = await fileRoutesFor(project).request("/projects/demo/files/%C3%A9.html", {
+      method: "PATCH",
+      body: JSON.stringify({ newPath: "新 file.html" }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ updatedReferences: 1 });
+    expect(readFileSync(join(project, "index.html"), "utf8")).toBe(
+      '<a href="/%E6%96%B0%20file.html?keep#anchor">',
+    );
+  });
+
+  it("keeps a distinct case variant when another spelling is a symlink", async (ctx) => {
+    const project = mkdtempSync(join(tmpdir(), "hf-rename-case-link-"));
+    dirs.push(project);
+    writeFileSync(join(project, "scene.html"), "source");
+    ctx.skip(existsSync(join(project, "SCENE.html")), "requires a case-sensitive directory");
+    try {
+      symlinkSync("scene.html", join(project, "Scene.html"), "file");
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== "EPERM" && code !== "EACCES") throw error;
+      ctx.skip(true, "requires permission to create symlinks");
+    }
+    writeFileSync(join(project, "SCENE.html"), "independent");
+    writeFileSync(join(project, "index.html"), '<a href="/scene.html"><a href="/SCENE.html">');
+
+    const response = await fileRoutesFor(project).request("/projects/demo/files/scene.html", {
+      method: "PATCH",
+      body: JSON.stringify({ newPath: "new.html" }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(readFileSync(join(project, "index.html"), "utf8")).toBe(
+      '<a href="/new.html"><a href="/SCENE.html">',
+    );
+    expect(readFileSync(join(project, "SCENE.html"), "utf8")).toBe("independent");
+  });
+
+  it("keeps independent Unicode names that JavaScript folds together", async (ctx) => {
+    const project = mkdtempSync(join(tmpdir(), "hf-rename-distinct-unicode-"));
+    dirs.push(project);
+    const source = "aꟑ.html";
+    const independent = "aꟐ.html";
+    writeFileSync(join(project, source), "source");
+    ctx.skip(existsSync(join(project, independent)), "requires distinct Unicode spellings");
+    writeFileSync(join(project, independent), "independent");
+    writeFileSync(join(project, "index.html"), `<a href="/${source}"><a href="/${independent}">`);
+
+    const response = await fileRoutesFor(project).request(
+      `/projects/demo/files/${encodeURIComponent(source)}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ newPath: "new.html" }),
+      },
+    );
+
+    expect(response.status).toBe(200);
+    expect(readFileSync(join(project, "index.html"), "utf8")).toBe(
+      `<a href="/new.html"><a href="/${independent}">`,
+    );
+    expect(readFileSync(join(project, independent), "utf8")).toBe("independent");
+  });
+
   it("rewrites references under it and leaves a sibling folder's, and prose, alone", async () => {
     const project = mkdtempSync(join(tmpdir(), "hf-rename-refs-"));
     dirs.push(project);

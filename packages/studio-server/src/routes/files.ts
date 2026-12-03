@@ -24,6 +24,7 @@ import {
   renameSync,
   readdirSync,
   realpathSync,
+  type BigIntStats,
   type Dirent,
 } from "node:fs";
 import { basename, resolve, dirname, join, relative, sep } from "node:path";
@@ -726,6 +727,9 @@ const FILE_END = String.raw`(?![\w-]|\.\w)`;
 
 const ENTITY_SPELLINGS = HTML_ATTRIBUTE_ENTITIES;
 
+// Match candidate spellings here. Only the decoded path's file ID can confirm a match.
+const CASED_SPELLING = String.raw`(?:[\p{Cased}\p{M}]|%[0-9a-fA-F]{2})+`;
+
 function referenceSpellings(char: string): string {
   const spellings = [escapeRegExp(char)];
   const encoded = encodeUrlPath(char);
@@ -825,15 +829,27 @@ function decodeQuotedReference(text: string, syntax: ReferenceSyntax): string {
   return text;
 }
 
-function referencePattern(oldPath: string, isDirectory: boolean, ignoreCase: boolean): RegExp {
+function referencePattern(
+  oldPath: string,
+  isDirectory: boolean,
+  findCaseVariants: boolean,
+): RegExp {
+  const literalSpellings = (part: string) => Array.from(part, referenceSpellings).join("");
   const name = oldPath
     .split("/")
-    .map((segment) => Array.from(segment, referenceSpellings).join(""))
+    .map((segment) =>
+      findCaseVariants
+        ? segment
+            .split(/([\p{Cased}\p{M}]+)/u)
+            .map((part, index) => (index % 2 ? CASED_SPELLING : literalSpellings(part)))
+            .join("")
+        : literalSpellings(segment),
+    )
     .join(SEPARATOR);
   const end = isDirectory ? `(?=${SEPARATOR})` : FILE_END;
   return new RegExp(
     String.raw`${REFERENCE_START}(?<lead>(?:\.{1,2}${SEPARATOR}|${SEPARATOR}){0,4})${name}${end}`,
-    ignoreCase ? "gi" : "g",
+    "gu",
   );
 }
 
@@ -868,16 +884,15 @@ export function referenceRewriter(
   newPath: string,
   isDirectory: boolean,
   existing: readonly string[] = [],
-  ignoreCase = false,
+  matchesSource?: (path: string) => boolean,
 ): (text: string, syntax?: ReferenceSyntax) => string {
-  const pathCase = (path: string) => (ignoreCase ? path.toLowerCase() : path);
-  const oldIdentity = pathCase(sep === "\\" ? oldPath.replace(/\\/g, "/") : oldPath);
-  const pattern = referencePattern(oldPath, isDirectory, ignoreCase);
+  const oldIdentity = sep === "\\" ? oldPath.replace(/\\/g, "/") : oldPath;
+  const matches = matchesSource ?? ((path: string) => path === oldIdentity);
+  const pattern = referencePattern(oldPath, isDirectory, matchesSource !== undefined);
   const around = new Map<string, Map<number, Set<string>>>();
   const afterLengths = new Set<number>();
   let window = 0;
-  for (const entry of existing) {
-    const path = pathCase(entry);
+  for (const path of existing) {
     if (path.length <= oldIdentity.length) continue;
     for (const start of occurrences(path, oldIdentity)) {
       const [before, after] = [path.slice(0, start), path.slice(start + oldIdentity.length)];
@@ -899,7 +914,7 @@ export function referenceRewriter(
       value = value.replace(/\\/g, "/");
       value = full ? decodedUrlPath(value) : decodeWellFormedEscapes(value);
     }
-    return pathCase(sep === "\\" ? value.replace(/\\/g, "/") : value);
+    return sep === "\\" ? value.replace(/\\/g, "/") : value;
   };
   return function rewriteText(text, syntax = "html", normalizeEntities = true) {
     if (syntax === "html" && normalizeEntities) {
@@ -996,7 +1011,7 @@ export function referenceRewriter(
       };
       if (url && offset !== urlRegion!.start) return match;
       const reference = match.slice(lead.length);
-      if (normalized(reference, context, true) !== oldIdentity) return match;
+      if (!matches(normalized(reference, context, true))) return match;
       if (
         isDirectory &&
         !normalized(
@@ -1058,14 +1073,35 @@ function directoryReal(entry: Dirent, full: string): string | null {
   }
 }
 
-function sourceIgnoresCase(source: string): boolean {
-  const name = basename(source);
-  const other = name.replace(/[a-z]/i, (letter) =>
-    letter === letter.toLowerCase() ? letter.toUpperCase() : letter.toLowerCase(),
-  );
-  if (other === name) return false;
-  const alternate = join(dirname(source), other);
-  return existsSync(alternate) && realpathSync.native(alternate) === realpathSync.native(source);
+function sameFile(stat: BigIntStats, candidate: BigIntStats | undefined): boolean {
+  return candidate !== undefined && stat.dev === candidate.dev && stat.ino === candidate.ino;
+}
+
+function referenceMatcher(projectDir: string, source: BigIntStats): (path: string) => boolean {
+  const matches = new Map<string, boolean>();
+  return (path) => {
+    const cached = matches.get(path);
+    if (cached !== undefined) return cached;
+    const candidate = resolveWithinProject(projectDir, path);
+    const same =
+      candidate !== null &&
+      sameFile(source, statSync(candidate, { bigint: true, throwIfNoEntry: false }));
+    matches.set(path, same);
+    return same;
+  };
+}
+
+function onDiskSource(source: string, entry: BigIntStats): string {
+  if (!entry.isSymbolicLink()) return realpathSync.native(source);
+  // A rename moves the link itself, not the file reached through it.
+  const parent = realpathSync.native(dirname(source));
+  const names = readdirSync(parent);
+  const basenameOnDisk = names.includes(basename(source))
+    ? basename(source)
+    : names.find((name) =>
+        sameFile(entry, lstatSync(join(parent, name), { bigint: true, throwIfNoEntry: false })),
+      );
+  return join(parent, basenameOnDisk ?? basename(source));
 }
 
 /** Find reference writes while the original paths still exist. */
@@ -1073,23 +1109,21 @@ function* referenceUpdates(
   projectDir: string,
   sourcePath: string,
   destinationPath: string,
+  diskPath: string,
   isDirectory: boolean,
-  ignoreCase: boolean,
+  movesDirectory: boolean,
+  matchesSource: (path: string) => boolean,
 ) {
-  const key = (path: string) => (ignoreCase ? path.toLowerCase() : path);
-  const sourceKey = key(sourcePath);
-  const afterMove = (path: string) => {
-    const pathKey = key(path);
-    return pathKey === sourceKey || (isDirectory && pathKey.startsWith(sourceKey + "/"))
-      ? destinationPath + path.slice(sourcePath.length)
+  const afterMove = (path: string) =>
+    path === diskPath || (movesDirectory && path.startsWith(diskPath + "/"))
+      ? destinationPath + path.slice(diskPath.length)
       : path;
-  };
   const rewrite = referenceRewriter(
     sourcePath,
     destinationPath,
     isDirectory,
     projectPaths(projectDir).map(afterMove),
-    ignoreCase,
+    matchesSource,
   );
   const text = /\.(html|css|js|jsx|ts|tsx|json|mjs|cjs|md|mdx)$/i;
   for (const file of walkFiles(projectDir, () => true)) {
@@ -1107,13 +1141,18 @@ function* referenceUpdates(
 
 function moveWithReferences(projectDir: string, source: string, destination: string): number {
   assertExistingFileWritable(source);
-  const isDirectory = statSync(source).isDirectory();
+  const sourceStat = statSync(source, { bigint: true });
+  const entry = lstatSync(source, { bigint: true });
+  const movesDirectory = entry.isDirectory();
+  const diskPath = relative(realpathSync.native(projectDir), onDiskSource(source, entry));
   const updates = referenceUpdates(
     projectDir,
     relative(projectDir, source).split(sep).join("/"),
     relative(projectDir, destination).split(sep).join("/"),
-    isDirectory,
-    sourceIgnoresCase(source),
+    diskPath.split(sep).join("/"),
+    sourceStat.isDirectory(),
+    movesDirectory,
+    referenceMatcher(projectDir, sourceStat),
   );
   const staged = new Map<string, { beforeMove: string; afterMove: string }>();
   let moved = false;
@@ -1121,7 +1160,7 @@ function moveWithReferences(projectDir: string, source: string, destination: str
     for (const { file, target, content } of updates) {
       const temp = stageFileReplacement(file, content, statSync(file).mode);
       // Temps inside a renamed directory travel with it. A single renamed file's temp stays put.
-      const afterMove = isDirectory ? join(dirname(target), basename(temp)) : temp;
+      const afterMove = movesDirectory ? join(dirname(target), basename(temp)) : temp;
       staged.set(target, { beforeMove: temp, afterMove });
     }
     ensureDir(projectDir, destination);
