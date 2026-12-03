@@ -265,18 +265,18 @@ CLI 的 `colorGradingShaderStages.browser` 與 `chromeOrphans.process` 在這台
 
 ## 2026-12-03 第 7 批修復回註
 
-下列雜湊為上游提交。Fork 修復提交待維護者依提交計畫建立後回填。
+每項列出 fork 修復提交與對應的上游提交。
 
-- #7608（上游 `213f7c538`，2026-12-03）。`init.ts` 的四行後續指令以 PowerShell 字面路徑或 POSIX 單引號處理專案名稱，含空格、括號及 `$` 的命令輸出先失敗再通過。
-- #7731（上游 `b5e9bc689`，2026-12-03）。`atomicFile.ts::replaceFileAtomically` 寫暫存檔前檢查原檔唯讀位元，`registerFileRoutes` 的檔案變更回覆 403。
-- #7715（上游 `50c21c355`，2026-12-03）。`capture.ts` 與 `grade-compare.ts::parseGradeCompareArgs` 共用時間單位解析，保留原預設值，超過計時器上限時回到預設。
-- #7682（上游 `49623307c`，2026-12-03）。`audioFxAutomation.ts::cancelParamLane` 以當下值保留包絡，取消整條排程，避免走 Chromium 不穩定的原生 hold。
-- #7689（上游 `c66a43096`，2026-12-03）。`build-copy.mjs::main` 移除已退役的 `gsap` 技能，保留其餘打包項目。
-- #7699（上游 `08e11cb56`，2026-12-03）。`layout-audit.browser.js::uniqueSelectorFor` 使用色彩分級 canvas 對應的原始影片，保留位置量測。
-- #7697（上游 `2f31cc14b`，2026-12-03）。`render/present.ts::presentRenderSummary` 顯示請求的預設名稱及適用輸出格式的 CRF 或位元率。GIF、PNG 序列與 MOV 的預設輸出均驗證只列預設名稱。同次修正 `createRenderPlan` 原本接受繼承屬性作為品質預設的問題，回歸先重現無錯誤，修正後於建立計畫時回報用法錯誤。
-- #7730（上游 `ff9c3b761`，2026-12-03）。`captureFailure.ts::classifyCaptureFailure` 將未分類錯誤標記為 unknown，辨識磁碟滿與瀏覽器資源不足。
-- #7736（上游 `35d145157`，2026-12-03）。`checkBrowser.ts::wireRuntimeListeners` 只排除 Chrome 的 WebGL ReadPixels stall 訊息，保留其他瀏覽器警告。
-- #7735（上游 `e21e64f6a`，2026-12-03）。`caption-highlight.html` 與 demo 將底色淡入限制在單字長度內，本機 Chromium 驗證 40 ms 短詞。兩份組合的 CLI lint 通過。CLI check 在瀏覽器啟動階段逾時，基準回報另一個主畫格初始化錯誤，完整瀏覽器關卡仍未完成。
-- #7740（上游 `88beb282f`，2026-12-03）。`reject-unknown-flags.ts::assertKnownFlags` 列出宣告的長旗標，保留 fork 的全域 `--json` 與失敗處理。
-- #7700（上游 `3ce9ebeaf`，2026-12-03）。`packages/lint/src/project.ts::lintDuplicateAudioTracks` 說明同軌重疊影響 Studio 排版，移軌不改混音。
-- #7583（上游 `062515bfa`，2026-12-03）。`Menu.tsx::floatingMotion` 將 transition 對準實際變動的 CSS scale。
+- #7608（fork `a2d9bd22c`，上游 `213f7c538`，2026-12-03）。`init.ts` 的四行後續指令以 PowerShell 字面路徑或 POSIX 單引號處理專案名稱，含空格、括號及 `$` 的命令輸出先失敗再通過。
+- #7731（fork `3ceaeae9a`，上游 `b5e9bc689`，2026-12-03）。`atomicFile.ts::replaceFileAtomically` 寫暫存檔前檢查原檔唯讀位元，`registerFileRoutes` 的檔案變更回覆 403。
+- #7715（fork `220d5e8c1`，上游 `50c21c355`，2026-12-03）。`capture.ts` 與 `grade-compare.ts::parseGradeCompareArgs` 共用時間單位解析，保留原預設值，超過計時器上限時回到預設。
+- #7682（fork `333c4597c`，上游 `49623307c`，2026-12-03）。`audioFxAutomation.ts::cancelParamLane` 以當下值保留包絡，取消整條排程，避免走 Chromium 不穩定的原生 hold。
+- #7689（fork `d15b8f3ed`，上游 `c66a43096`，2026-12-03）。`build-copy.mjs::main` 移除已退役的 `gsap` 技能，保留其餘打包項目。
+- #7699（fork `3d3878f05`，上游 `08e11cb56`，2026-12-03）。`layout-audit.browser.js::uniqueSelectorFor` 使用色彩分級 canvas 對應的原始影片，保留位置量測。
+- #7697（fork `f26004c32`，上游 `2f31cc14b`，2026-12-03）。`render/present.ts::presentRenderSummary` 顯示請求的預設名稱及適用輸出格式的 CRF 或位元率。GIF、PNG 序列與 MOV 的預設輸出均驗證只列預設名稱。同次修正 `createRenderPlan` 原本接受繼承屬性作為品質預設的問題，回歸先重現無錯誤，修正後於建立計畫時回報用法錯誤。
+- #7730（fork `2d56f22fb`，上游 `ff9c3b761`，2026-12-03）。`captureFailure.ts::classifyCaptureFailure` 將未分類錯誤標記為 unknown，辨識磁碟滿與瀏覽器資源不足。
+- #7736（fork `c8a2a69e7`，上游 `35d145157`，2026-12-03）。`checkBrowser.ts::wireRuntimeListeners` 只排除 Chrome 的 WebGL ReadPixels stall 訊息，保留其他瀏覽器警告。
+- #7735（fork `33d7ea151`，上游 `e21e64f6a`，2026-12-03）。`caption-highlight.html` 與 demo 將底色淡入限制在單字長度內，本機 Chromium 驗證 40 ms 短詞。兩份組合的 CLI lint 通過。CLI check 在瀏覽器啟動階段逾時，基準回報另一個主畫格初始化錯誤，完整瀏覽器關卡仍未完成。
+- #7740（fork `c9f56a94e`，上游 `88beb282f`，2026-12-03）。`reject-unknown-flags.ts::assertKnownFlags` 列出宣告的長旗標，保留 fork 的全域 `--json` 與失敗處理。
+- #7700（fork `2c7139357`，上游 `3ce9ebeaf`，2026-12-03）。`packages/lint/src/project.ts::lintDuplicateAudioTracks` 說明同軌重疊影響 Studio 排版，移軌不改混音。
+- #7583（fork `20cca9560`，上游 `062515bfa`，2026-12-03）。`Menu.tsx::floatingMotion` 將 transition 對準實際變動的 CSS scale。
