@@ -12,10 +12,13 @@ const ALWAYS_KNOWN = new Set(["help", "h", "version", "v", "json"]);
 
 // A camelCase arg name (`gifLoop`) is passed as `--gif-loop`; a kebab name is
 // passed as-is. Accept both spellings so the validator matches citty's parsing.
+function kebabCase(name: string): string {
+  return name.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase());
+}
+
 function nameVariants(name: string): string[] {
-  const kebab = name.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase());
   const camel = name.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
-  return [name, kebab, camel];
+  return [name, kebabCase(name), camel];
 }
 
 // Every spelling of one declared arg: name variants plus aliases. `def` may be undefined.
@@ -65,6 +68,14 @@ function unknownFlagIn(tok: string, known: Set<string>): string | null {
   return null;
 }
 
+function unknownFlagMessage(flag: string, args: ArgsDef | undefined): string {
+  const flags = Object.entries(args ?? {})
+    .filter(([, def]) => def?.type !== "positional")
+    .map(([name]) => `--${kebabCase(name)}`);
+  const hint = flags.length === 0 ? "" : ` Available flags: ${flags.join(", ")}.`;
+  return `Unknown flag: ${flag}.${hint}`;
+}
+
 /**
  * Throw on the first flag in `rawArgs` not declared by `cmd` (its args + aliases
  * + the global set). Only dash-prefixed tokens are inspected, so positionals and
@@ -81,7 +92,7 @@ export function assertKnownFlags(cmd: CommandDef<ArgsDef>, rawArgs: string[]): v
   for (const tok of rawArgs) {
     if (tok === "--") break;
     const bad = unknownFlagIn(tok, known);
-    if (bad) throw new Error(`Unknown flag: ${bad}`);
+    if (bad) throw new Error(unknownFlagMessage(bad, args));
   }
 }
 

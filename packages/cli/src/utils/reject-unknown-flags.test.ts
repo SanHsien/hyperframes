@@ -38,6 +38,13 @@ describe("assertKnownFlags", () => {
     expect(ok([".", "--out", "out.mp4"])).toThrow(/Unknown flag: --out/);
   });
 
+  it("lists the command's declared long flags in an unknown-flag error", () => {
+    const scoped = { ...cmd, args: { ...cmd.args, path: { type: "positional" as const } } };
+    expect(() => assertKnownFlags(scoped, ["--missing"])).toThrow(
+      "Available flags: --output, --gif-loop, --docker, --workers.",
+    );
+  });
+
   it("rejects an unknown short flag", () => {
     expect(ok(["-z"])).toThrow(/Unknown flag: -z/);
   });
