@@ -125,6 +125,7 @@ export interface RenderPlan {
   renderTarget: string;
   fps: Fps;
   quality: RenderQuality;
+  qualityPreset: keyof typeof QUALITY_ALIASES;
   authoringSkill?: string;
   invalidAuthoringSkill?: string;
   /** Which resolution step provided authoringSkill: an explicit --skill flag, or the project's own config. */
@@ -258,7 +259,7 @@ export function createRenderPlan(args: RenderCommandArgs, now = new Date()): Ren
   let fps = fpsParse.value;
 
   const qualityRaw = args.quality ?? "looks";
-  if (!(qualityRaw in QUALITY_ALIASES)) {
+  if (!Object.hasOwn(QUALITY_ALIASES, qualityRaw)) {
     errorBox(
       "Invalid quality",
       `Got "${qualityRaw}". Must be draft, looks, delivery, standard, or high.`,
@@ -555,6 +556,7 @@ export function createRenderPlan(args: RenderCommandArgs, now = new Date()): Ren
     renderTarget,
     fps,
     quality,
+    qualityPreset: qualityRaw as keyof typeof QUALITY_ALIASES,
     authoringSkill,
     invalidAuthoringSkill,
     authoringSkillSource,
