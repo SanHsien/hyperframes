@@ -130,6 +130,22 @@ describe("hyperframes init flag rename", () => {
     }
   });
 
+  it("prints a literal project path in each next-step command", () => {
+    const dir = mkdtempSync(join(tmpdir(), "hf-init-test-"));
+    const target = join(dir, "Editor's $draft [一]");
+    try {
+      const res = runInit([target, "--example", "blank", "--non-interactive", "--skip-skills"]);
+      expect(res.status, res.stderr).toBe(0);
+      const command =
+        process.platform === "win32"
+          ? "cd -LiteralPath '" + target.replaceAll("'", "''") + "'"
+          : "cd '" + target.replaceAll("'", "'\\''") + "'";
+      expect(res.stdout.split(command)).toHaveLength(5);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("--example blank scaffolds a bundled project with npm scripts", () => {
     const dir = mkdtempSync(join(tmpdir(), "hf-init-test-"));
     const target = join(dir, "proj");
