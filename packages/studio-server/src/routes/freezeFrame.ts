@@ -10,6 +10,7 @@ import {
   pinWritableWithinProject,
 } from "../helpers/safePath.js";
 import {
+  assertExistingFileWritable,
   atomicTempPath,
   createFileAtomically,
   replaceFileAtomically,
@@ -75,6 +76,13 @@ function isFreezeFrameRequest(value: unknown): value is FreezeFrameRequest {
 const FREEZE_DIR = ["assets", "freeze"];
 
 type Failure = { error: string; status: 403 | 404 | 409 | 500 };
+
+function permissionFailure(error: unknown): Failure | null {
+  const code = (error as NodeJS.ErrnoException | null)?.code;
+  return code === "EACCES" || code === "EPERM" || code === "EROFS"
+    ? { error: "permission denied", status: 403 }
+    : null;
+}
 
 function readExpected(absPath: string, expectedVersion: string): { content: string } | Failure {
   let content: string;
@@ -168,6 +176,7 @@ function writeFolded(
   if (readFileSync(absPath, "utf-8") !== before) {
     return { error: `file conflict: ${path}`, status: 409 };
   }
+  assertExistingFileWritable(absPath);
   const backup = snapshotBeforeWrite(projectDir, absPath);
   if (backup.error) return { error: `Failed to create backup: ${backup.error}`, status: 500 };
   const writeToken = createWriteToken(options.token);
@@ -196,6 +205,13 @@ export function registerFreezeFrameRoutes(
     const absPath = pinWritableWithinProject(project.dir, body.path);
     if (!absPath) return c.json({ error: `forbidden path: ${body.path}` }, 403);
 
+    try {
+      assertExistingFileWritable(absPath);
+    } catch (error) {
+      const failure = permissionFailure(error);
+      if (failure) return c.json({ error: failure.error }, failure.status);
+      throw error;
+    }
     const read = readExpected(absPath, body.expectedVersion);
     if ("error" in read) return c.json({ error: `${read.error}: ${body.path}` }, read.status);
     const before = read.content;
@@ -218,9 +234,17 @@ export function registerFreezeFrameRoutes(
       return c.json({ error }, status);
     };
     if (!folded) return failAndRemoveStill("Freeze target was not found in the file", 400);
-    const written = writeFolded(project.dir, absPath, body.path, before, folded.html, {
-      token: body.transactionToken ?? c.req.header("X-Hyperframes-Write-Token"),
-    });
+    let written: ReturnType<typeof writeFolded>;
+    try {
+      written = writeFolded(project.dir, absPath, body.path, before, folded.html, {
+        token: body.transactionToken ?? c.req.header("X-Hyperframes-Write-Token"),
+      });
+    } catch (error) {
+      const failure = permissionFailure(error);
+      if (failure) return failAndRemoveStill(failure.error, failure.status);
+      rmSync(imagePath, { force: true });
+      throw error;
+    }
     if ("error" in written) return failAndRemoveStill(written.error, written.status);
     const { version, writeToken, backupPath } = written;
     return c.json({

@@ -80,6 +80,31 @@ describe("applyFileMutations", () => {
     }
   });
 
+  it("checks a later read-only file before journaling the first change", () => {
+    const projectDir = mkdtempSync(join(tmpdir(), "hf-mutation-readonly-"));
+    const paths = ["first.html", "second.html"];
+    for (const path of paths) writeFileSync(join(projectDir, path), "before");
+    const locked = join(projectDir, "second.html");
+    chmodSync(locked, 0o444);
+    try {
+      expect(() =>
+        applyFileMutations(
+          projectDir,
+          paths.map((path) => ({
+            sourceFile: path,
+            absPath: join(projectDir, path),
+            after: "after",
+          })),
+        ),
+      ).toThrow(expect.objectContaining({ code: "EACCES" }));
+      for (const path of paths) expect(readFileSync(join(projectDir, path), "utf8")).toBe("before");
+      expect(existsSync(join(projectDir, ".hyperframes"))).toBe(false);
+    } finally {
+      chmodSync(locked, 0o644);
+      rmSync(projectDir, { recursive: true, force: true });
+    }
+  });
+
   it("writes nothing when a later file is already stale", () => {
     const projectDir = mkdtempSync(join(tmpdir(), "hf-mutation-version-"));
     try {

@@ -1,6 +1,14 @@
 // @vitest-environment node
 import { createHash } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -63,6 +71,24 @@ describe("the history store on Windows, while another process briefly holds a fi
 
     expect(readFileSync(target, "utf8")).toBe("<p>before</p>");
     expect(refused).toBe(3);
+  });
+
+  it("refuses to restore over a read-only file before cloning", async () => {
+    const target = join(root, "index.html");
+    writeFileSync(target, "before");
+    const store = await openBlobStore(join(root, "history", "blobs"));
+    const hash = await store.put(target);
+    writeFileSync(target, "current");
+    chmodSync(target, 0o444);
+    vi.mocked(fsp.copyFile).mockClear();
+    try {
+      await expect(store.writeTo(hash, target)).rejects.toMatchObject({ code: "EACCES" });
+      expect(fsp.copyFile).not.toHaveBeenCalled();
+      expect(readdirSync(root).sort()).toEqual(["history", "index.html"]);
+      expect(readFileSync(target, "utf8")).toBe("current");
+    } finally {
+      chmodSync(target, 0o644);
+    }
   });
 
   it("files a copy in the store once the hold clears", async () => {

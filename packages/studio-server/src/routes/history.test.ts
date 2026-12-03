@@ -1,6 +1,14 @@
 // @vitest-environment node
 // fallow-ignore-file code-duplication
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -107,6 +115,28 @@ async function demoProject({ quietMs }: { quietMs?: number } = {}) {
 }
 
 describe("history routes", () => {
+  it("refuses a multi-file restore before changing the writable sibling", async () => {
+    const projectDir = tempDir("hf-history-readonly-");
+    const paths = ["first.html", "second.html"];
+    for (const path of paths) writeFileSync(join(projectDir, path), "before");
+    const history = await openProjectHistory({
+      projectDir,
+      historyRoot: tempDir("hf-history-readonly-root-"),
+    });
+    cleanup.push(() => history.close());
+    for (const path of paths) writeFileSync(join(projectDir, path), "after");
+    await history.flush();
+    const locked = join(projectDir, "second.html");
+    chmodSync(locked, 0o444);
+    try {
+      const response = await apiFor(projectDir, history)("/restore", { point: "start" });
+      expect(response.status).toBe(403);
+      for (const path of paths) expect(readFileSync(join(projectDir, path), "utf8")).toBe("after");
+    } finally {
+      chmodSync(locked, 0o644);
+    }
+  });
+
   it.each([
     ["outside", 0],
     ["agent turn", 0],

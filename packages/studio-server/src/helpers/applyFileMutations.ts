@@ -1,5 +1,5 @@
 import { readFileSync, statSync } from "node:fs";
-import { replaceFileAtomically } from "@hyperframes/core/atomic-file";
+import { assertExistingFileWritable, replaceFileAtomically } from "@hyperframes/core/atomic-file";
 import { backupPathForResponse, snapshotBeforeWrite } from "./backupJournal.js";
 import {
   clearFileWriteReceipt,
@@ -40,8 +40,10 @@ export function applyFileMutations(
   }));
   const results: AppliedFileMutation[] = [];
   const attempted: AttemptedMutation[] = [];
-  for (const mutation of prepared)
+  for (const mutation of prepared) {
     assertExpectedVersion(mutation, readFileSync(mutation.absPath, "utf-8"));
+    if (mutation.after !== mutation.before) assertExistingFileWritable(mutation.absPath);
+  }
   try {
     for (const mutation of prepared) {
       results.push(applyOneMutation(projectDir, mutation, requestToken, writeFile, attempted));

@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { replaceFileAtomically } from "@hyperframes/core/atomic-file";
+import { assertExistingFileWritable, replaceFileAtomically } from "@hyperframes/core/atomic-file";
 import {
   DELETED_VERSION,
   fileContentVersion,
@@ -1219,6 +1219,7 @@ class Engine {
       .map(([path]) => this.inTheWay(path, deleted))
       .find(Boolean);
     if (blocked) throw new Error(`${blocked} is in the way; move or delete it, then try again.`);
+    for (const [path] of changes) assertExistingFileWritable(join(this.dir, path));
     const group = this.newGroup(who, label);
     this.windows.push(group);
     try {
@@ -1237,6 +1238,7 @@ class Engine {
   async writeProjectFile(path: string, hash: string | null): Promise<void> {
     this.assertWritable();
     const absPath = join(this.dir, path);
+    assertExistingFileWritable(absPath);
     const { writeToken } = this;
     if (writeToken) {
       const version = hash === null ? DELETED_VERSION : hashVersion(hash);

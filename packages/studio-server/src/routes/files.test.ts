@@ -4,6 +4,7 @@ import { parseHTML } from "linkedom";
 import { ensureHfIds } from "@hyperframes/parsers/hf-ids";
 import { parseGsapScriptAcorn } from "@hyperframes/parsers/gsap-parser-acorn";
 import {
+  chmodSync,
   closeSync,
   existsSync,
   ftruncateSync,
@@ -126,6 +127,23 @@ function postCutBatch(
 }
 
 describe("registerFileRoutes", () => {
+  it("refuses to delete a read-only file without creating a backup", async () => {
+    const projectDir = createProjectDir();
+    const locked = join(projectDir, "index.html");
+    const before = readFileSync(locked, "utf8");
+    chmodSync(locked, 0o444);
+    const app = new Hono();
+    registerFileRoutes(app, createAdapter(projectDir));
+    try {
+      const response = await app.request("/projects/demo/files/index.html", { method: "DELETE" });
+      expect(response.status).toBe(403);
+      expect(readFileSync(locked, "utf8")).toBe(before);
+      expect(readdirSync(projectDir)).toEqual(["index.html"]);
+    } finally {
+      if (existsSync(locked)) chmodSync(locked, 0o644);
+    }
+  });
+
   it("CAS-inserts one composition host and leaves stale requests side-effect free", async () => {
     const projectDir = createProjectDir();
     const before = `<!doctype html><html><body><div data-composition-id="main" data-width="640" data-height="360" data-duration="2"></div></body></html>`;
@@ -1198,6 +1216,40 @@ describe("registerFileRoutes", () => {
     expect(response.headers.get("etag")).toBe(payload.version);
   });
 
+  it("rejects a read-only file before splitting any file or creating backups", async () => {
+    const projectDir = createProjectDir();
+    const before = '<div id="a" data-start="0" data-duration="4">A</div>';
+    const paths = ["index.html", "locked.html"];
+    for (const path of paths) writeFileSync(join(projectDir, path), before);
+    const locked = join(projectDir, "locked.html");
+    chmodSync(locked, 0o444);
+    const app = new Hono();
+    registerFileRoutes(app, createAdapter(projectDir));
+    try {
+      const response = await postCutBatch(
+        app,
+        paths.map((path) => ({
+          path,
+          expectedVersion: fileContentVersion(before),
+          targets: [
+            {
+              target: { id: "a" },
+              originalId: "a",
+              splitTime: 2,
+              elementStart: 0,
+              elementDuration: 4,
+            },
+          ],
+        })),
+      );
+      expect(response.status).toBe(403);
+      for (const path of paths) expect(readFileSync(join(projectDir, path), "utf8")).toBe(before);
+      expect(readdirSync(projectDir).sort()).toEqual(paths);
+    } finally {
+      chmodSync(locked, 0o644);
+    }
+  });
+
   it("folds multiple same-file cuts and writes one canonical file result", async () => {
     const projectDir = createProjectDir();
     const before =
@@ -1550,6 +1602,23 @@ tl.fromTo("#box", { opacity: 0, x: -50 }, { opacity: 1, x: 0, duration: 1.5, eas
       body: JSON.stringify({ expected, restore }),
     });
   }
+
+  it("rejects a read-only GSAP rollback without changing the file", async () => {
+    const projectDir = createProjectDir();
+    const locked = join(projectDir, "index.html");
+    const before = readFileSync(locked, "utf8");
+    chmodSync(locked, 0o444);
+    const app = new Hono();
+    registerFileRoutes(app, createAdapter(projectDir));
+    try {
+      const response = await postGsapRollback(app, "index.html", before, "<p>restored</p>");
+      expect(response.status).toBe(403);
+      expect(readFileSync(locked, "utf8")).toBe(before);
+      expect(readdirSync(projectDir)).toEqual(["index.html"]);
+    } finally {
+      chmodSync(locked, 0o644);
+    }
+  });
 
   it("advertises atomic GSAP ownership before clients mutate", async () => {
     const projectDir = createProjectDir();

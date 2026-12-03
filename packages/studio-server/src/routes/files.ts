@@ -26,11 +26,15 @@ import {
   realpathSync,
   type Dirent,
 } from "node:fs";
-import { resolve, dirname, join, sep } from "node:path";
+import { resolve, dirname, join, relative, sep } from "node:path";
 import type { StudioApiAdapter } from "../types.js";
 import { isAudioFile } from "../helpers/mime.js";
 import { lengthIsTimeline } from "../helpers/compositionInputs.js";
-import { createFileAtomically, replaceFileAtomically } from "@hyperframes/core/atomic-file";
+import {
+  assertExistingFileWritable,
+  createFileAtomically,
+  replaceFileAtomically,
+} from "@hyperframes/core/atomic-file";
 import { retryWindowsHold } from "@hyperframes/core/rename-retry";
 import { generateWaveformCache } from "../helpers/waveform.js";
 import { validateUploadedMediaBuffer } from "../helpers/mediaValidation.js";
@@ -565,6 +569,8 @@ function writeMutationResult(
   html: string,
   original: string,
 ): { backupPath: string | null; version: string } | Response {
+  const refused = writableFileAnswer(c, absPath);
+  if (refused) return refused;
   const backup = snapshotBeforeWrite(projectDir, absPath);
   if (backup.error) return c.json({ error: `backup failed: ${backup.error}` }, 500);
   if (readFileSync(absPath, "utf-8") !== original) {
@@ -1048,34 +1054,58 @@ function directoryReal(entry: Dirent, full: string): string | null {
   }
 }
 
-/**
- * After a rename, update all references to the old path in project files.
- * Scans HTML, CSS, JS, and JSON files for the old path and replaces it where it names that path.
- */
-function updateReferences(
+/** Collect and check reference writes while the original paths still exist. */
+function prepareReferenceUpdates(
   projectDir: string,
-  oldPath: string,
-  newPath: string,
+  sourcePath: string,
+  destinationPath: string,
   isDirectory: boolean,
-): number {
-  const textFiles = walkFiles(projectDir, (name) =>
-    /\.(html|css|js|jsx|ts|tsx|json|mjs|cjs|md|mdx)$/i.test(name),
+) {
+  const afterMove = (path: string) =>
+    path === sourcePath || (isDirectory && path.startsWith(sourcePath + "/"))
+      ? destinationPath + path.slice(sourcePath.length)
+      : path;
+  const rewrite = referenceRewriter(
+    sourcePath,
+    destinationPath,
+    isDirectory,
+    projectPaths(projectDir).map(afterMove),
   );
-
-  const rewrite = referenceRewriter(oldPath, newPath, isDirectory, projectPaths(projectDir));
-  let updatedCount = 0;
-  for (const file of textFiles) {
+  const text = /\.(html|css|js|jsx|ts|tsx|json|mjs|cjs|md|mdx)$/i;
+  const updates: { path: string; content: string }[] = [];
+  for (const file of walkFiles(projectDir, () => true)) {
+    const path = afterMove(relative(projectDir, file).split(sep).join("/"));
+    if (!text.test(path) || !isWritableProjectPath(path)) continue;
     if (!isSafePath(projectDir, file) || !isWritableProjectFile(projectDir, file)) continue;
     const content = readableText(file);
     if (content === null) continue;
-
-    const updated = rewrite(content, referenceSyntax(file));
-    if (updated !== content) {
-      replaceFileAtomically(file, updated, statSync(file).mode);
-      updatedCount++;
-    }
+    const target = join(projectDir, path);
+    const updated = rewrite(content, referenceSyntax(target));
+    if (updated === content) continue;
+    assertExistingFileWritable(file);
+    updates.push({ path: target, content: updated });
   }
-  return updatedCount;
+  return updates;
+}
+
+function moveWithReferences(projectDir: string, source: string, destination: string): number {
+  assertExistingFileWritable(source);
+  const isDirectory = statSync(source).isDirectory();
+  const updates = prepareReferenceUpdates(
+    projectDir,
+    relative(projectDir, source).split(sep).join("/"),
+    relative(projectDir, destination).split(sep).join("/"),
+    isDirectory,
+  );
+  ensureDir(projectDir, destination);
+  renameSync(source, destination);
+  let updated = 0;
+  for (const { path, content } of updates) {
+    if (!isSafePath(projectDir, path) || !isWritableProjectFile(projectDir, path)) continue;
+    replaceFileAtomically(path, content, statSync(path).mode);
+    updated++;
+  }
+  return updated;
 }
 
 // ── GSAP script extraction ──────────────────────────────────────────────────
@@ -2796,10 +2826,21 @@ const GIT_BINARY_SNIFF_BYTES = 8000;
 function heldFileAnswer(c: RouteContext, error: unknown) {
   const code = (error as NodeJS.ErrnoException | null)?.code;
   if (code === "EBUSY") return c.json({ error: "file in use", why: "busy" }, 423);
-  if (code === "EPERM" || code === "EACCES") {
+  if (code === "EPERM" || code === "EACCES" || code === "EROFS") {
     return c.json({ error: "permission denied", why: "permission" }, 403);
   }
   return null;
+}
+
+function writableFileAnswer(c: RouteContext, path: string) {
+  try {
+    assertExistingFileWritable(path);
+    return null;
+  } catch (error) {
+    const held = heldFileAnswer(c, error);
+    if (held) return held;
+    throw error;
+  }
 }
 
 export function registerFileRoutes(api: Hono, adapter: StudioApiAdapter): void {
@@ -2958,6 +2999,8 @@ export function registerFileRoutes(api: Hono, adapter: StudioApiAdapter): void {
             409,
           );
         }
+        const refused = writableFileAnswer(c, res.absPath);
+        if (refused) return refused;
         backup = snapshotBeforeWrite(res.project.dir, res.absPath);
         if (backup.error) return c.json({ error: `backup failed: ${backup.error}` }, 500);
         const mode = fstatSync(fd).mode;
@@ -3008,6 +3051,8 @@ export function registerFileRoutes(api: Hono, adapter: StudioApiAdapter): void {
     const res = await resolveProjectFile(c, adapter, { mustExist: true, write: true });
     if ("error" in res) return res.error;
 
+    const refused = writableFileAnswer(c, res.absPath);
+    if (refused) return refused;
     const stat = statSync(res.absPath);
     const backup = snapshotBeforeWrite(res.project.dir, res.absPath);
     if (backup.error) return c.json({ error: `backup failed: ${backup.error}` }, 500);
@@ -3077,6 +3122,8 @@ export function registerFileRoutes(api: Hono, adapter: StudioApiAdapter): void {
       throw error;
     }
 
+    const refused = writableFileAnswer(c, ctx.absPath);
+    if (refused) return refused;
     const backup = snapshotBeforeWrite(ctx.project.dir, ctx.absPath);
     if (backup.error) return c.json({ error: `backup failed: ${backup.error}` }, 500);
     const current = readFileSync(ctx.absPath, "utf-8");
@@ -3223,6 +3270,8 @@ export function registerFileRoutes(api: Hono, adapter: StudioApiAdapter): void {
 
       // Lazy GSAP parsing above can yield; revalidate every base before the first write.
       for (const file of prepared) {
+        const refused = writableFileAnswer(c, file.absPath);
+        if (refused) return refused;
         const current = readFileSync(file.absPath, "utf-8");
         if (current !== file.before) {
           return c.json(
@@ -3707,14 +3756,14 @@ export function registerFileRoutes(api: Hono, adapter: StudioApiAdapter): void {
       return c.json({ error: "already exists" }, 409);
     }
 
-    const isDirectory = statSync(res.absPath, { throwIfNoEntry: false })?.isDirectory() ?? false;
-    ensureDir(res.project.dir, newAbs);
-    renameSync(res.absPath, newAbs);
-
-    // Update references to the old path across all project files
-    const updatedFiles = updateReferences(res.project.dir, res.filePath, newPath, isDirectory);
-
-    return c.json({ ok: true, path: newPath, updatedReferences: updatedFiles });
+    try {
+      const updatedReferences = moveWithReferences(res.project.dir, res.absPath, newAbs);
+      return c.json({ ok: true, path: newPath, updatedReferences });
+    } catch (error) {
+      const held = heldFileAnswer(c, error);
+      if (held) return held;
+      throw error;
+    }
   });
 
   // ── Duplicate ──
@@ -3882,7 +3931,13 @@ export function registerFileRoutes(api: Hono, adapter: StudioApiAdapter): void {
     if (current !== body.expected) {
       return c.json({ ok: true, restored: false, conflict: true });
     }
-    replaceFileAtomically(res.absPath, body.restore, statSync(res.absPath).mode);
+    try {
+      replaceFileAtomically(res.absPath, body.restore, statSync(res.absPath).mode);
+    } catch (error) {
+      const held = heldFileAnswer(c, error);
+      if (held) return held;
+      throw error;
+    }
     return c.json({ ok: true, restored: true, conflict: false });
   });
 }

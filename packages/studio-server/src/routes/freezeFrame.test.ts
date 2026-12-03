@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -60,6 +61,36 @@ const stillOf = (output: string) => output.replace(/\.hf[0-9a-f]{6}\.tmp$/, "");
 const freezeFiles = (dir: string) => readdirSync(join(dir, "assets/freeze"));
 
 describe("freeze-frame route", () => {
+  it.each([true, false])(
+    "leaves no still when HTML is read-only before extraction: %s",
+    async (initially) => {
+      const calls: string[][] = [];
+      const writePng = pngWriter(calls);
+      const { dir, post } = setup(async (args) => {
+        const result = await writePng(args);
+        chmodSync(join(dir, "index.html"), 0o444);
+        return result;
+      });
+      const file = join(dir, "index.html");
+      if (initially) chmodSync(file, 0o444);
+      try {
+        const res = await post({
+          path: "index.html",
+          expectedVersion: fileContentVersion(html),
+          target: { id: "talk" },
+          playhead: 2.5,
+        });
+        expect(res.status).toBe(403);
+        expect(calls).toHaveLength(initially ? 0 : 1);
+        const folder = join(dir, "assets/freeze");
+        expect(existsSync(folder) ? freezeFiles(dir) : []).toEqual([]);
+        expect(readFileSync(file, "utf8")).toBe(html);
+      } finally {
+        chmodSync(file, 0o644);
+      }
+    },
+  );
+
   it("extracts the frame under the playhead and writes split + still in one write", async () => {
     const calls: string[][] = [];
     const { dir, post } = setup(pngWriter(calls));

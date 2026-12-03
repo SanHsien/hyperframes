@@ -146,12 +146,20 @@ async function withHistory(
     const result = await task(history, await bodyOf(c));
     return result instanceof Response ? result : c.json(result ?? null);
   } catch (error) {
-    const target = ownerRoute(c, error);
-    const forwarded = target && (await forward(c, target).catch(() => null));
-    return (
-      forwarded || c.json({ error: error instanceof Error ? error.message : String(error) }, 409)
-    );
+    return historyError(c, error);
   }
+}
+
+async function historyError(c: Context, error: unknown): Promise<Response> {
+  const code = (error as NodeJS.ErrnoException | null)?.code;
+  if (code === "EACCES" || code === "EPERM" || code === "EROFS") {
+    return c.json({ error: "permission denied" }, 403);
+  }
+  const target = ownerRoute(c, error);
+  const forwarded = target && (await forward(c, target).catch(() => null));
+  return (
+    forwarded || c.json({ error: error instanceof Error ? error.message : String(error) }, 409)
+  );
 }
 
 /** Studio's history: list, Cmd+Z and Shift+Z, undo with the conflict choice, restore, peek, pin, edit windows. */

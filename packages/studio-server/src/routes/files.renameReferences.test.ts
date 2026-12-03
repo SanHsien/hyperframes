@@ -1,4 +1,13 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
@@ -19,6 +28,31 @@ function fileRoutesFor(project: string): Hono {
 }
 
 describe("rename references", () => {
+  it("leaves the asset and every reference unchanged when a reference is read-only", async () => {
+    const project = mkdtempSync(join(tmpdir(), "hf-rename-readonly-"));
+    const html = '<img src="old.png">';
+    const locked = join(project, "locked.html");
+    writeFileSync(join(project, "index.html"), html);
+    writeFileSync(locked, html);
+    writeFileSync(join(project, "old.png"), "image");
+    chmodSync(locked, 0o444);
+    try {
+      const response = await fileRoutesFor(project).request("/projects/demo/files/old.png", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ newPath: "new/asset.png" }),
+      });
+      expect(response.status).toBe(403);
+      expect(readFileSync(join(project, "old.png"), "utf8")).toBe("image");
+      expect(existsSync(join(project, "new"))).toBe(false);
+      expect(readFileSync(join(project, "index.html"), "utf8")).toBe(html);
+      expect(readFileSync(locked, "utf8")).toBe(html);
+    } finally {
+      chmodSync(locked, 0o644);
+      rmSync(project, { recursive: true, force: true });
+    }
+  });
+
   it.each([
     ["data:logo.png", "data%3Alogo.png"],
     ["x\\y.png", "x%5Cy.png"],

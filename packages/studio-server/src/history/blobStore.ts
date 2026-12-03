@@ -13,7 +13,7 @@ import {
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
-import { atomicTempPath } from "@hyperframes/core/atomic-file";
+import { assertExistingFileWritable, atomicTempPath } from "@hyperframes/core/atomic-file";
 import { renameWithRetry, renameWithRetryAsync } from "@hyperframes/core/rename-retry";
 
 /** File contents stored once by sha256, text and binary alike. */
@@ -86,11 +86,13 @@ async function cloneOrStream(from: string, to: string): Promise<void> {
 }
 
 async function cloneOrCopy(from: string, to: string, beforeReplace?: () => void): Promise<void> {
+  assertExistingFileWritable(to);
   await mkdir(dirname(to), { recursive: true });
   const temp = atomicTempPath(to);
   try {
     await copyFile(from, temp, constants.COPYFILE_FICLONE);
     beforeReplace?.();
+    assertExistingFileWritable(to);
     renameWithRetry(temp, to);
   } catch (error) {
     await rm(temp, { force: true });

@@ -34,6 +34,11 @@ describe("isAtomicTempPath", () => {
   });
 });
 
+vi.mock("node:fs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs")>();
+  return { ...actual, accessSync: vi.fn(actual.accessSync) };
+});
+
 describe("replaceFileAtomically", () => {
   const dirs: string[] = [];
 
@@ -75,6 +80,32 @@ describe("replaceFileAtomically", () => {
       expect(readFileSync(file, "utf-8")).toBe("kept");
     } finally {
       fs.chmodSync(file, 0o644);
+    }
+  });
+
+  it("refuses a file with writable mode bits when the process lacks write access", () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomic-file-test-"));
+    dirs.push(dir);
+    const file = join(dir, "owned-by-another-user.html");
+    writeFileSync(file, "kept");
+    fs.chmodSync(file, 0o644);
+    const writeFileSyncMock = vi.fn(fs.writeFileSync);
+    const access = vi.mocked(fs.accessSync);
+    access.mockClear().mockImplementationOnce(() => {
+      throw Object.assign(new Error("permission denied"), { code: "EACCES" });
+    });
+    try {
+      expect(() =>
+        replaceFileAtomically(file, "changed", undefined, {
+          ...fs,
+          writeFileSync: writeFileSyncMock,
+        }),
+      ).toThrow(expect.objectContaining({ code: "EACCES" }));
+      expect(fs.accessSync).toHaveBeenCalledWith(file, fs.constants.W_OK);
+      expect(writeFileSyncMock).not.toHaveBeenCalled();
+      expect(readFileSync(file, "utf8")).toBe("kept");
+    } finally {
+      access.mockReset();
     }
   });
 
