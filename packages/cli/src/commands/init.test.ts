@@ -33,7 +33,7 @@ const tailwindScript =
 // (package.json scripts), so assuming it's on PATH is safe.
 function runInit(
   args: string[],
-  opts: { skillsEnvOptOut?: boolean } = {},
+  opts: { skillsEnvOptOut?: boolean; cwd?: string } = {},
 ): { status: number; stdout: string; stderr: string } {
   const env = { ...process.env, HYPERFRAMES_SKIP_SKILLS: "1" } as Record<
     string,
@@ -44,6 +44,7 @@ function runInit(
   const res = spawnSync("bun", ["run", cliEntry, "init", ...args], {
     encoding: "utf-8",
     timeout: 30_000,
+    cwd: opts.cwd,
     env,
   });
   return {
@@ -139,8 +140,41 @@ describe("hyperframes init flag rename", () => {
       const command =
         process.platform === "win32"
           ? "cd -LiteralPath '" + target.replaceAll("'", "''") + "'"
-          : "cd '" + target.replaceAll("'", "'\\''") + "'";
+          : "cd -- '" + target.replaceAll("'", "'\\''") + "'";
       expect(res.stdout.split(command)).toHaveLength(5);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("runs the printed preview command in the new project", () => {
+    const dir = mkdtempSync(join(tmpdir(), "hf-init-shell-"));
+    const name = "Editor's $draft [one]";
+    const target = join(dir, name);
+    const decoy = join(dir, "decoy");
+    mkdirSync(join(decoy, name), { recursive: true });
+    try {
+      const init = runInit([name, "--example", "blank", "--non-interactive", "--skip-skills"], {
+        cwd: dir,
+      });
+      expect(init.status, init.stderr).toBe(0);
+      const command = init.stdout
+        .split(/\r?\n/)
+        .find((line) => line.includes("npm run dev"))
+        ?.trim();
+      expect(command).toBeDefined();
+      const windows = process.platform === "win32";
+      const shell = windows ? "powershell.exe" : "/bin/sh";
+      const prefix = windows ? "function npm { (Get-Location).Path }; " : "npm() { pwd; }; ";
+      const result = spawnSync(
+        shell,
+        windows
+          ? ["-NoProfile", "-NonInteractive", "-Command", prefix + command]
+          : ["-c", prefix + command],
+        { cwd: dir, env: { ...process.env, CDPATH: decoy }, encoding: "utf-8" },
+      );
+      expect(result.status, result.error?.message ?? result.stderr).toBe(0);
+      expect(result.stdout.trim()).toBe(target);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

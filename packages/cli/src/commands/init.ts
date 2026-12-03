@@ -31,7 +31,7 @@ import {
   readdirSync,
 } from "node:fs";
 import { copyDirSync } from "../utils/copyDir.js";
-import { resolve, basename, join, dirname } from "node:path";
+import { resolve, basename, join, dirname, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync, spawn } from "node:child_process";
 import * as clack from "@clack/prompts";
@@ -65,8 +65,15 @@ function changeDirectoryCommand(name: string): string {
   if (process.platform === "win32") {
     return `cd -LiteralPath '${name.replace(/[’‘']/g, "$&$&")}'`;
   }
-  const path = name.startsWith("-") ? `./${name}` : name;
-  return `cd '${path.replaceAll("'", "'\\''")}'`;
+  const path = isAbsolute(name) ? name : `./${name}`;
+  return `cd -- '${path.replaceAll("'", "'\\''")}'`;
+}
+
+function afterChangeDirectory(changeDirectory: string, command: string): string {
+  if (process.platform === "win32") {
+    return `${c.accent(changeDirectory)}; if ($?) { ${c.accent(command)} }`;
+  }
+  return `${c.accent(changeDirectory)} && ${c.accent(command)}`;
 }
 
 function resolveScaffoldTemplateId(exampleFlag: string | undefined, hasMediaFile: boolean): string {
@@ -1065,13 +1072,13 @@ export default defineCommand({
       console.log(`     ${c.dim("More patterns: hyperframes.heygen.com/prompting/overview")}`);
       console.log();
       console.log(`  ${c.accent("4.")} Preview in the browser:`);
-      console.log(`     ${c.accent(changeDirectory)} && ${c.accent("npm run dev")}`);
+      console.log(`     ${afterChangeDirectory(changeDirectory, "npm run dev")}`);
       console.log();
       console.log(`  ${c.accent("5.")} Check the composition:`);
-      console.log(`     ${c.accent(changeDirectory)} && ${c.accent("npm run check")}`);
+      console.log(`     ${afterChangeDirectory(changeDirectory, "npm run check")}`);
       console.log();
       console.log(`  ${c.accent("6.")} Render to MP4 when ready:`);
-      console.log(`     ${c.accent(changeDirectory)} && ${c.accent("npm run render")}`);
+      console.log(`     ${afterChangeDirectory(changeDirectory, "npm run render")}`);
       console.log();
       console.log(`  ${c.dim("Full docs: hyperframes.heygen.com")}`);
       return;
