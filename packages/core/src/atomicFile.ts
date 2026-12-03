@@ -65,6 +65,18 @@ export function replaceFileAtomically(
   );
 }
 
+/** Write a complete sibling temp file. The caller owns publishing or removing it. */
+export function stageFileReplacement(
+  filePath: string,
+  content: string | Uint8Array,
+  mode: number | undefined,
+  operations: SiblingFileSystem = fs,
+): string {
+  assertExistingFileWritable(filePath);
+  traceWrite(filePath, content);
+  return prepareTempSibling(filePath, content, mode, operations);
+}
+
 /** Create a file that must not exist yet (EEXIST otherwise); readers never see it empty or partial. */
 export function createFileAtomically(
   filePath: string,
@@ -142,17 +154,36 @@ function publishSibling(
   operations: SiblingFileSystem,
   publish: (tempPath: string) => void,
 ): void {
+  const tempPath = prepareTempSibling(filePath, content, mode, operations);
+  try {
+    publish(tempPath);
+  } catch (error) {
+    discardTempSibling(tempPath, operations);
+    throw error;
+  }
+}
+
+function prepareTempSibling(
+  filePath: string,
+  content: string | Uint8Array,
+  mode: number | undefined,
+  operations: SiblingFileSystem,
+): string {
   const tempPath = writeTempSibling(filePath, content, mode, operations);
   try {
     if (mode !== undefined) operations.chmodSync(tempPath, mode);
-    publish(tempPath);
+    return tempPath;
   } catch (error) {
-    try {
-      operations.unlinkSync(tempPath);
-    } catch {
-      // Preserve the write error; cleanup is best effort.
-    }
+    discardTempSibling(tempPath, operations);
     throw error;
+  }
+}
+
+function discardTempSibling(tempPath: string, operations: SiblingFileSystem): void {
+  try {
+    operations.unlinkSync(tempPath);
+  } catch {
+    // Preserve the write error; cleanup is best effort.
   }
 }
 
@@ -173,11 +204,7 @@ function writeTempSibling(
         if (attempt < TEMP_NAME_TRIES) continue;
         throw error;
       }
-      try {
-        operations.unlinkSync(tempPath);
-      } catch {
-        // Preserve the write error; cleanup is best effort.
-      }
+      discardTempSibling(tempPath, operations);
       throw error;
     }
   }

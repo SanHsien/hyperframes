@@ -26,7 +26,7 @@ import {
   realpathSync,
   type Dirent,
 } from "node:fs";
-import { resolve, dirname, join, relative, sep } from "node:path";
+import { basename, resolve, dirname, join, relative, sep } from "node:path";
 import type { StudioApiAdapter } from "../types.js";
 import { isAudioFile } from "../helpers/mime.js";
 import { lengthIsTimeline } from "../helpers/compositionInputs.js";
@@ -34,8 +34,9 @@ import {
   assertExistingFileWritable,
   createFileAtomically,
   replaceFileAtomically,
+  stageFileReplacement,
 } from "@hyperframes/core/atomic-file";
-import { retryWindowsHold } from "@hyperframes/core/rename-retry";
+import { renameWithRetry, retryWindowsHold } from "@hyperframes/core/rename-retry";
 import { generateWaveformCache } from "../helpers/waveform.js";
 import { validateUploadedMediaBuffer } from "../helpers/mediaValidation.js";
 import {
@@ -824,7 +825,7 @@ function decodeQuotedReference(text: string, syntax: ReferenceSyntax): string {
   return text;
 }
 
-function referencePattern(oldPath: string, isDirectory: boolean): RegExp {
+function referencePattern(oldPath: string, isDirectory: boolean, ignoreCase: boolean): RegExp {
   const name = oldPath
     .split("/")
     .map((segment) => Array.from(segment, referenceSpellings).join(""))
@@ -832,7 +833,7 @@ function referencePattern(oldPath: string, isDirectory: boolean): RegExp {
   const end = isDirectory ? `(?=${SEPARATOR})` : FILE_END;
   return new RegExp(
     String.raw`${REFERENCE_START}(?<lead>(?:\.{1,2}${SEPARATOR}|${SEPARATOR}){0,4})${name}${end}`,
-    "g",
+    ignoreCase ? "gi" : "g",
   );
 }
 
@@ -867,16 +868,19 @@ export function referenceRewriter(
   newPath: string,
   isDirectory: boolean,
   existing: readonly string[] = [],
+  ignoreCase = false,
 ): (text: string, syntax?: ReferenceSyntax) => string {
-  const oldIdentity = sep === "\\" ? oldPath.replace(/\\/g, "/") : oldPath;
-  const pattern = referencePattern(oldPath, isDirectory);
+  const pathCase = (path: string) => (ignoreCase ? path.toLowerCase() : path);
+  const oldIdentity = pathCase(sep === "\\" ? oldPath.replace(/\\/g, "/") : oldPath);
+  const pattern = referencePattern(oldPath, isDirectory, ignoreCase);
   const around = new Map<string, Map<number, Set<string>>>();
   const afterLengths = new Set<number>();
   let window = 0;
-  for (const path of existing) {
-    if (path.length <= oldPath.length) continue;
-    for (const start of occurrences(path, oldPath)) {
-      const [before, after] = [path.slice(0, start), path.slice(start + oldPath.length)];
+  for (const entry of existing) {
+    const path = pathCase(entry);
+    if (path.length <= oldIdentity.length) continue;
+    for (const start of occurrences(path, oldIdentity)) {
+      const [before, after] = [path.slice(0, start), path.slice(start + oldIdentity.length)];
       const befores = around.get(after) ?? around.set(after, new Map()).get(after)!;
       (befores.get(before.length) ?? befores.set(before.length, new Set()).get(before.length)!).add(
         before,
@@ -895,7 +899,7 @@ export function referenceRewriter(
       value = value.replace(/\\/g, "/");
       value = full ? decodedUrlPath(value) : decodeWellFormedEscapes(value);
     }
-    return sep === "\\" ? value.replace(/\\/g, "/") : value;
+    return pathCase(sep === "\\" ? value.replace(/\\/g, "/") : value);
   };
   return function rewriteText(text, syntax = "html", normalizeEntities = true) {
     if (syntax === "html" && normalizeEntities) {
@@ -1054,25 +1058,40 @@ function directoryReal(entry: Dirent, full: string): string | null {
   }
 }
 
-/** Collect and check reference writes while the original paths still exist. */
-function prepareReferenceUpdates(
+function sourceIgnoresCase(source: string): boolean {
+  const name = basename(source);
+  const other = name.replace(/[a-z]/i, (letter) =>
+    letter === letter.toLowerCase() ? letter.toUpperCase() : letter.toLowerCase(),
+  );
+  if (other === name) return false;
+  const alternate = join(dirname(source), other);
+  return existsSync(alternate) && realpathSync.native(alternate) === realpathSync.native(source);
+}
+
+/** Find reference writes while the original paths still exist. */
+function* referenceUpdates(
   projectDir: string,
   sourcePath: string,
   destinationPath: string,
   isDirectory: boolean,
+  ignoreCase: boolean,
 ) {
-  const afterMove = (path: string) =>
-    path === sourcePath || (isDirectory && path.startsWith(sourcePath + "/"))
+  const key = (path: string) => (ignoreCase ? path.toLowerCase() : path);
+  const sourceKey = key(sourcePath);
+  const afterMove = (path: string) => {
+    const pathKey = key(path);
+    return pathKey === sourceKey || (isDirectory && pathKey.startsWith(sourceKey + "/"))
       ? destinationPath + path.slice(sourcePath.length)
       : path;
+  };
   const rewrite = referenceRewriter(
     sourcePath,
     destinationPath,
     isDirectory,
     projectPaths(projectDir).map(afterMove),
+    ignoreCase,
   );
   const text = /\.(html|css|js|jsx|ts|tsx|json|mjs|cjs|md|mdx)$/i;
-  const updates: { path: string; content: string }[] = [];
   for (const file of walkFiles(projectDir, () => true)) {
     const path = afterMove(relative(projectDir, file).split(sep).join("/"));
     if (!text.test(path) || !isWritableProjectPath(path)) continue;
@@ -1082,30 +1101,51 @@ function prepareReferenceUpdates(
     const target = join(projectDir, path);
     const updated = rewrite(content, referenceSyntax(target));
     if (updated === content) continue;
-    assertExistingFileWritable(file);
-    updates.push({ path: target, content: updated });
+    yield { file, target, content: updated };
   }
-  return updates;
 }
 
 function moveWithReferences(projectDir: string, source: string, destination: string): number {
   assertExistingFileWritable(source);
   const isDirectory = statSync(source).isDirectory();
-  const updates = prepareReferenceUpdates(
+  const updates = referenceUpdates(
     projectDir,
     relative(projectDir, source).split(sep).join("/"),
     relative(projectDir, destination).split(sep).join("/"),
     isDirectory,
+    sourceIgnoresCase(source),
   );
-  ensureDir(projectDir, destination);
-  renameSync(source, destination);
-  let updated = 0;
-  for (const { path, content } of updates) {
-    if (!isSafePath(projectDir, path) || !isWritableProjectFile(projectDir, path)) continue;
-    replaceFileAtomically(path, content, statSync(path).mode);
-    updated++;
+  const staged = new Map<string, { beforeMove: string; afterMove: string }>();
+  let moved = false;
+  try {
+    for (const { file, target, content } of updates) {
+      const temp = stageFileReplacement(file, content, statSync(file).mode);
+      // Temps inside a renamed directory travel with it. A single renamed file's temp stays put.
+      const afterMove = isDirectory ? join(dirname(target), basename(temp)) : temp;
+      staged.set(target, { beforeMove: temp, afterMove });
+    }
+    ensureDir(projectDir, destination);
+    renameSync(source, destination);
+    moved = true;
+
+    let updated = 0;
+    for (const [target, { afterMove }] of staged) {
+      if (!isSafePath(projectDir, target) || !isWritableProjectFile(projectDir, target)) continue;
+      assertExistingFileWritable(target);
+      renameWithRetry(afterMove, target);
+      staged.delete(target);
+      updated++;
+    }
+    return updated;
+  } finally {
+    for (const { beforeMove, afterMove } of staged.values()) {
+      try {
+        unlinkSync(moved ? afterMove : beforeMove);
+      } catch {
+        // Preserve the original error if the file system also denies cleanup.
+      }
+    }
   }
-  return updated;
 }
 
 // ── GSAP script extraction ──────────────────────────────────────────────────

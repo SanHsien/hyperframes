@@ -4,16 +4,22 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { referenceRewriter, registerFileRoutes } from "./files";
 import type { StudioApiAdapter } from "../types";
+
+vi.mock("node:fs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs")>();
+  return { ...actual, writeFileSync: vi.fn(actual.writeFileSync) };
+});
 
 const rewrite = (text: string, from: string, to: string, folder: boolean) =>
   referenceRewriter(from, to, folder)(text);
@@ -28,6 +34,28 @@ function fileRoutesFor(project: string): Hono {
 }
 
 describe("rename references", () => {
+  it("rewrites self-references according to the file system's case rules", async () => {
+    const project = mkdtempSync(join(tmpdir(), "hf-rename-case-"));
+    try {
+      writeFileSync(join(project, "scene.html"), '<a href="SCENE.html"><a href="scene.html">');
+      const ignoresCase = existsSync(join(project, "SCENE.html"));
+      const source = ignoresCase ? "SCENE.html" : "scene.html";
+      const response = await fileRoutesFor(project).request(`/projects/demo/files/${source}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ newPath: "new.html" }),
+      });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ updatedReferences: 1 });
+      expect(readFileSync(join(project, "new.html"), "utf8")).toBe(
+        `<a href="${ignoresCase ? "new.html" : "SCENE.html"}"><a href="new.html">`,
+      );
+      expect(existsSync(join(project, "scene.html"))).toBe(false);
+    } finally {
+      rmSync(project, { recursive: true, force: true });
+    }
+  });
+
   it("leaves the asset and every reference unchanged when a reference is read-only", async () => {
     const project = mkdtempSync(join(tmpdir(), "hf-rename-readonly-"));
     const html = '<img src="old.png">';
@@ -49,6 +77,66 @@ describe("rename references", () => {
       expect(readFileSync(locked, "utf8")).toBe(html);
     } finally {
       chmodSync(locked, 0o644);
+      rmSync(project, { recursive: true, force: true });
+    }
+  });
+
+  it("leaves every file unchanged when the second reference cannot be staged", async () => {
+    const project = mkdtempSync(join(tmpdir(), "hf-rename-staging-"));
+    try {
+      mkdirSync(join(project, "a"));
+      mkdirSync(join(project, "b"));
+      const dirs = readdirSync(project).map((name) => join(project, name));
+      const html = '<img src="../old.png">';
+      for (const dir of dirs) writeFileSync(join(dir, "index.html"), html);
+      writeFileSync(join(project, "old.png"), "image");
+
+      const actual = await vi.importActual<typeof import("node:fs")>("node:fs");
+      let firstTempWasReady = false;
+      vi.mocked(writeFileSync).mockImplementation((file, data, options) => {
+        if (typeof file === "string" && dirname(file) === dirs[1] && file.endsWith(".tmp")) {
+          firstTempWasReady = readdirSync(dirs[0]!).some((name) => name.endsWith(".tmp"));
+          throw Object.assign(new Error("Directory denies temporary files"), { code: "EACCES" });
+        }
+        actual.writeFileSync(file, data, options);
+      });
+      const response = await fileRoutesFor(project).request("/projects/demo/files/old.png", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ newPath: "new.png" }),
+      });
+      expect(response.status).toBe(403);
+      expect(existsSync(join(project, "old.png"))).toBe(true);
+      expect(readFileSync(join(project, "old.png"), "utf8")).toBe("image");
+      expect(existsSync(join(project, "new.png"))).toBe(false);
+      expect(firstTempWasReady).toBe(true);
+      for (const dir of dirs) {
+        expect(readFileSync(join(dir, "index.html"), "utf8")).toBe(html);
+        expect(readdirSync(dir)).toEqual(["index.html"]);
+      }
+    } finally {
+      vi.mocked(writeFileSync).mockReset();
+      rmSync(project, { recursive: true, force: true });
+    }
+  });
+
+  it("publishes a staged reference inside the moved directory", async () => {
+    const project = mkdtempSync(join(tmpdir(), "hf-rename-directory-staging-"));
+    try {
+      mkdirSync(join(project, "assets"));
+      writeFileSync(join(project, "assets", "index.html"), '<a href="/assets/index.html">');
+      const response = await fileRoutesFor(project).request("/projects/demo/files/assets", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ newPath: "moved" }),
+      });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ updatedReferences: 1 });
+      expect(readFileSync(join(project, "moved", "index.html"), "utf8")).toBe(
+        '<a href="/moved/index.html">',
+      );
+      expect(readdirSync(join(project, "moved"))).toEqual(["index.html"]);
+    } finally {
       rmSync(project, { recursive: true, force: true });
     }
   });
