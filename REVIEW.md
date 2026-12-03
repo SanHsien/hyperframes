@@ -269,6 +269,9 @@ CLI 的 `colorGradingShaderStages.browser` 與 `chromeOrphans.process` 在這台
 
 - #7608（fork `a2d9bd22c`、`8c2cd5347`，上游 `213f7c538`，2026-12-03）。`init.ts` 的後續命令引用專案路徑，POSIX 避開 `CDPATH`，Windows PowerShell 5.1 在切換成功後才執行 npm。
 - #7731（fork `3ceaeae9a`、`32e011016`，上游 `b5e9bc689`，2026-12-03）。原子替換、素材移動、批次編輯、GSAP 回滾、定格及歷史還原會拒絕唯讀檔案；定格擷取期間轉為唯讀會清除 PNG。
+- #7731（fork `de70a0bb1`，上游 `b5e9bc689`，2026-12-03）。素材改名依來源檔案系統的大小寫規則比對，Windows 上以 `SCENE.html` 改名可同步更新 `scene.html` 內的自我引用。
+- #7731（fork `de70a0bb1`，上游 `b5e9bc689`，2026-12-03）。素材改名前先準備全部引用的暫存檔。第二個目錄從一開始拒絕建立暫存檔時，回 403，清理已建立的暫存檔，原素材與兩份引用維持原狀。
+- #7731 延後項目（fork `de70a0bb1`，上游 `b5e9bc689`，2026-12-03）。`files.ts` 的遞迴刪除待有跨平台目錄預檢。`projectHistory.ts::writeAs` 的跨程序權限競態待有鎖定與回復測試。`files.ts::moveWithReferences` 搬移後若替換引用失敗，可能只更新部分檔案，待有跨平台回復機制及替換失敗測試時重訪。
 - #7715（fork `220d5e8c1`、`af9d7f69d`，上游 `50c21c355`，2026-12-03）。Capture 的零值停用導航計時，正值上限為 2,147,483,647 ms。Grade Compare 的零值維持使用預設。
 - #7682（fork `333c4597c`，上游 `49623307c`，2026-12-03）。`audioFxAutomation.ts::cancelParamLane` 以當下值保留包絡，取消整條排程，避免走 Chromium 不穩定的原生 hold。
 - #7689（fork `d15b8f3ed`，上游 `c66a43096`，2026-12-03）。`build-copy.mjs::main` 移除已退役的 `gsap` 技能，保留其餘打包項目。
