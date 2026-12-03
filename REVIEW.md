@@ -267,9 +267,9 @@ CLI 的 `colorGradingShaderStages.browser` 與 `chromeOrphans.process` 在這台
 
 每項列出 fork 修復提交與對應的上游提交。
 
-- #7608（fork `a2d9bd22c`，上游 `213f7c538`，2026-12-03）。`init.ts` 的四行後續指令以 PowerShell 字面路徑或 POSIX 單引號處理專案名稱，含空格、括號及 `$` 的命令輸出先失敗再通過。
-- #7731（fork `3ceaeae9a`，上游 `b5e9bc689`，2026-12-03）。`atomicFile.ts::replaceFileAtomically` 寫暫存檔前檢查原檔唯讀位元，`registerFileRoutes` 的檔案變更回覆 403。
-- #7715（fork `220d5e8c1`，上游 `50c21c355`，2026-12-03）。`capture.ts` 與 `grade-compare.ts::parseGradeCompareArgs` 共用時間單位解析，保留原預設值，超過計時器上限時回到預設。
+- #7608（fork `a2d9bd22c`、`8c2cd5347`，上游 `213f7c538`，2026-12-03）。`init.ts` 的後續命令引用專案路徑，POSIX 避開 `CDPATH`，Windows PowerShell 5.1 在切換成功後才執行 npm。
+- #7731（fork `3ceaeae9a`、`32e011016`，上游 `b5e9bc689`，2026-12-03）。原子替換、素材移動、批次編輯、GSAP 回滾、定格及歷史還原會拒絕唯讀檔案；定格擷取期間轉為唯讀會清除 PNG。
+- #7715（fork `220d5e8c1`、`af9d7f69d`，上游 `50c21c355`，2026-12-03）。Capture 的零值停用導航計時，正值上限為 2,147,483,647 ms。Grade Compare 的零值維持使用預設。
 - #7682（fork `333c4597c`，上游 `49623307c`，2026-12-03）。`audioFxAutomation.ts::cancelParamLane` 以當下值保留包絡，取消整條排程，避免走 Chromium 不穩定的原生 hold。
 - #7689（fork `d15b8f3ed`，上游 `c66a43096`，2026-12-03）。`build-copy.mjs::main` 移除已退役的 `gsap` 技能，保留其餘打包項目。
 - #7699（fork `3d3878f05`，上游 `08e11cb56`，2026-12-03）。`layout-audit.browser.js::uniqueSelectorFor` 使用色彩分級 canvas 對應的原始影片，保留位置量測。
@@ -280,3 +280,7 @@ CLI 的 `colorGradingShaderStages.browser` 與 `chromeOrphans.process` 在這台
 - #7740（fork `c9f56a94e`，上游 `88beb282f`，2026-12-03）。`reject-unknown-flags.ts::assertKnownFlags` 列出宣告的長旗標，保留 fork 的全域 `--json` 與失敗處理。
 - #7700（fork `2c7139357`，上游 `3ce9ebeaf`，2026-12-03）。`packages/lint/src/project.ts::lintDuplicateAudioTracks` 說明同軌重疊影響 Studio 排版，移軌不改混音。
 - #7583（fork `20cca9560`，上游 `062515bfa`，2026-12-03）。`Menu.tsx::floatingMotion` 將 transition 對準實際變動的 CSS scale。
+
+- #7608／#7735 驗收對照（fork `FORK_SHA_J4`，上游 `213f7c538`／`e21e64f6a`，2026-12-03）。基準 `919801c1c` 重現八個 Init 媒體案例、一個 Capture 本機路徑案例及七個素材改名案例失敗。字幕回歸在目前分支完整通過，基準的同一測試在測試本體逾時，原審查的關閉逾時原因未確認。
+
+- #7708／#7729／#7732（fork `FORK_SHA_J5`，上游 `58ef24c6d`／`fe8d93056`／`43132411c`，2026-12-03）。發版仍拒絕，待 fork 採用上游同一條 npm 版本線或發佈自有 npm 套件時重訪。

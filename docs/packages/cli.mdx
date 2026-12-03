@@ -92,7 +92,7 @@ An unknown flag error lists the command's declared long flags. Use `--help` for 
 
 ### `init`
 
-Scaffold a new composition project from an example. The printed next steps quote the project path for PowerShell on Windows and a POSIX shell elsewhere.
+Scaffold a new composition project from an example. The printed next steps use literal paths and work in Windows PowerShell 5.1 and later. On POSIX shells they use explicit paths, so CDPATH cannot select another project.
 
 The destination may already contain `hyperframes.json` and the audio or video passed to
 `--audio` or `--video`. Other files still prevent non-interactive scaffolding. In-folder
@@ -313,7 +313,7 @@ thin with counts on it was cut short.
 | Flag                | Description                                                                                                                                       |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--output, -o`      | Output directory. Default `./capture`, then `./capture-2/`, `./capture-3/`, … if that name is taken.                                               |
-| `--timeout`         | Page load timeout in ms or a duration such as `30s` or `2m` (default 120000)                                                                                                          |
+| `--timeout`         | Page load timeout in ms or a duration such as `30s` or `2m`. Use `0` to disable the navigation timer (default 120000).                                                                                                          |
 | `--capture-budget`  | Budget in ms for everything after the page loads (default 120000). Cooperative — it stops new work, but cannot interrupt work already running.     |
 | `--skip-assets`     | Do not download images and SVGs                                                                                                                   |
 | `--skip-vision`     | Do not run AI image captioning                                                                                                                    |

@@ -1725,13 +1725,13 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 
 已記錄固定範圍第 151–175 筆的裁決，25/25，上游水位維持原值。本批無依賴更新提交。
 
-- 部分採用 #7608（`213f7c538`）。`init.ts` 的四行後續指令以 PowerShell 字面路徑或 POSIX 單引號處理專案名稱，含空格、括號及 `$` 的命令輸出先失敗再通過。`desktopApp.ts::shownDir` 的原生應用程式提示，待辨識使用者 shell 及驗證引數後重訪。
+- 部分採用 #7608（`213f7c538`）。`init.ts` 的 POSIX 後續命令用明確路徑避開 `CDPATH`，Windows PowerShell 5.1 在切換成功後才執行 npm。`desktopApp.ts::shownDir` 的提示待能辨識使用者 shell 並驗證引數後重訪。
 
-- 部分採用 #7731（`b5e9bc689`）。`atomicFile.ts::replaceFileAtomically` 寫暫存檔前檢查原檔唯讀位元，`registerFileRoutes` 的檔案變更回覆 403。原版會建立暫存檔，Windows 元素刪除回覆 500。`blobStore.ts::cloneOrCopy` 的歷史復原待驗證與回滾、連結目標及並行寫入。
+- 部分採用 #7731（`b5e9bc689`）。原子替換與歷史還原檢查唯讀位元及程序寫入權限。素材移動、批次編輯、GSAP 回滾與定格遇唯讀檔案回覆 403，擷取期間轉為唯讀時清除 PNG。`files.ts` 的遞迴刪除與 `projectHistory.ts::writeAs` 的跨程序權限競態，待有跨平台目錄預檢及鎖定、回復測試時重訪。
 
 - 延後 #7687（`798c241e4`）。`packages/core/src/browserMarker.ts::withHyperframesBrowserMarker` 與 `packages/cli/src/warmCheckClient.ts` 現有程序標記負責識別本工具。新增呼叫端標籤前，須在 Windows 並行驗證兩個呼叫端、共用暖服務及現有孤兒清理的所有權範圍。
 
-- 採用 #7715（`50c21c355`）。`capture.ts` 與 `grade-compare.ts::parseGradeCompareArgs` 共用時間單位解析，保留原預設值，超過計時器上限時回到預設。調整計時器或 JSON 旗標錯誤契約時重訪。
+- 採用 #7715（`50c21c355`）。`capture.ts` 的 `--timeout 0` 停用導航計時，正值保留計時器上限；`grade-compare.ts::parseGradeCompareArgs` 的零值仍採預設。調整計時器或旗標錯誤契約時重訪。
 
 - 採用 #7682（`49623307c`）。`audioFxAutomation.ts::cancelParamLane` 以當下值保留包絡，取消整條排程，避免走 Chromium 不穩定的原生 hold。若底層 AudioParam 行為改變，再用重新排程、變速與移除效果驗證。
 
@@ -1749,7 +1749,7 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 
 - 部分採用 #7736（`35d145157`）。`checkBrowser.ts::wireRuntimeListeners` 只排除 Chrome 的 WebGL ReadPixels stall 訊息，保留其他瀏覽器警告。Chrome 改變訊息或可由來源精確歸因時重訪。
 
-- 採用 #7735（`e21e64f6a`）。`caption-highlight.html` 與 demo 將底色淡入限制在單字長度內，本機 Chromium 驗證 40 ms 短詞。更新 GSAP 或字幕時間軸時重驗。
+- 採用 #7735（`e21e64f6a`）。`caption-highlight.html` 與 demo 將底色淡入限制在單字長度內。目前分支的 Chromium 短詞測試通過；基準 `919801c1c` 的同一測試逾時。更新 GSAP 或字幕時間軸時重驗。
 
 - 部分採用 #7740（`88beb282f`）。`reject-unknown-flags.ts::assertKnownFlags` 列出宣告的長旗標，保留 fork 的全域 `--json` 與失敗處理。導入上游命令路徑或建議機制時重訪。
 
@@ -1769,8 +1769,10 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 
 - 延後 #7734（`32f562bbd`）。`packages/core/src/projectRule.ts::isHyperframesProject` 與 `projects.ts` 已有專案辨識，上游新增函式在這筆沒有產品呼叫端。待有實際 step 呼叫者並釐清 `index.html` 必須為檔案的入口契約再採用。
 
-- 拒絕 #7708（`58ef24c6d`）。上游 v0.9.44 的發版清冊調整套件及外掛版號。保留 `packages/cli/package.json::version` 及 `.github/workflows/publish.yml` 的母庫發布閘門，整體版本對齊時重訪。
+- 拒絕 #7708（`58ef24c6d`）。上游 v0.9.44 的發版清冊調整套件及外掛版號。保留 `packages/cli/package.json::version` 及 `.github/workflows/publish.yml` 的母庫發布閘門，fork 採用上游同一條 npm 版本線，或開始發佈自有 npm 套件時重訪。
 
-- 拒絕 #7729（`fe8d93056`）。上游 v0.9.45 的發版清冊調整套件及外掛版號。保留 `packages/cli/package.json::version` 及 `.github/workflows/publish.yml` 的母庫發布閘門，整體版本對齊時重訪。
+- 拒絕 #7729（`fe8d93056`）。上游 v0.9.45 的發版清冊調整套件及外掛版號。保留 `packages/cli/package.json::version` 及 `.github/workflows/publish.yml` 的母庫發布閘門，fork 採用上游同一條 npm 版本線，或開始發佈自有 npm 套件時重訪。
 
-- 拒絕 #7732（`43132411c`）。上游 v0.9.46 的發版清冊調整套件及外掛版號。保留 `packages/cli/package.json::version` 及 `.github/workflows/publish.yml` 的母庫發布閘門，整體版本對齊時重訪。
+- 拒絕 #7732（`43132411c`）。上游 v0.9.46 的發版清冊調整套件及外掛版號。保留 `packages/cli/package.json::version` 及 `.github/workflows/publish.yml` 的母庫發布閘門，fork 採用上游同一條 npm 版本線，或開始發佈自有 npm 套件時重訪。
+
+- 第 7 批複核。`init.test.ts` 的八個媒體失敗在 `919801c1c` 同樣重現，本批維持原行為。
