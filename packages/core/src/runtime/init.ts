@@ -4873,6 +4873,9 @@ export function initSandboxRuntimeModular(): void {
         if (declaredDur > 0) clock.setDuration(declaredDur);
       }
       pauseTimelineIfPossible(tl);
+      // Opening the context can block. Keep that time outside the playback clock.
+      if (webAudioOpened === undefined && clock.now() < clock.getEnd())
+        openWebAudioFor(webAudioMediaIn(document));
       if (!clock.play()) return;
       state.isPlaying = true;
       state.mediaForceSyncNextTick = true;

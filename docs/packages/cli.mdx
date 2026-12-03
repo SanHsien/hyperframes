@@ -964,8 +964,9 @@ is deliberate: inspect the measurement before passing `--write`. Use
 
 Start a live preview server with hot reload.
 
-The preview opens the Web Audio context when it starts playing a composition with
-sound. Loading a paused preview or playing a silent composition leaves it unopened.
+Pressing play opens the preview's Web Audio context if the composition has an
+eligible audio track, even if the track starts later. A paused preview and a
+silent composition leave it unopened.
 If a clip reloads while the preview is paused, it resynchronizes to the playhead
 without resynchronizing the other clips.
 
@@ -1238,7 +1239,8 @@ cover every finding from the full check.
 | `--proxy` / `--no-proxy`                     | Auto-transcode browser-hostile codecs before checking (default: on)                                                        |
 | `--prepare-media`                            | Only make the browser-playable video copies, then exit: no browser, no report. `--json` lists each file as `ready`, `cached` or `failed`; exit 1 if any failed |
 
-`--samples`, `--max-issues`, and `--max-transition-samples` require positive integers.
+`--samples` accepts integers from 1 to 10,000. `--max-issues` and
+`--max-transition-samples` require positive integers.
 `--tolerance` accepts a finite non-negative number. Omitted flags use their defaults.
 An invalid value names the flag and exits with code 1 before checking the project.
 

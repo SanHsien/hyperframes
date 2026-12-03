@@ -164,6 +164,8 @@ async function saveCheckReport(
   };
 }
 
+const MAX_CHECK_SAMPLES = 10_000;
+
 const CHECK_COMMAND_ARGS = {
   dir: { type: "positional", description: "Project directory", required: false },
   json: { type: "boolean", description: "Output agent-readable JSON", default: false },
@@ -174,7 +176,7 @@ const CHECK_COMMAND_ARGS = {
   },
   samples: {
     type: "string",
-    description: "Number of midpoint samples across the duration (default: 9)",
+    description: `Number of midpoint samples across the duration (default: 9, max: ${MAX_CHECK_SAMPLES})`,
     default: "9",
   },
   range: {
@@ -422,7 +424,7 @@ function checkReview(): ToolContext["checkReview"] {
 function parseCheckOptions(args: Record<string, unknown>): CheckOptions {
   const maxTransitionSamples = positiveInteger(args, "max-transition-samples", 0);
   return {
-    samples: positiveInteger(args, "samples", DEFAULT_CHECK_OPTIONS.samples),
+    samples: positiveInteger(args, "samples", DEFAULT_CHECK_OPTIONS.samples, MAX_CHECK_SAMPLES),
     range: parseCheckRange(args.range),
     components: typeof args.components === "string" ? [args.components] : undefined,
     at: parseAt(args.at),
@@ -659,12 +661,22 @@ function captionZoneError(): Error {
   );
 }
 
-function positiveInteger(args: Record<string, unknown>, flag: string, fallback: number): number {
+function positiveInteger(
+  args: Record<string, unknown>,
+  flag: string,
+  fallback: number,
+  max = Number.MAX_SAFE_INTEGER,
+): number {
   const value = args[flag];
   if (value === undefined) return fallback;
   const parsed = wholeStringNumber(value);
   if (!Number.isSafeInteger(parsed) || parsed < 1) {
     throw new CliUsageError(`Invalid --${flag}: ${JSON.stringify(value)}; use a positive integer`);
+  }
+  if (parsed > max) {
+    throw new CliUsageError(
+      `Invalid --${flag}: ${JSON.stringify(value)}; use an integer from 1 to ${max}`,
+    );
   }
   return parsed;
 }

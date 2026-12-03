@@ -906,6 +906,8 @@ it.each([
   ["--samples", "0"],
   ["--samples", ""],
   ["--samples", "Infinity"],
+  ["--samples", "1e10"],
+  ["--samples", "10001"],
   ["--max-issues", "0"],
   ["--max-transition-samples", "0"],
   ["--tolerance", ""],
@@ -953,12 +955,20 @@ it("passes valid numeric check flags through and keeps defaults for absent ones"
   });
 
   await runCommand(command, {
-    rawArgs: ["--json", "--samples", "3", "--max-transition-samples", "4", "--tolerance", "0.5"],
+    rawArgs: [
+      "--json",
+      "--samples",
+      "10000",
+      "--max-transition-samples",
+      "4",
+      "--tolerance",
+      "0.5",
+    ],
   });
   await runCommand(command, { rawArgs: ["--json", "--tolerance", "0"] });
 
   expect(runPipeline.mock.calls[0]?.[1]).toMatchObject({
-    samples: 3,
+    samples: 10000,
     maxTransitionSamples: 4,
     maxIssues: DEFAULT_CHECK_OPTIONS.maxIssues,
     tolerance: 0.5,

@@ -1699,7 +1699,7 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 
 - 採用 #7545（`3c45d2127`；上游 `0ca4bb8ae`）。`compare.ts::parseCompareArgs` 只接受正整數 timeout，不再以預設值吞掉無效輸入或截斷小數；本線 handler 保留 JSON 錯誤格式與退出碼，分類改為 `usage_error`。fork 沒有上游 agent-mode 測試，改以本線 handler 回歸驗證分類與已呈現狀態；四種無效值及分類均先失敗再通過。計時器需要額外上限或公開結果合約升版時重訪。
 
-- 採用 #7673（`564a597be`）。`packages/cli/src/commands/check.ts::parseCheckOptions` 拒絕無效的四種數值旗標，保留省略時的預設值及 fork 的退出碼 1、JSON 錯誤格式。數值旗標的公開合約變更時重訪。
+- 採用 #7673（`d5a4943ba`；上游 `564a597be`）。`packages/cli/src/commands/check.ts::parseCheckOptions` 拒絕無效的四種數值旗標，保留省略時的預設值及 fork 的退出碼 1、JSON 錯誤格式。上游接受 `--samples=1e10`，進入中點取樣時會因陣列長度超限而拋出 `RangeError`。Fork 將 `--samples` 限為 1 至 10,000，超限一律以用法錯誤回報。數值旗標的公開合約變更時重訪。
 
 - 拒絕 #7676（`0f6ed7d57`）。上游新增 MCP Registry 的 OIDC 發布；fork 保留 `.github/workflows/publish.yml::jobs.publish` 的母庫閘門，維持 `server.json` 既有官方身分。僅在 fork 另獲發布授權及獨立名稱後重訪。
 
@@ -1713,7 +1713,7 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 
 - 採用 #7678（`affa03b60`）。`packages/cli/src/commands/catalog.ts` 的命令入口將無效及空白的 `--type` 歸為 `usage_error`，保留本線的退出碼 1 與 stderr。新增項目類型或 CLI 結果合約變更時重訪。
 
-- 採用 #7658（`7164b5ae5`；上游 `ccdcf6710`）。`packages/core/src/runtime/init.ts::initSandboxRuntimeModular` 延至實際播放有聲素材才開啟 Web Audio，暫停預覽與無聲組合保持關閉。多軌音訊路由或瀏覽器自動播放規則變更時重訪。
+- 採用 #7658（`7164b5ae5`；上游 `ccdcf6710`）。預覽收到播放請求且組合有符合路由條件的音軌時，才開啟 Web Audio，即使音軌在稍後才開始。上游先啟動時鐘再同步開啟 context。Fork 在首次播放啟動時鐘前開啟 context，避免裝置初始化消耗片頭音訊。多軌音訊路由或瀏覽器自動播放規則變更時重訪。
 
 - 延後 #7659（`b8f630c64`）。`packages/core/src/runtime/init.ts::refreshTransportClockSource` 等待音訊時固定時間來源，保留播放狀態，並無上游暫停時鐘的 `bufferingFor`。若引入媒體等待狀態或能重現第二輪循環停止，以場景重載及持續播放的紅綠測試重訪。
 
