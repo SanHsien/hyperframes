@@ -281,6 +281,6 @@ CLI 的 `colorGradingShaderStages.browser` 與 `chromeOrphans.process` 在這台
 - #7700（fork `2c7139357`，上游 `3ce9ebeaf`，2026-12-03）。`packages/lint/src/project.ts::lintDuplicateAudioTracks` 說明同軌重疊影響 Studio 排版，移軌不改混音。
 - #7583（fork `20cca9560`，上游 `062515bfa`，2026-12-03）。`Menu.tsx::floatingMotion` 將 transition 對準實際變動的 CSS scale。
 
-- #7608／#7735 驗收對照（fork `FORK_SHA_J4`，上游 `213f7c538`／`e21e64f6a`，2026-12-03）。基準 `919801c1c` 重現八個 Init 媒體案例、一個 Capture 本機路徑案例及七個素材改名案例失敗。字幕回歸在目前分支完整通過，基準的同一測試在測試本體逾時，原審查的關閉逾時原因未確認。
+- #7608／#7735 驗收對照（fork `230800377`，上游 `213f7c538`／`e21e64f6a`，2026-12-03）。基準 `919801c1c` 重現八個 Init 媒體案例、一個 Capture 本機路徑案例及七個素材改名案例失敗。字幕回歸在目前分支完整通過，基準的同一測試在測試本體逾時，原審查的關閉逾時原因未確認。
 
-- #7708／#7729／#7732（fork `FORK_SHA_J5`，上游 `58ef24c6d`／`fe8d93056`／`43132411c`，2026-12-03）。發版仍拒絕，待 fork 採用上游同一條 npm 版本線或發佈自有 npm 套件時重訪。
+- #7708／#7729／#7732（fork `230800377`，上游 `58ef24c6d`／`fe8d93056`／`43132411c`，2026-12-03）。發版仍拒絕，待 fork 採用上游同一條 npm 版本線或發佈自有 npm 套件時重訪。
