@@ -254,6 +254,9 @@ describe("capture command — vision control", () => {
     ["2m", 120_000],
     ["45000", 45_000],
     [undefined, 120_000],
+    ["0", 0],
+    ["2147483647", 2_147_483_647],
+    ["2147483648", 120_000],
   ])("passes --timeout %s into capture as %i ms", async (timeout, expectedMs) => {
     vi.spyOn(console, "log").mockImplementation(() => {});
     await captureCommand.run!({
