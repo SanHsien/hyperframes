@@ -86,11 +86,13 @@ unknown installer — you get a notice instead:
 Both stay silent in CI and non-TTY shells. `HYPERFRAMES_NO_UPDATE_CHECK=1` turns
 off the check, the install, and the notice.
 
+An unknown flag error lists the command's declared long flags. Use `--help` for their descriptions and aliases.
+
 ## Create a project
 
 ### `init`
 
-Scaffold a new composition project from an example.
+Scaffold a new composition project from an example. The printed next steps quote the project path for PowerShell on Windows and a POSIX shell elsewhere.
 
 The destination may already contain `hyperframes.json` and the audio or video passed to
 `--audio` or `--video`. Other files still prevent non-interactive scaffolding. In-folder
@@ -215,6 +217,8 @@ what stays on your machine: [How catalog search works](/developers/catalog-searc
 
 Pull a real website into a working folder an agent can build from.
 
+Invalid duration text or a timeout above 2,147,483,647 ms warns and uses the command default.
+
 A transient Chrome screenshot refusal gets one retry. A second refusal reports the first
 error and names the missing screenshot while keeping the other captures.
 
@@ -309,7 +313,7 @@ thin with counts on it was cut short.
 | Flag                | Description                                                                                                                                       |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--output, -o`      | Output directory. Default `./capture`, then `./capture-2/`, `./capture-3/`, … if that name is taken.                                               |
-| `--timeout`         | Page load timeout in ms (default 120000)                                                                                                          |
+| `--timeout`         | Page load timeout in ms or a duration such as `30s` or `2m` (default 120000)                                                                                                          |
 | `--capture-budget`  | Budget in ms for everything after the page loads (default 120000). Cooperative — it stops new work, but cannot interrupt work already running.     |
 | `--skip-assets`     | Do not download images and SVGs                                                                                                                   |
 | `--skip-vision`     | Do not run AI image captioning                                                                                                                    |
@@ -1181,7 +1185,7 @@ explains each rule.
 ### `check`
 
 The browser gate. Everything the old `validate` → `inspect` → `snapshot` loop
-did, in one command and one browser session.
+did, in one command and one browser session. Layout findings identify the authored video when color grading uses a canvas for display. The browser's WebGL ReadPixels stall notices are omitted from runtime findings.
 
 ```bash
 npx hyperframes check [dir]
@@ -1515,7 +1519,7 @@ npx hyperframes grade-compare --for frame.png --luts warm.cube,cool.cube
 | `--project`                    | Base directory for relative paths                        |
 | `--out`                        | Output PNG (default `<project>/grade-compare.png`)       |
 | `--baseline` / `--no-baseline` | Include the ungraded frame as an `original` cell (on)    |
-| `--timeout`                    | Render-ready timeout (default 5000 ms)                   |
+| `--timeout`                    | Render-ready timeout in ms or a duration such as `30s` (default 5000 ms) |
 | `--json`                       | Machine-readable results                                 |
 
 ### Deprecated: `validate`, `inspect`, and `layout`
@@ -1661,6 +1665,7 @@ it, undoing the newer entries too.
 ### `render`
 
 Render a composition to MP4, WebM, MOV, GIF, or an RGBA PNG sequence.
+The terminal summary shows the requested quality preset and a CRF or bitrate for supported video formats when specified by the preset or flags.
 
 All capture modes disable LCD subpixel text rendering to avoid ClearType colour
 fringes on Windows glyph edges.
@@ -1777,6 +1782,8 @@ cloud credentials and API keys, stay with the CLI. If your Chrome needs a
 variable that is not passed through, list its name in
 `HYPERFRAMES_CHROME_ENV_PASSTHROUGH`, separated by commas, for example
 `HYPERFRAMES_CHROME_ENV_PASSTHROUGH=KRB5CCNAME,RADV_PERFTEST`.
+
+An unrecognized render capture error has failure kind `unknown`. Known browser resource exhaustion is transient and remains subject to the bounded retry policy.
 
 #### When a render times out
 

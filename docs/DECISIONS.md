@@ -1720,3 +1720,57 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 - 延後 #7679（`f7b49f120`）。`packages/core/src/runtime/init.ts::preloadNearPlayhead` 已對離開窗口且曾預載的單一 `src` 呼叫 `releaseMedia`；本線仍保留 `<source>` 與瀏覽器啟動的載入。待用 Chromium 重現解析器延遲載入後保留解碼器，並驗證 WebKit、音訊及回拖預載後重訪。
 
 - 採用 #7684（`92816ed56`）。`packages/core/src/runtime/init.ts::onMediaLoadedMetadataForPlayhead` 只同步重載的媒體及其可見性，保留全片掃描的游標。長場景回歸覆蓋重載後的時間與其他元素的解析次數；若中繼資料使其他片段的時間範圍變更，以共用時間軸案例重訪。
+
+## 2026-12-03：第 7 批
+
+已記錄固定範圍第 151–175 筆的裁決，25/25，上游水位維持原值。本批無依賴更新提交。
+
+- 部分採用 #7608（`213f7c538`）。`init.ts` 的四行後續指令以 PowerShell 字面路徑或 POSIX 單引號處理專案名稱，含空格、括號及 `$` 的命令輸出先失敗再通過。`desktopApp.ts::shownDir` 的原生應用程式提示，待辨識使用者 shell 及驗證引數後重訪。
+
+- 部分採用 #7731（`b5e9bc689`）。`atomicFile.ts::replaceFileAtomically` 寫暫存檔前檢查原檔唯讀位元，`registerFileRoutes` 的檔案變更回覆 403。原版會建立暫存檔，Windows 元素刪除回覆 500。`blobStore.ts::cloneOrCopy` 的歷史復原待驗證與回滾、連結目標及並行寫入。
+
+- 延後 #7687（`798c241e4`）。`packages/core/src/browserMarker.ts::withHyperframesBrowserMarker` 與 `packages/cli/src/warmCheckClient.ts` 現有程序標記負責識別本工具。新增呼叫端標籤前，須在 Windows 並行驗證兩個呼叫端、共用暖服務及現有孤兒清理的所有權範圍。
+
+- 採用 #7715（`50c21c355`）。`capture.ts` 與 `grade-compare.ts::parseGradeCompareArgs` 共用時間單位解析，保留原預設值，超過計時器上限時回到預設。調整計時器或 JSON 旗標錯誤契約時重訪。
+
+- 採用 #7682（`49623307c`）。`audioFxAutomation.ts::cancelParamLane` 以當下值保留包絡，取消整條排程，避免走 Chromium 不穩定的原生 hold。若底層 AudioParam 行為改變，再用重新排程、變速與移除效果驗證。
+
+- 延後 #7686（`cb072eb04`）。`sourcePatcher.ts::findTagByTarget` 與 `timelineEditingHelpers.ts::patchTimelineChangesInSource` 仍使用寫入目標及其回退條件。待核對預覽與來源採用相同的 ID 產生方式，以及可重現舊 ID、有同名元素或批次中插入元素時，不會寫到其他片段。
+
+- 採用 #7689（`c66a43096`）。`build-copy.mjs::main` 移除已退役的 `gsap` 技能，保留其餘打包項目。技能目錄再調整時重驗清單。
+
+- 採用 #7699（`08e11cb56`）。`layout-audit.browser.js::uniqueSelectorFor` 使用色彩分級 canvas 對應的原始影片，保留位置量測。代理元素對應改變時重驗。
+
+- 採用 #7697（`2f31cc14b`）。`render/present.ts::presentRenderSummary` 顯示請求的預設名稱及適用輸出格式的 CRF 或位元率。GIF 與 PNG 序列只列預設名稱，無效的繼承名稱會先被拒絕。新增編碼模式或品質映射改變時重訪。
+
+- 部分採用 #7730（`ff9c3b761`）。`captureFailure.ts::classifyCaptureFailure` 將未分類錯誤標記為 unknown，辨識磁碟滿與瀏覽器資源不足。暫不將所有 runtime 未就緒視為暫時問題，待驗證慢啟動及永久未就緒的重試行為。
+
+- 延後 #7733（`c31e7dd08`）。`packages/cli/src/utils/craftAudit.ts::trackBlocks` 以畫面中的區塊識別碼追蹤。上游用相同文字與區域合併，也可能合併重疊或跨來源的獨立元素。待驗證相鄰分割片段、同時重疊的同文區塊及空白間隔，並確認取樣量上限。
+
+- 部分採用 #7736（`35d145157`）。`checkBrowser.ts::wireRuntimeListeners` 只排除 Chrome 的 WebGL ReadPixels stall 訊息，保留其他瀏覽器警告。Chrome 改變訊息或可由來源精確歸因時重訪。
+
+- 採用 #7735（`e21e64f6a`）。`caption-highlight.html` 與 demo 將底色淡入限制在單字長度內，本機 Chromium 驗證 40 ms 短詞。更新 GSAP 或字幕時間軸時重驗。
+
+- 部分採用 #7740（`88beb282f`）。`reject-unknown-flags.ts::assertKnownFlags` 列出宣告的長旗標，保留 fork 的全域 `--json` 與失敗處理。導入上游命令路徑或建議機制時重訪。
+
+- 採用 #7700（`3ce9ebeaf`）。`packages/lint/src/project.ts::lintDuplicateAudioTracks` 說明同軌重疊影響 Studio 排版，移軌不改混音。軌道開始影響混音時重訪。
+
+- 採用 #7583（`062515bfa`）。`Menu.tsx::floatingMotion` 將 transition 對準實際變動的 CSS scale。切換 UI 動態樣式或 CSS 屬性時重驗。
+
+- 延後 #7651（`f207f612f`）。`packages/studio/src/player/lib/thumbnailVideoDecoder.ts::decodeMissingFrames` 的 `CanvasSink` 保留比例與旋轉。上游快速分支的 `contain` 將原始長寬直接縮至目標尺寸。等 4K trace 量到主執行緒阻塞，且測過比例、旋轉、翻轉及縮圖失敗回復後重訪。
+
+- 延後 #7702（`0f008f941`）。`packages/cli/src/warmCheckClient.ts` 仍匯入 `warmCheckProtocol.ts::WARM_IDLE_MS`。採用 #7687 並將參數組裝移入協定模組後再縮小可見性。
+
+- 延後 #7714（`690b07e45`）。`packages/studio/src/components/StudioToast.tsx::StudioToast` 保留手動關閉與現有 feedback 排版。若採用中央提示設計，先驗收連續通知、減少動態效果、鍵盤關閉及與回饋面板的堆疊。
+
+- 採用 #7716（`3e69d0dff`）。`packages/cli/src/docs/rendering.md` 的格式與 `render/plan.ts::RENDER_FORMATS` 相符，24-worker 上限對照 `parallelCoordinator.ts::ABSOLUTE_MAX_WORKERS`。新增格式或調整上限時重驗。
+
+- 延後 #7723（`2f0ade181`）。`packages/core/src/runtime/mediaProxy.ts::makeCopy` 目前保留原素材至副本可用。上游將來源提前移除。先驗證副本慢於擷取等待上限、生成失敗或品質切換中重載時，原音畫與首幀仍會恢復。
+
+- 延後 #7734（`32f562bbd`）。`packages/core/src/projectRule.ts::isHyperframesProject` 與 `projects.ts` 已有專案辨識，上游新增函式在這筆沒有產品呼叫端。待有實際 step 呼叫者並釐清 `index.html` 必須為檔案的入口契約再採用。
+
+- 拒絕 #7708（`58ef24c6d`）。上游 v0.9.44 的發版清冊調整套件及外掛版號。保留 `packages/cli/package.json::version` 及 `.github/workflows/publish.yml` 的母庫發布閘門，整體版本對齊時重訪。
+
+- 拒絕 #7729（`fe8d93056`）。上游 v0.9.45 的發版清冊調整套件及外掛版號。保留 `packages/cli/package.json::version` 及 `.github/workflows/publish.yml` 的母庫發布閘門，整體版本對齊時重訪。
+
+- 拒絕 #7732（`43132411c`）。上游 v0.9.46 的發版清冊調整套件及外掛版號。保留 `packages/cli/package.json::version` 及 `.github/workflows/publish.yml` 的母庫發布閘門，整體版本對齊時重訪。
