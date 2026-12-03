@@ -2803,6 +2803,12 @@ function heldFileAnswer(c: RouteContext, error: unknown) {
 }
 
 export function registerFileRoutes(api: Hono, adapter: StudioApiAdapter): void {
+  api.use("/projects/:id/file-mutations/*", async (c, next) => {
+    await next();
+    const held = c.error ? heldFileAnswer(c, c.error) : null;
+    if (held) c.res = held;
+  });
+
   // ── Read ──
 
   api.get("/projects/:id/files/*", async (c) => {

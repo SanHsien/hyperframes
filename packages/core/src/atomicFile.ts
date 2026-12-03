@@ -47,6 +47,10 @@ export function replaceFileAtomically(
   mode?: number,
   operations: SiblingFileSystem & Pick<typeof fs, "renameSync"> = fs,
 ): void {
+  const destination = fs.lstatSync(filePath, { throwIfNoEntry: false });
+  if (destination?.isFile() && (destination.mode & 0o222) === 0) {
+    throw Object.assign(new Error(`File is read-only: ${filePath}`), { code: "EACCES" });
+  }
   traceWrite(filePath, content);
   // Node fs.rename uses libuv uv_fs_rename; win32 calls MoveFileExW with MOVEFILE_REPLACE_EXISTING.
   publishSibling(filePath, content, mode, operations, (tempPath) =>

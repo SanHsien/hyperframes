@@ -60,6 +60,24 @@ describe("replaceFileAtomically", () => {
     },
   );
 
+  it.skipIf(process.getuid?.() === 0)("refuses a read-only file before writing a sibling", () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomic-file-test-"));
+    dirs.push(dir);
+    const file = join(dir, "readonly.html");
+    writeFileSync(file, "kept");
+    fs.chmodSync(file, 0o444);
+    const write = vi.fn(fs.writeFileSync);
+    try {
+      expect(() =>
+        replaceFileAtomically(file, "changed", undefined, { ...fs, writeFileSync: write }),
+      ).toThrow(expect.objectContaining({ code: expect.stringMatching(/^(EACCES|EPERM)$/) }));
+      expect(write).not.toHaveBeenCalled();
+      expect(readFileSync(file, "utf-8")).toBe("kept");
+    } finally {
+      fs.chmodSync(file, 0o644);
+    }
+  });
+
   it("writes the sibling completely before replacing the project file", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomic-file-test-"));
     dirs.push(dir);
