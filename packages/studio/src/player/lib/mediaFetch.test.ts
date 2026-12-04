@@ -120,30 +120,23 @@ describe("mediaUrlSourceOptions", () => {
     expect(failure.retries).toBe(0);
   });
 
-  // mediabunny rethrows a failed read-ahead nobody awaits "so it doesn't get swallowed": that copy is typed too.
-  it("fails a real mediabunny read, and its unawaited read-ahead, with the typed error", async () => {
+  it("fails a real mediabunny read with the typed error without leaking a read-ahead rejection", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 404 })));
     const mb = await import("mediabunny");
-    const runnerListeners = process.listeners("unhandledRejection");
-    const unhandled: unknown[] = [];
-    process.removeAllListeners("unhandledRejection");
-    process.on("unhandledRejection", (reason) => unhandled.push(reason));
+    const input = new mb.Input({
+      source: new mb.UrlSource(URL_WITH_PATH, mediaUrlSourceOptions("probe")),
+      formats: mb.ALL_FORMATS,
+    });
     try {
-      const input = new mb.Input({
-        source: new mb.UrlSource(URL_WITH_PATH, mediaUrlSourceOptions("probe")),
-        formats: mb.ALL_FORMATS,
+      await expect(input.getDurationFromMetadata()).rejects.toMatchObject({
+        name: "MediaFetchError",
+        status: 404,
+        retries: 0,
       });
-      const error = await input.getDurationFromMetadata().catch((e: unknown) => e);
-      input.dispose();
-      await new Promise(setImmediate);
-
-      expect(error).toMatchObject({ name: "MediaFetchError", status: 404, retries: 0 });
-      expect(unhandled.length).toBeGreaterThan(0);
-      for (const reason of unhandled) expect(reason).toBeInstanceOf(MediaFetchError);
     } finally {
-      process.removeAllListeners("unhandledRejection");
-      for (const listener of runnerListeners) process.on("unhandledRejection", listener);
+      input.dispose();
     }
+    await new Promise(setImmediate);
   });
 });
 
