@@ -276,6 +276,9 @@ CLI 的 `colorGradingShaderStages.browser` 與 `chromeOrphans.process` 在這台
 - #7731 N1（fork `b71b6dca1`，上游 `b5e9bc689`，2026-12-04）。素材改名先比對 NFC 路徑名稱，依逐層目錄探測決定大小寫折疊。Windows 硬連結回歸確認 `/spare.html` 保留。
 - #7731 N2（fork `b71b6dca1`，上游 `b5e9bc689`，2026-12-04）。缺少裝置或 inode 資訊、inode 為 0 時退回名稱比對。注入 EIO 後仍回 500，保留原檔並清除已寫入的暫存檔。
 - #7731 N3（fork `b71b6dca1`，上游 `b5e9bc689`，2026-12-04）。`srcset` 與 CSS `url()` 保留原始 Unicode，並按 URL 與各自語法編碼分隔符。
+- #7731 P1（fork `6aef20975`，上游 `b5e9bc689`，2026-12-04）。逐層探測目錄的 Unicode 正規化規則。NFC 與 NFD 分別為獨立硬連結時，只更新搬移項目的引用。
+- #7731 P2（fork `6aef20975`，上游 `b5e9bc689`，2026-12-04）。連續兩次改名後，`srcset` 與無引號 CSS `url()` 保留原始 Unicode，並依語法編碼分隔符。
+- #7731 P3（fork `6aef20975`，上游 `b5e9bc689`，2026-12-04）。直接攔截 `statSync` 匯出，確認三種識別缺失的測試注入皆生效。EIO 案例確認暫存檔曾建立，回 500 後原檔保留且暫存已清。
 - #7731（fork `de70a0bb1`，上游 `b5e9bc689`，2026-12-03）。素材改名前先準備全部引用的暫存檔。第二個目錄從一開始拒絕建立暫存檔時，回 403，清理已建立的暫存檔，原素材與兩份引用維持原狀。
 - #7731 延後項目（fork `de70a0bb1`，上游 `b5e9bc689`，2026-12-03）。`files.ts` 的遞迴刪除待有跨平台目錄預檢。`projectHistory.ts::writeAs` 的跨程序權限競態待有鎖定與回復測試。`files.ts::moveWithReferences` 搬移後若替換引用失敗，可能只更新部分檔案，待有跨平台回復機制及替換失敗測試時重訪。
 - #7715（fork `220d5e8c1`、`af9d7f69d`，上游 `50c21c355`，2026-12-03）。Capture 的零值停用導航計時，正值上限為 2,147,483,647 ms。Grade Compare 的零值維持使用預設。
