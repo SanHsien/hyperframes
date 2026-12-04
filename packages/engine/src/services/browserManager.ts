@@ -928,6 +928,8 @@ async function launchInsideSandbox(
   }
 }
 
+const renderNetworkCleanup = new WeakMap<Browser, Promise<void>>();
+
 async function openRenderBrowserNetwork(pageServerOrigin: string | undefined) {
   const reported = new Set<string>();
   const proxy = await startCaptureProxy(null, (hostClass) => {
@@ -940,6 +942,7 @@ async function openRenderBrowserNetwork(pageServerOrigin: string | undefined) {
     return {
       args: browserProxyArgs(proxy.url, pageServerOrigin),
       userDataDir,
+      stopProxy: proxy.close,
       async close() {
         try {
           await proxy.close();
@@ -951,6 +954,30 @@ async function openRenderBrowserNetwork(pageServerOrigin: string | undefined) {
   } catch (error) {
     await proxy.close();
     throw error;
+  }
+}
+
+function bindRenderBrowserNetwork(
+  browser: Browser,
+  network: Awaited<ReturnType<typeof openRenderBrowserNetwork>>,
+): void {
+  const child = browser.process();
+  const exited =
+    child && child.exitCode === null && child.signalCode === null
+      ? new Promise<void>((resolve) => child.once("exit", () => resolve()))
+      : Promise.resolve();
+  // CDP disconnects before Windows releases Chrome's profile files.
+  const cleanup = exited.then(() => network.close()).catch(() => {});
+  renderNetworkCleanup.set(browser, cleanup);
+  browser.once("disconnected", () => void network.stopProxy().catch(() => {}));
+}
+
+async function closeRenderBrowser(browser: Browser): Promise<void> {
+  try {
+    await browser.close();
+  } finally {
+    const cleanup = renderNetworkCleanup.get(browser);
+    if (cleanup) await settleWithin(cleanup, 6_000);
   }
 }
 
@@ -1037,9 +1064,7 @@ async function launchBrowser(
       }
     }
 
-    if (network) {
-      browser.once("disconnected", () => void network.close().catch(() => {}));
-    }
+    if (network) bindRenderBrowserNetwork(browser, network);
     return { browser, captureMode };
   } catch (error) {
     await browser?.close().catch(() => {});
@@ -1075,7 +1100,7 @@ function forceCloseBrowserProcess(browser: Browser): void {
 
 const browserLeasePool = new BrowserLeasePool({
   launch: launchBrowser,
-  close: async (browser) => browser.close(),
+  close: closeRenderBrowser,
   forceClose: forceCloseBrowserProcess,
 });
 

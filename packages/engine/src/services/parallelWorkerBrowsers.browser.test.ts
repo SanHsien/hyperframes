@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { createServer, type ServerResponse } from "node:http";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { acquireBrowser, drainBrowserPool, resolveHeadlessShellPath } from "./browserManager.js";
@@ -53,6 +54,7 @@ describe.skipIf(!hasBrowser)("parallel worker browsers", () => {
         forceScreenshot: true,
         pageServerUrl: origin,
       });
+      let profile: string | undefined;
       try {
         const page = await lease.browser.newPage();
         await page.goto(`${origin}/worker`);
@@ -64,10 +66,15 @@ describe.skipIf(!hasBrowser)("parallel worker browsers", () => {
         );
         expect(args).toContain(`--proxy-bypass-list=<-loopback>;${origin}`);
         expect(args).toContain("--disable-quic");
+        profile = args
+          .find((arg) => arg.startsWith("--user-data-dir="))
+          ?.slice("--user-data-dir=".length);
+        expect(profile).toBeTruthy();
         await session.detach();
       } finally {
         await lease.release();
       }
+      expect(existsSync(profile!)).toBe(false);
     } finally {
       vi.unstubAllEnvs();
     }
