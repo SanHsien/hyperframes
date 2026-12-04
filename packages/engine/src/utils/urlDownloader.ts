@@ -24,6 +24,7 @@ import { cannotHardLink, createStagingDir } from "@hyperframes/core/atomic-file"
 import { renameWithRetry } from "@hyperframes/core/rename-retry";
 import { playlistLeavesItsFolder } from "./notMediaPayload.js";
 import { NonPublicHostError, publicRequest } from "../services/publicNetwork/publicNetwork.js";
+import { resolveRestrictPageNetwork } from "../config.js";
 
 const inFlightDownloads = new Map<string, Promise<string>>();
 const signalScopes = new WeakMap<AbortSignal, number>();
@@ -157,6 +158,13 @@ function classifyHttpFailure(status: number): UrlDownloadError {
 
 function classifyDownloadFailure(error: unknown): UrlDownloadError {
   if (error instanceof UrlDownloadError) return error;
+  if (error instanceof NonPublicHostError) {
+    return new UrlDownloadError(
+      "http_rejected",
+      false,
+      `Non-public download address (${error.hostClass})`,
+    );
+  }
   let current: unknown = error;
   // Undici often wraps a mid-body socket failure as `TypeError: terminated`
   // with the actionable `UND_ERR_*` code on `cause`.
@@ -511,10 +519,12 @@ function resolveRedirectUrl(response: Response, currentUrl: string, redirects: n
 
 type DownloadTransport = (url: string, init: RequestInit) => Promise<Response>;
 
+const directPublicRequest: DownloadTransport = (url, init) => publicRequest(url, init, null);
+
 async function fetchWithValidatedRedirects(
   initialUrl: string,
   signal: AbortSignal,
-  request: DownloadTransport = fetch,
+  request: DownloadTransport = resolveRestrictPageNetwork() ? directPublicRequest : fetch,
 ): Promise<{ response: Response; finalUrl: string }> {
   let currentUrl = initialUrl;
   for (let redirects = 0; ; redirects += 1) {
@@ -579,13 +589,6 @@ function boundedHttpsFailure(
       "timeout",
       true,
       `Download timeout after ${(options.timeoutMs ?? 15_000) / 1000}s`,
-    );
-  }
-  if (error instanceof NonPublicHostError) {
-    return new UrlDownloadError(
-      "http_rejected",
-      false,
-      `Non-public download address (${error.hostClass})`,
     );
   }
   return classifyDownloadFailure(error);
@@ -671,11 +674,7 @@ export function fetchPublicHttpsBytes(
   url: string,
   options: PublicHttpsTextOptions,
 ): Promise<Uint8Array> {
-  return fetchBoundedHttps(
-    url,
-    options,
-    byteTransportForTests ?? ((target, init) => publicRequest(target, init, null)),
-  );
+  return fetchBoundedHttps(url, options, byteTransportForTests ?? directPublicRequest);
 }
 
 interface PartialIntegrity {

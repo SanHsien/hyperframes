@@ -11,7 +11,9 @@ import {
   pixelFormatHasAlpha,
   videoStreamHasAlpha,
 } from "@hyperframes/parsers/media-alpha";
-import { urlInputArgs } from "./urlInput.js";
+import { urlInputArgs, withMediaProxy } from "./urlInput.js";
+import { resolveRestrictPageNetwork } from "../config.js";
+import { fetchPublicHttpsText } from "./urlDownloader.js";
 import { decodableAudioStream, misstatesPcmByteRate } from "@hyperframes/parsers/media-streams";
 import { runFfmpeg } from "./runFfmpeg.js";
 import { FFPROBE_PATH_ENV, getFfprobeBinary } from "./ffmpegBinaries.js";
@@ -73,7 +75,6 @@ export async function runFfprobe(
     throw new Error('[FFmpeg] Refusing to probe "-": stdin is not a supported input path.');
   }
 
-  const command = getFfprobeBinary();
   const args = [
     "-v",
     "error",
@@ -82,12 +83,26 @@ export async function runFfprobe(
     "--",
     filePath,
   ];
-  const proc = spawn(command, args, {
+  return withMediaProxy(args, (env) =>
+    readFfprobeProcess(filePath, args, signal, stdoutOptions, env),
+  );
+}
+
+async function readFfprobeProcess(
+  filePath: string,
+  args: string[],
+  signal: AbortSignal | undefined,
+  stdoutOptions: { retainTail?: boolean; maxChars?: number } | undefined,
+  env: NodeJS.ProcessEnv | undefined,
+): Promise<string> {
+  if (env) signal?.throwIfAborted();
+  const proc = spawn(getFfprobeBinary(), args, {
     // Nothing is ever written to the child's stdin; leaving it as a pipe is
     // what lets a stdin-reading invocation block indefinitely.
     stdio: ["ignore", "pipe", "pipe"],
     // See runFfmpeg.ts: keeps a console window off the user's desktop on Windows.
     windowsHide: true,
+    ...(env && { env }),
   });
   trackChildProcess(proc);
   // Decoded through StringDecoder rather than per-chunk toString(): a
@@ -444,6 +459,17 @@ interface StoredProbeFacts {
 
 const storedFacts = new Map<string, Promise<StoredProbeFacts | null>>();
 
+async function readProbeFactsText(url: string): Promise<string | null> {
+  if (resolveRestrictPageNetwork()) {
+    return fetchPublicHttpsText(url, {
+      timeoutMs: 10_000,
+      maxBytes: FFPROBE_STDOUT_MAX_CHARS,
+    });
+  }
+  const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+  return response.ok ? response.text() : null;
+}
+
 /** The facts stored for a declared URL, fetched once; null when there are none or they cannot be read. */
 function readStoredFacts(filePath: string): Promise<StoredProbeFacts | null> | undefined {
   if (!/^https?:\/\//i.test(filePath)) return undefined;
@@ -453,9 +479,9 @@ function readStoredFacts(filePath: string): Promise<StoredProbeFacts | null> | u
   if (!facts) {
     facts = (async () => {
       try {
-        const response = await fetch(factsUrl, { signal: AbortSignal.timeout(10_000) });
-        if (!response.ok) return null;
-        const parsed = JSON.parse(await response.text()) as StoredProbeFacts;
+        const text = await readProbeFactsText(factsUrl);
+        if (text === null) return null;
+        const parsed = JSON.parse(text) as StoredProbeFacts;
         return Array.isArray(parsed.ffprobe?.streams) ? parsed : null;
       } catch {
         return null;

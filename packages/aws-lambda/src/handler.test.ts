@@ -255,6 +255,27 @@ describe("unwrapEvent", () => {
 });
 
 describe("handler dispatch", () => {
+  it.each([
+    [undefined, "true"],
+    ["false", "false"],
+  ])(
+    "defaults restricted networking and respects an explicit setting (%s)",
+    async (setting, expected) => {
+      const previous = process.env.PRODUCER_RESTRICT_PAGE_NETWORK;
+      const set = (value: string | undefined) => {
+        if (value === undefined) delete process.env.PRODUCER_RESTRICT_PAGE_NETWORK;
+        else process.env.PRODUCER_RESTRICT_PAGE_NETWORK = value;
+      };
+      try {
+        set(setting);
+        await handleEvent({ Action: "warm" }, { skipChromeResolution: true });
+        expect(process.env.PRODUCER_RESTRICT_PAGE_NETWORK).toBe(expected);
+      } finally {
+        set(previous);
+      }
+    },
+  );
+
   it("answers a warm event without touching S3 or the project", async () => {
     const s3 = new FakeS3Client();
     expect(

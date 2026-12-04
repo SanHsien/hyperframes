@@ -9,6 +9,7 @@
 import { spawn, type ChildProcess } from "child_process";
 import { getFfmpegBinary } from "./ffmpegBinaries.js";
 import { trackChildProcess } from "./processTracker.js";
+import { withMediaProxy } from "./urlInput.js";
 import {
   ManagedChildProcess,
   type ManagedChildProcessOutcome,
@@ -159,12 +160,12 @@ export function describeFfmpegFailure(
     : error;
 }
 
-function spawnFfmpeg(args: string[]): ChildProcess {
+function spawnFfmpeg(args: string[], env?: NodeJS.ProcessEnv): ChildProcess {
   // windowsHide: ffmpeg/ffprobe are console-subsystem binaries, so without
   // this Node opens a visible console window per spawn on Windows. A render
   // shells out dozens of times across parallel workers, which flashes a burst
   // of windows across the user's desktop. No-op on macOS and Linux.
-  const ffmpeg = spawn(getFfmpegBinary(), args, { windowsHide: true });
+  const ffmpeg = spawn(getFfmpegBinary(), args, { windowsHide: true, ...(env && { env }) });
   trackChildProcess(ffmpeg);
   return ffmpeg;
 }
@@ -201,6 +202,15 @@ const ABORTED_BEFORE_START: RunFfmpegResult = {
 
 export async function runFfmpeg(args: string[], opts?: RunFfmpegOptions): Promise<RunFfmpegResult> {
   if (opts?.signal?.aborted) return { ...ABORTED_BEFORE_START };
+  return withMediaProxy(args, (env) => runFfmpegProcess(args, opts, env));
+}
+
+async function runFfmpegProcess(
+  args: string[],
+  opts: RunFfmpegOptions | undefined,
+  env: NodeJS.ProcessEnv | undefined,
+): Promise<RunFfmpegResult> {
+  if (opts?.signal?.aborted) return { ...ABORTED_BEFORE_START };
   let framesWritten = 0;
   let secondsWritten = 0;
   const readStats = ffmpegStatsReader(({ frames = 0, seconds = 0 }) => {
@@ -209,7 +219,7 @@ export async function runFfmpeg(args: string[], opts?: RunFfmpegOptions): Promis
     secondsWritten = Math.max(seconds, secondsWritten);
     managed.markActivity();
   });
-  const managed = new ManagedChildProcess(spawnFfmpeg(args), {
+  const managed = new ManagedChildProcess(spawnFfmpeg(args, env), {
     signal: opts?.signal,
     inactivityTimeoutMs: opts?.timeout ?? DEFAULT_TIMEOUT,
     onStderr: (chunk) => {

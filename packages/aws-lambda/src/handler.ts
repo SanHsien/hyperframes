@@ -342,6 +342,9 @@ function summarizeEvent(
  */
 let runtimeEnvPrimed = false;
 function primeRuntimeEnv(): void {
+  if (!process.env.PRODUCER_RESTRICT_PAGE_NETWORK?.trim()) {
+    process.env.PRODUCER_RESTRICT_PAGE_NETWORK = "true";
+  }
   if (runtimeEnvPrimed) return;
   runtimeEnvPrimed = true;
   const taskRoot = process.env.LAMBDA_TASK_ROOT ?? "/var/task";

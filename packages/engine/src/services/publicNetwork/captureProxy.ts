@@ -192,15 +192,17 @@ async function forwardTunnel(
 export async function startCaptureProxy(
   upstream: UpstreamProxy | null = captureUpstreamProxy() ?? null,
   onBlockedHost?: (hostClass: RefusedHostClass) => void,
+  { httpsOnly = false }: { httpsOnly?: boolean } = {},
 ): Promise<{ url: string; close(): Promise<void> }> {
   const proxy = upstream ?? undefined;
   const onRefusal: OnRefusal = (error) => {
     if (onBlockedHost && error instanceof NonPublicHostError) onBlockedHost(error.hostClass);
   };
   const sockets = new Set<Socket>();
-  const server = createServer(
-    (incoming, response) => void forwardHttp(incoming, response, sockets, proxy, onRefusal),
-  );
+  const server = createServer((incoming, response) => {
+    if (httpsOnly) return refuse(response);
+    void forwardHttp(incoming, response, sockets, proxy, onRefusal);
+  });
   server.on("connection", (socket) => trackSocket(socket, sockets));
   server.on(
     "connect",

@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { VideoSourceExtractionError } from "../services/videoFrameExtractor.js";
-import { redactUrlQueriesInError, urlInputArgs } from "./urlInput.js";
+import { redactUrlQueriesInError, urlInputArgs, withMediaProxy } from "./urlInput.js";
+
+const proxy = vi.hoisted(() => ({ open: vi.fn(), close: vi.fn() }));
+vi.mock("../services/publicNetwork/captureProxy.js", () => ({ startCaptureProxy: proxy.open }));
 
 const signed =
   "https://bucket.s3.us-east-2.amazonaws.com/a/b?X-Amz-Credential=AKID&X-Amz-Signature=deadbeef";
@@ -40,10 +43,35 @@ describe("urlInputArgs", () => {
     (tool) => {
       vi.stubEnv("PRODUCER_RESTRICT_PAGE_NETWORK", "true");
       const args = urlInputArgs(signed, { tool, caBundles });
-      expect(args.slice(-2)).toEqual(["-protocol_whitelist", "https,tls,tcp"]);
-      expect(urlInputArgs("/plan/compiled/bg.mp4", { tool, caBundles: [] })).toEqual([]);
+      expect(args.slice(-2)).toEqual(["-protocol_whitelist", "https,tls,tcp,httpproxy"]);
+      expect(urlInputArgs("/plan/compiled/bg.mp4", { tool, caBundles: [] })).toEqual([
+        "-protocol_whitelist",
+        "file,crypto,data",
+      ]);
     },
   );
+
+  it("starts a direct public proxy for HTTPS, strips bypass settings, and closes on failure", async () => {
+    vi.stubEnv("PRODUCER_RESTRICT_PAGE_NETWORK", "true");
+    vi.stubEnv("NO_PROXY", "*");
+    vi.stubEnv("HTTP_PROXY", "http://example.com:8080");
+    proxy.open.mockResolvedValueOnce({ url: "http://127.0.0.1:12345", close: proxy.close });
+    const run = vi.fn(async (env?: NodeJS.ProcessEnv) => {
+      expect(env?.http_proxy).toBe("http://127.0.0.1:12345");
+      expect(Object.keys(env ?? {}).filter((key) => /^no_proxy$/i.test(key))).toEqual([]);
+      throw new Error("media process failed");
+    });
+    await expect(withMediaProxy(urlInputArgs(signed, { caBundles }), run)).rejects.toThrow(
+      "media process failed",
+    );
+    expect(proxy.open).toHaveBeenCalledWith(null, undefined, { httpsOnly: true });
+    expect(proxy.close).toHaveBeenCalledOnce();
+  });
+
+  it("refuses plain HTTP under the render service policy", () => {
+    vi.stubEnv("PRODUCER_RESTRICT_PAGE_NETWORK", "true");
+    expect(() => urlInputArgs("http://example.com/clip.mp4", { caBundles })).toThrow(/HTTPS/i);
+  });
 
   it("adds nothing for local paths and plain http", () => {
     expect(urlInputArgs("/plan/compiled/bg.mp4", { caBundles: [] })).toEqual([]);

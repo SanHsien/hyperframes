@@ -14,8 +14,8 @@ describe("capture proxy", () => {
     resolveAddress.mockReset();
   });
 
-  async function proxyGet(url: string): Promise<number> {
-    const proxy = await startCaptureProxy();
+  async function proxyGet(url: string, httpsOnly = false): Promise<number> {
+    const proxy = await startCaptureProxy(undefined, undefined, { httpsOnly });
     proxies.push(proxy);
     return new Promise((resolve, reject) => {
       const req = request(proxy.url, { path: url }, (res) => {
@@ -26,6 +26,11 @@ describe("capture proxy", () => {
       req.end();
     });
   }
+
+  it("refuses plain HTTP in HTTPS-only mode before lookup", async () => {
+    expect(await proxyGet("http://example.com/clip.mp4", true)).toBe(403);
+    expect(resolveAddress).not.toHaveBeenCalled();
+  });
 
   it("refuses a private target before opening an upstream connection", async () => {
     resolveAddress.mockRejectedValue(new Error("Private destination"));
