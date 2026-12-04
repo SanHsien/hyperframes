@@ -14,9 +14,16 @@ import {
   folderGone,
   isProjectRootMissing,
   isSafePath,
+  isVcsOrSecretPath,
   mkdirWithinProject,
   resolveWithinProject,
 } from "./safePath.js";
+
+it("classifies environment files and Git metadata separately from ordinary assets", () => {
+  expect(isVcsOrSecretPath(join("assets", "scene.mp4"))).toBe(false);
+  expect(isVcsOrSecretPath(join("project", ".ENV"))).toBe(true);
+  expect(isVcsOrSecretPath(join("project", ".git", "config"))).toBe(true);
+});
 
 const recased = (path: string) => join(dirname(path), basename(path).toUpperCase());
 

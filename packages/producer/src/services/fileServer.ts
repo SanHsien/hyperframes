@@ -29,6 +29,7 @@ import { Readable } from "node:stream";
 import { join, extname, resolve, sep } from "node:path";
 import { injectScriptsAtHeadStart, injectScriptsIntoHtml } from "@hyperframes/core/compiler";
 import { fpsToNumber, type Fps } from "@hyperframes/core";
+import { refusesPrivateServedFile } from "@hyperframes/core/safe-path";
 import { stripSdrPngColourTags } from "@hyperframes/core/compiler/png-colour-tags";
 import { getVerifiedHyperframeRuntimeSource } from "./hyperframeRuntimeLoader.js";
 import { getHfEarlyStub } from "../generated/hf-early-stub-inline.js";
@@ -876,6 +877,7 @@ export function createFileServer(options: FileServerOptions): Promise<FileServer
     for (const root of compiledDir ? [compiledDir, projectDir] : [projectDir]) {
       const candidate = join(root, relativePath);
       if (!isPathInside(candidate, root)) continue;
+      if (refusesPrivateServedFile(root, candidate)) continue;
       // The render created compiledDir, so only links in the project need checking.
       if (root !== compiledDir && refusesOutsideAsset(root, candidate)) continue;
       file = openRegularFile(candidate);

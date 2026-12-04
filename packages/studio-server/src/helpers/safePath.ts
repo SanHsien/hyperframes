@@ -1,6 +1,7 @@
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { lstatSync, readdirSync, type Dirent } from "node:fs";
 import {
+  isVcsOrSecretPath,
   mkdirWithinProject,
   realpath,
   resolveWithinProject as resolveInProject,
@@ -80,14 +81,10 @@ function withoutTrailingDotsOrSpaces(segment: string): string {
   return segment.slice(0, end);
 }
 
-// Git metadata and env files hold commands other tools run and secrets: no route reads or writes them.
-const isVcsOrSecretSegment = (segment: string): boolean =>
-  segment === ".git" || segment.startsWith(".env");
-
 /** For a project-relative path with `/` separators. */
 export function isPrivateProjectPath(relPath: string): boolean {
+  if (isVcsOrSecretPath(relPath)) return true;
   const segments = segmentsOf(relPath);
-  if (segments.some(isVcsOrSecretSegment)) return true;
   const path = segments.join("/");
   return (
     (path === ".hyperframes" || path.startsWith(".hyperframes/")) &&

@@ -27,6 +27,30 @@ function isMissingPath(path: string): boolean {
   }
 }
 
+export function isVcsOrSecretPath(path: string): boolean {
+  return path
+    .toLowerCase()
+    .split(/[\\/]/)
+    .some((segment) => {
+      const streamAt = segment.indexOf(":");
+      let end = streamAt < 0 ? segment.length : streamAt;
+      while (end > 0 && (segment[end - 1] === "." || segment[end - 1] === " ")) end--;
+      const name = segment.slice(0, end);
+      return name === ".git" || name.startsWith(".env");
+    });
+}
+
+/** Apply the file-serving policy to both the request spelling and the resolved file. */
+export function refusesPrivateServedFile(root: string, candidate: string): boolean {
+  if (isVcsOrSecretPath(relative(root, candidate))) return true;
+  try {
+    const resolved = realpath(candidate);
+    return isVcsOrSecretPath(relative(realpath(root), resolved));
+  } catch {
+    return !isMissingPath(candidate);
+  }
+}
+
 function pathRoot(path: string): string {
   // The Win32 parser treats the UNC namespace prefix as a root by itself.
   return parse(path.replace(/^\\\\[?.]\\UNC\\/i, "\\\\")).root.toLowerCase();
