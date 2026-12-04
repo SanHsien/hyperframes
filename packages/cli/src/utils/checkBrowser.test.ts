@@ -1075,11 +1075,16 @@ it("does not report Chrome's GPU stall notes for check's own pixel reads as the 
     "[.WebGL-0x2c84001d4800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
   );
   const ordinaryWarning = fakeConsoleMessage("warn", "Optional caption font was not loaded");
+  const otherDriverNote = fakeConsoleMessage(
+    "warn",
+    "[.WebGL-0x2c84001d4800]GL Driver Message (OpenGL, Performance, Other, High): Slow texture upload",
+  );
   page.on = vi.fn(
     (event: string, handler: (message: ReturnType<typeof fakeConsoleMessage>) => void) => {
       if (event === "console") {
         handler(stall);
         handler(ordinaryWarning);
+        handler(otherDriverNote);
       }
     },
   );
@@ -1094,7 +1099,7 @@ it("does not report Chrome's GPU stall notes for check's own pixel reads as the 
 
   expect(
     result.runtimeFindings.filter(({ code }) => code === "console_warning").map((f) => f.message),
-  ).toEqual([ordinaryWarning.text()]);
+  ).toEqual([ordinaryWarning.text(), otherDriverNote.text()]);
 });
 
 describe("collectSeekClock", () => {

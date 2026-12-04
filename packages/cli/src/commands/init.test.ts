@@ -7,6 +7,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -174,7 +175,7 @@ describe("hyperframes init flag rename", () => {
         { cwd: dir, env: { ...process.env, CDPATH: decoy }, encoding: "utf-8" },
       );
       expect(result.status, result.error?.message ?? result.stderr).toBe(0);
-      expect(result.stdout.trim()).toBe(target);
+      expect(realpathSync.native(result.stdout.trim())).toBe(realpathSync.native(target));
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

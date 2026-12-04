@@ -70,7 +70,7 @@ function unknownFlagIn(tok: string, known: Set<string>): string | null {
 
 function unknownFlagMessage(flag: string, args: ArgsDef | undefined): string {
   const flags = Object.entries(args ?? {})
-    .filter(([, def]) => def?.type !== "positional")
+    .filter(([, def]) => def?.type !== "positional" && !(def && "hidden" in def && def.hidden))
     .map(([name]) => `--${kebabCase(name)}`);
   const hint = flags.length === 0 ? "" : ` Available flags: ${flags.join(", ")}.`;
   return `Unknown flag: ${flag}.${hint}`;

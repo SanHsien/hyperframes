@@ -38,8 +38,16 @@ describe("assertKnownFlags", () => {
     expect(ok([".", "--out", "out.mp4"])).toThrow(/Unknown flag: --out/);
   });
 
-  it("lists the command's declared long flags in an unknown-flag error", () => {
-    const scoped = { ...cmd, args: { ...cmd.args, path: { type: "positional" as const } } };
+  it("lists only visible long flags while accepting hidden compatibility flags", () => {
+    const scoped = {
+      ...cmd,
+      args: {
+        ...cmd.args,
+        path: { type: "positional" as const },
+        legacyOutput: { type: "boolean" as const, hidden: true },
+      },
+    };
+    expect(() => assertKnownFlags(scoped, ["--legacy-output"])).not.toThrow();
     expect(() => assertKnownFlags(scoped, ["--missing"])).toThrow(
       "Available flags: --output, --gif-loop, --docker, --workers.",
     );

@@ -884,6 +884,13 @@ export function checkComments(root, files, scope = { kind: "all" }) {
 
 export function generatedPaths(root, ref, paths) {
   if (paths.length === 0) return new Set();
+  const version = execFileSync("git", ["--version"], { cwd: root, encoding: "utf8" }).trim();
+  const match = /^git version (\d+)\.(\d+)/.exec(version);
+  if (match && (Number(match[1]) < 2 || (match[1] === "2" && Number(match[2]) < 40))) {
+    throw new Error(
+      `The comment check reads attributes at a ref with \`git check-attr --source\`, which needs git 2.40 or newer; found "${version}".`,
+    );
+  }
   const attributes = execFileSync(
     "git",
     ["check-attr", `--source=${ref}`, "-z", "--stdin", "linguist-generated"],
