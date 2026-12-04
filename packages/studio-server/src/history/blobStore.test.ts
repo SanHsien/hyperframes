@@ -62,8 +62,16 @@ describe("the history store on Windows, while another process briefly holds a fi
     const target = join(root, "index.html");
     writeFileSync(target, "<p>after</p>");
     let refused = 0;
+    let yielded = false;
     vi.mocked(fs.renameSync).mockImplementation((from, to) => {
-      if (refused++ < 2) throw busy();
+      if (refused++ === 0) {
+        queueMicrotask(() => {
+          yielded = true;
+        });
+        throw busy();
+      }
+      expect(yielded).toBe(true);
+      if (refused < 3) throw busy();
       return realRenameSync(from, to);
     });
 

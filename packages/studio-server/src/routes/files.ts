@@ -38,6 +38,7 @@ import {
   stageFileReplacement,
 } from "@hyperframes/core/atomic-file";
 import { renameWithRetry, retryWindowsHold } from "@hyperframes/core/rename-retry";
+import { removeScratch } from "@hyperframes/core/remove-scratch";
 import { generateWaveformCache } from "../helpers/waveform.js";
 import { validateUploadedMediaBuffer } from "../helpers/mediaValidation.js";
 import {
@@ -3016,6 +3017,101 @@ function writableFileAnswer(c: RouteContext, path: string) {
   }
 }
 
+interface FileWriteTarget {
+  project: { dir: string };
+  absPath: string;
+  filePath: string;
+}
+
+function finishFileWrite(
+  c: RouteContext,
+  target: FileWriteTarget,
+  body: Buffer,
+  backupPath: string | null = null,
+  overwrote?: Buffer,
+): Response {
+  const version = fileContentVersion(body);
+  const writeToken = createWriteToken(c.req.header("X-Hyperframes-Write-Token"));
+  recordFileWriteReceipt(target.absPath, { path: target.filePath, version, writeToken, overwrote });
+  c.header("ETag", version);
+  return c.json({
+    ok: true,
+    path: target.filePath,
+    version,
+    writeToken,
+    backupPath: backupPathForResponse(target.project.dir, backupPath),
+  });
+}
+
+function overwriteConflict(c: RouteContext, path: string, current?: Buffer): Response {
+  return c.json(
+    {
+      error: "file conflict",
+      path,
+      currentVersion: current ? fileContentVersion(current) : null,
+      currentContent: current?.toString("utf-8") ?? null,
+    },
+    409,
+  );
+}
+
+function readFileForOverwrite(path: string): { current: Buffer; mode: number } {
+  const fd = openSync(path, "r+");
+  try {
+    return { current: readFileSync(fd), mode: fstatSync(fd).mode };
+  } finally {
+    closeSync(fd);
+  }
+}
+
+async function overwriteProjectFile(
+  c: RouteContext,
+  target: FileWriteTarget,
+  body: Buffer,
+  expectedVersion: string | null,
+): Promise<Response> {
+  const { absPath, filePath, project } = target;
+  let backup: ReturnType<typeof snapshotBeforeWrite> | undefined;
+  let scratch: string | undefined;
+  try {
+    return await retryWindowsHold(() => {
+      if (!isSafePath(project.dir, absPath) || !isWritableProjectFile(project.dir, absPath)) {
+        return c.json({ error: "forbidden", why: "protected_path" }, 403);
+      }
+      const { current, mode } = readFileForOverwrite(absPath);
+      if (fileContentVersion(current) !== expectedVersion)
+        return overwriteConflict(c, filePath, current);
+      const refused = writableFileAnswer(c, absPath);
+      if (refused) return refused;
+      backup ??= snapshotBeforeWrite(project.dir, absPath);
+      if (backup.error) return c.json({ error: `backup failed: ${backup.error}` }, 500);
+      scratch ??= stageFileReplacement(absPath, body, mode);
+      // A successful rename and its receipt commit together without yielding.
+      renameSync(scratch, absPath);
+      return finishFileWrite(c, target, body, backup.backupPath, current);
+    });
+  } catch (error) {
+    const held = heldFileAnswer(c, error);
+    if (held) return held;
+    if ((error as NodeJS.ErrnoException | null)?.code === "ENOENT")
+      return overwriteConflict(c, filePath);
+    throw error;
+  } finally {
+    if (scratch) removeScratch(scratch);
+  }
+}
+
+const pendingOverwrites = new Map<string, Promise<Response>>();
+
+function enqueueOverwrite(path: string, task: () => Promise<Response>): Promise<Response> {
+  const previous = pendingOverwrites.get(path);
+  const current = previous ? previous.then(task, task) : task();
+  pendingOverwrites.set(path, current);
+  return current.finally(() => {
+    if (pendingOverwrites.get(path) === current) pendingOverwrites.delete(path);
+  });
+}
+
 export function registerFileRoutes(api: Hono, adapter: StudioApiAdapter): void {
   api.use("/projects/:id/file-mutations/*", async (c, next) => {
     await next();
@@ -3116,86 +3212,20 @@ export function registerFileRoutes(api: Hono, adapter: StudioApiAdapter): void {
       );
     }
 
-    let backup: ReturnType<typeof snapshotBeforeWrite> = { backupPath: null };
-    let overwrote: Buffer | undefined;
-    if (createOnly) {
-      ensureDir(res.project.dir, res.absPath);
-      try {
-        createFileAtomically(res.absPath, body);
-      } catch (error) {
-        if (!error || typeof error !== "object" || !("code" in error) || error.code !== "EEXIST") {
-          throw error;
-        }
-        const currentContent = readFileSync(res.absPath);
-        return c.json(
-          {
-            error: "file conflict",
-            path: res.filePath,
-            currentVersion: fileContentVersion(currentContent),
-            currentContent: currentContent.toString("utf-8"),
-          },
-          409,
-        );
-      }
-    } else {
-      let fd: number | null;
-      try {
-        fd = await retryWindowsHold(() => openSync(res.absPath, "r+"));
-      } catch (error) {
-        const held = heldFileAnswer(c, error);
-        if (held) return held;
-        if (!error || typeof error !== "object" || !("code" in error) || error.code !== "ENOENT") {
-          throw error;
-        }
-        return c.json(
-          {
-            error: "file conflict",
-            path: res.filePath,
-            currentVersion: null,
-            currentContent: null,
-          },
-          409,
-        );
-      }
-      try {
-        const currentContent = readFileSync(fd);
-        overwrote = currentContent;
-        const currentVersion = fileContentVersion(currentContent);
-        if (expectedVersion !== currentVersion) {
-          return c.json(
-            {
-              error: "file conflict",
-              path: res.filePath,
-              currentVersion,
-              currentContent: currentContent.toString("utf-8"),
-            },
-            409,
-          );
-        }
-        const refused = writableFileAnswer(c, res.absPath);
-        if (refused) return refused;
-        backup = snapshotBeforeWrite(res.project.dir, res.absPath);
-        if (backup.error) return c.json({ error: `backup failed: ${backup.error}` }, 500);
-        const mode = fstatSync(fd).mode;
-        closeSync(fd);
-        fd = null;
-        replaceFileAtomically(res.absPath, body, mode);
-      } finally {
-        if (fd !== null) closeSync(fd);
-      }
+    if (!createOnly) {
+      return enqueueOverwrite(res.absPath, () =>
+        overwriteProjectFile(c, res, body, expectedVersion),
+      );
     }
-    const version = fileContentVersion(body);
-    const writeToken = createWriteToken(c.req.header("X-Hyperframes-Write-Token"));
-    recordFileWriteReceipt(res.absPath, { path: res.filePath, version, writeToken, overwrote });
-    c.header("ETag", version);
 
-    return c.json({
-      ok: true,
-      path: res.filePath,
-      version,
-      writeToken,
-      backupPath: backupPathForResponse(res.project.dir, backup.backupPath),
-    });
+    ensureDir(res.project.dir, res.absPath);
+    try {
+      createFileAtomically(res.absPath, body);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException | null)?.code !== "EEXIST") throw error;
+      return overwriteConflict(c, res.filePath, readFileSync(res.absPath));
+    }
+    return finishFileWrite(c, res, body);
   });
 
   // ── Create (fail if exists) ──

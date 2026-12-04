@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { constants, createReadStream, createWriteStream, type Stats } from "node:fs";
+import { constants, createReadStream, createWriteStream, renameSync, type Stats } from "node:fs";
 import {
   chmod,
   copyFile,
@@ -14,7 +14,7 @@ import {
 import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { assertExistingFileWritable, atomicTempPath } from "@hyperframes/core/atomic-file";
-import { renameWithRetry, renameWithRetryAsync } from "@hyperframes/core/rename-retry";
+import { renameWithRetryAsync, retryWindowsHold } from "@hyperframes/core/rename-retry";
 
 /** File contents stored once by sha256, text and binary alike. */
 export interface BlobStore {
@@ -91,9 +91,11 @@ async function cloneOrCopy(from: string, to: string, beforeReplace?: () => void)
   const temp = atomicTempPath(to);
   try {
     await copyFile(from, temp, constants.COPYFILE_FICLONE);
-    beforeReplace?.();
-    assertExistingFileWritable(to);
-    renameWithRetry(temp, to);
+    await retryWindowsHold(() => {
+      beforeReplace?.();
+      assertExistingFileWritable(to);
+      renameSync(temp, to);
+    });
   } catch (error) {
     await rm(temp, { force: true });
     throw error;
