@@ -8,6 +8,8 @@
 - `d7839ab30` 移植 #7749、#7747。Studio 編輯拒絕顯示檔名及原因。Producer 比較本機素材時沿用伺服器的解碼規則，避免空格及重音字元的檔名重複混音。Studio 40 項、Producer 132 項通過。
 - `cc7e1e396` 採用 #7478、#7770，並補上 #7764 的音訊探測來源檢查。快捷鍵 19 項、lint 1,271 項、slideshow 39 項、FFmpeg 本機音訊探測 1 項通過。lint 另有 1 項跳過。FFmpeg 巢狀 HTTPS 和受限瀏覽器實機尚未驗收。
 
+- `bc8a92cdd`（2026-12-04）移植 #7748／#7751／#7758／#7762 的瀏覽器代理與 DNS、#7763 的腳本下載及 #7768／#7778 的播放清單檢查，補上 #7764 的 FFmpeg HTTPS 協定限制。Windows Chrome 實機確認代理設定與專案素材讀取，另驗證 DNS 失敗後重查。Engine 三套測試共 129 項通過，CLI Capture 焦點 68 項、Producer 素材及腳本焦點 29 項、腳本順序 7 項通過。共用傳輸從 jsDelivr 實讀 GSAP 72,927 bytes。FFmpeg 自行解析位址與 Lambda 預設仍待驗收。
+
 - Review date: 2026-09-12
 - Review baseline: `51a88b95660c5f67e66e9c5977226f6ae7b31255`
 - Remediation: 同日 fork-local overlay（不回貢）
