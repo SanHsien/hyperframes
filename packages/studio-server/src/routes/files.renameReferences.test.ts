@@ -1,6 +1,7 @@
 import {
   chmodSync,
   existsSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -10,15 +11,29 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { referenceRewriter, registerFileRoutes } from "./files";
 import type { StudioApiAdapter } from "../types";
 
 vi.mock("node:fs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs")>();
   return { ...actual, writeFileSync: vi.fn(actual.writeFileSync) };
+});
+
+const stat = await vi.hoisted(async () => {
+  const { default: fs } = await import("node:fs");
+  const { syncBuiltinESMExports } = await import("node:module");
+  const actual = fs.statSync;
+  const mock = vi.spyOn(fs, "statSync");
+  syncBuiltinESMExports();
+  return { actual, mock, syncBuiltinESMExports };
+});
+
+afterAll(() => {
+  stat.mock.mockRestore();
+  stat.syncBuiltinESMExports();
 });
 
 const rewrite = (text: string, from: string, to: string, folder: boolean) =>
@@ -34,6 +49,125 @@ function fileRoutesFor(project: string): Hono {
 }
 
 describe("rename references", () => {
+  it("keeps references to another hard link when moving one directory entry", async () => {
+    const project = mkdtempSync(join(tmpdir(), "hf-rename-hard-link-"));
+    try {
+      writeFileSync(join(project, "scene.html"), "scene");
+      linkSync(join(project, "scene.html"), join(project, "spare.html"));
+      writeFileSync(join(project, "index.html"), '<a href="/scene.html"><a href="/spare.html">');
+
+      const response = await fileRoutesFor(project).request("/projects/demo/files/scene.html", {
+        method: "PATCH",
+        body: JSON.stringify({ newPath: "moved.html" }),
+      });
+      expect(response.status).toBe(200);
+      expect(readFileSync(join(project, "index.html"), "utf8")).toBe(
+        '<a href="/moved.html"><a href="/spare.html">',
+      );
+      expect(readFileSync(join(project, "spare.html"), "utf8")).toBe("scene");
+      expect(readFileSync(join(project, "moved.html"), "utf8")).toBe("scene");
+      expect(existsSync(join(project, "scene.html"))).toBe(false);
+    } finally {
+      rmSync(project, { recursive: true, force: true });
+    }
+  });
+
+  it.each(["zero inode", "missing inode", "missing device"])(
+    "uses the entry name when stat reports a %s",
+    async (fault) => {
+      const project = mkdtempSync(join(tmpdir(), "hf-rename-stat-fallback-"));
+      try {
+        const source = join(project, "scene.html");
+        const spare = join(project, "spare.html");
+        writeFileSync(source, "scene");
+        writeFileSync(spare, "spare");
+        writeFileSync(join(project, "index.html"), '<a href="/scene.html"><a href="/spare.html">');
+
+        const injected: string[] = [];
+        stat.mock.mockImplementation((file, options) => {
+          const result = Reflect.apply(stat.actual, undefined, [file, options]);
+          const name = basename(String(file));
+          if (
+            result &&
+            options?.bigint &&
+            (name === "spare.html" || (name === "scene.html" && options.throwIfNoEntry !== false))
+          ) {
+            injected.push(name);
+            if (fault === "missing device") result.dev = undefined;
+            else result.ino = fault === "zero inode" ? 0n : undefined;
+          }
+          return result;
+        });
+        const response = await fileRoutesFor(project).request("/projects/demo/files/scene.html", {
+          method: "PATCH",
+          body: JSON.stringify({ newPath: "moved.html" }),
+        });
+        expect(response.status).toBe(200);
+        expect(injected).toContain("scene.html");
+        expect(injected).toContain("spare.html");
+        expect(readFileSync(join(project, "index.html"), "utf8")).toBe(
+          '<a href="/moved.html"><a href="/spare.html">',
+        );
+        expect(readFileSync(spare, "utf8")).toBe("spare");
+      } finally {
+        stat.mock.mockReset();
+        rmSync(project, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it("cleans staged references when a candidate stat raises EIO", async () => {
+    const project = mkdtempSync(join(tmpdir(), "hf-rename-stat-error-"));
+    try {
+      const source = "scéne.html";
+      const variant = "spare.html";
+      writeFileSync(join(project, source), "scene");
+      writeFileSync(join(project, variant), "spare");
+      mkdirSync(join(project, "a"));
+      mkdirSync(join(project, "b"));
+      const [first, second] = readdirSync(project).filter((name) => name === "a" || name === "b");
+      const firstFile = join(project, first!, "index.html");
+      const secondFile = join(project, second!, "index.html");
+      const before = `<a href="/${source}">`;
+      const failing = `<a href="/${variant}">`;
+      writeFileSync(firstFile, before);
+      writeFileSync(secondFile, failing);
+
+      let staged = false;
+      stat.mock.mockImplementation((file, options) => {
+        if (options?.bigint && basename(String(file)) === variant) {
+          staged = readdirSync(dirname(firstFile)).some((name) => name.endsWith(".tmp"));
+          throw Object.assign(new Error("Candidate stat failed"), { code: "EIO" });
+        }
+        return Reflect.apply(stat.actual, undefined, [file, options]);
+      });
+      const response = await fileRoutesFor(project).request(
+        `/projects/demo/files/${encodeURIComponent(source)}`,
+        { method: "PATCH", body: JSON.stringify({ newPath: "moved.html" }) },
+      );
+      expect(response.status).toBe(500);
+      expect(staged).toBe(true);
+      expect(readFileSync(join(project, source), "utf8")).toBe("scene");
+      expect(readFileSync(join(project, variant), "utf8")).toBe("spare");
+      expect(existsSync(join(project, "moved.html"))).toBe(false);
+      expect(readFileSync(firstFile, "utf8")).toBe(before);
+      expect(readFileSync(secondFile, "utf8")).toBe(failing);
+      expect(readdirSync(dirname(firstFile))).toEqual(["index.html"]);
+      expect(readdirSync(dirname(secondFile))).toEqual(["index.html"]);
+    } finally {
+      stat.mock.mockReset();
+      rmSync(project, { recursive: true, force: true });
+    }
+  });
+
+  it("preserves raw Unicode in srcset and CSS urls and escapes syntax delimiters", () => {
+    const text =
+      '<img srcset="é.html 1x, %C3%A9.html 2x"><style>a{background:url("é.html?x#y")}b{background:url(é.html)}</style>';
+    expect(rewrite(text, "é.html", "新 file.html", false)).toBe(
+      '<img srcset="新%20file.html 1x, %E6%96%B0%20file.html 2x"><style>a{background:url("新 file.html?x#y")}b{background:url(新%20file.html)}</style>',
+    );
+  });
+
   it("rewrites self-references according to the file system's case rules", async () => {
     const project = mkdtempSync(join(tmpdir(), "hf-rename-case-"));
     try {

@@ -727,7 +727,7 @@ const FILE_END = String.raw`(?![\w-]|\.\w)`;
 
 const ENTITY_SPELLINGS = HTML_ATTRIBUTE_ENTITIES;
 
-// Match candidate spellings here. Only the decoded path's file ID can confirm a match.
+// Match candidate spellings here. The decoded path is checked against the moved entry.
 const CASED_SPELLING = String.raw`(?:[\p{Cased}\p{M}]|%[0-9a-fA-F]{2})+`;
 
 function referenceSpellings(char: string): string {
@@ -754,12 +754,15 @@ interface ReferenceContext {
   syntax: ReferenceSyntax;
   url: boolean;
   htmlAttribute: boolean;
-  encodeAll: boolean;
+  urlDelimiters?: RegExp;
   quote: string;
 }
 
-function escapeHtmlReference(path: string): string {
-  return path.replace(/[&"']/g, (char) => ENTITY_SPELLINGS[char]![0]!);
+function escapeHtmlReference(path: string, quote = '"'): string {
+  const escaped = path.replace(/[&"']/g, (char) => ENTITY_SPELLINGS[char]![0]!);
+  return ["'", '"'].includes(quote)
+    ? escaped
+    : escaped.replace(/[\t\n\f\r =<>`]/g, (char) => `&#${char.codePointAt(0)!};`);
 }
 
 function escapeQuotedReference(path: string, quote: string): string {
@@ -779,29 +782,35 @@ function escapeRawUrlPath(path: string): string {
   });
 }
 
+function spellUrlPath(
+  reference: string,
+  path: string,
+  oldPath: string,
+  delimiters?: RegExp,
+): string {
+  if (reference !== oldPath && /%[0-9A-Fa-f]{2}/.test(reference)) return encodeUrlPath(path);
+  const raw = escapeRawUrlPath(path);
+  return delimiters ? raw.replace(delimiters, encodeUrlPath) : raw;
+}
+
 function spellLike(
   reference: string,
   path: string,
   oldPath: string,
   context: ReferenceContext,
 ): string {
-  const { syntax, quote, url, encodeAll } = context;
-  if (url && (encodeAll || (reference !== oldPath && /%[0-9A-Fa-f]{2}/.test(reference))))
-    return encodeUrlPath(path);
+  const { syntax, quote, url, urlDelimiters } = context;
+  const spelling = url ? spellUrlPath(reference, path, oldPath, urlDelimiters) : path;
   switch (syntax) {
-    case "html": {
-      const escaped = escapeHtmlReference(url ? escapeRawUrlPath(path) : path);
-      return ["'", '"'].includes(quote)
-        ? escaped
-        : escaped.replace(/[\t\n\f\r =<>`]/g, (char) => `&#${char.codePointAt(0)!};`);
-    }
+    case "html":
+      return escapeHtmlReference(spelling, quote);
     case "script": {
       if (!["'", '"', "`"].includes(quote)) return path;
       const escaped = escapeQuotedReference(path, quote);
       return quote === "`" ? escaped.replace(/\$\{/g, "\\${") : escaped;
     }
     case "css":
-      return url ? encodeUrlPath(path) : path;
+      return context.htmlAttribute ? escapeHtmlReference(spelling) : spelling;
     case "plain":
       return path;
   }
@@ -861,9 +870,7 @@ function rewriteEntityAttributes(text: string, rewrite: (text: string) => string
       if (attr.kind !== "value") continue;
       const decoded = decodeAuthoredAttribute(attr.value);
       if (decoded === attr.value) continue;
-      let value = escapeHtmlReference(decoded);
-      if (!attr.quote)
-        value = value.replace(/[\t\n\f\r =<>`]/g, (char) => `&#${char.codePointAt(0)!};`);
+      const value = escapeHtmlReference(decoded, attr.quote);
       const source = `<x ${attr.name}=${attr.quote}${value}${attr.quote}>`;
       const updated = rewrite(source);
       if (updated === source) continue;
@@ -938,11 +945,11 @@ export function referenceRewriter(
     );
     const cssContexts =
       syntax === "css"
-        ? [{ start: 0, end: text.length, htmlAttribute: false }]
+        ? [{ start: 0, end: text.length, htmlAttribute: false, quote: "" }]
         : [
             ...inlineRegions
               .filter((region) => region.syntax === "css")
-              .map((region) => ({ ...region, htmlAttribute: false })),
+              .map((region) => ({ ...region, htmlAttribute: false, quote: "" })),
             ...attributes
               .filter((attr) => attr.name === "style")
               .map((attr) => ({ ...attr, htmlAttribute: true })),
@@ -961,7 +968,8 @@ export function referenceRewriter(
             end: context.start + match.index! + match[0].length,
             syntax: "css" as const,
             htmlAttribute: context.htmlAttribute,
-            encodeAll: true,
+            urlDelimiters:
+              delimiter && (!context.htmlAttribute || context.quote) ? /["'()<>]/g : /[ "'()<>]/g,
           };
         }),
       );
@@ -973,7 +981,7 @@ export function referenceRewriter(
           end: attr.valueEnd,
           syntax: "html" as const,
           htmlAttribute: true,
-          encodeAll: false,
+          urlDelimiters: undefined,
         })),
       ...attributes
         .filter((attr) => attr.name === "srcset")
@@ -983,7 +991,7 @@ export function referenceRewriter(
             end: attr.valueStart + match.index! + match[0].length,
             syntax: "html" as const,
             htmlAttribute: true,
-            encodeAll: true,
+            urlDelimiters: /[ ,]/g,
           })),
         ),
       ...cssFields(
@@ -1006,7 +1014,7 @@ export function referenceRewriter(
         syntax: url ? urlRegion!.syntax : matchSyntax,
         url,
         htmlAttribute: url && urlRegion!.htmlAttribute,
-        encodeAll: url && urlRegion!.encodeAll,
+        urlDelimiters: url ? urlRegion!.urlDelimiters : undefined,
         quote: text[offset - 1] ?? "",
       };
       if (url && offset !== urlRegion!.start) return match;
@@ -1073,35 +1081,94 @@ function directoryReal(entry: Dirent, full: string): string | null {
   }
 }
 
-function sameFile(stat: BigIntStats, candidate: BigIntStats | undefined): boolean {
-  return candidate !== undefined && stat.dev === candidate.dev && stat.ino === candidate.ino;
+function fileIdentity(stat: BigIntStats): string | undefined {
+  if (typeof stat.dev !== "bigint" || typeof stat.ino !== "bigint" || stat.ino === 0n) {
+    return undefined;
+  }
+  return `${stat.dev}:${stat.ino}`;
 }
 
-function referenceMatcher(projectDir: string, source: BigIntStats): (path: string) => boolean {
+function matchesFileIdentity(sourceId: string | undefined, candidate: BigIntStats | undefined) {
+  if (!candidate) return false;
+  const candidateId = fileIdentity(candidate);
+  return sourceId === undefined || candidateId === undefined || sourceId === candidateId;
+}
+
+function directoryIgnoresCase(dir: string): boolean {
+  const names = readdirSync(dir);
+  const name =
+    names.find((name) => /[a-z]/i.test(name)) ?? names.find((name) => /\p{Cased}/u.test(name));
+  if (name === undefined) return false;
+  const cased = /[a-z]/i.test(name) ? /[a-z]/i : /\p{Cased}/u;
+  const alternate = name.replace(cased, (char) =>
+    char === char.toUpperCase() ? char.toLowerCase() : char.toUpperCase(),
+  );
+  return (
+    !names.includes(alternate) &&
+    lstatSync(join(dir, alternate), { throwIfNoEntry: false }) !== undefined
+  );
+}
+
+function entryNameMatcher(projectDir: string, sourcePath: string): (path: string) => boolean {
+  let parent = projectDir;
+  const components = sourcePath.split("/");
+  const matchesName = components.map((name) => {
+    const normalized = name.normalize("NFC");
+    const folded = directoryIgnoresCase(parent)
+      ? new RegExp(`^${escapeRegExp(normalized)}(?![\\s\\S])`, "iu")
+      : null;
+    parent = join(parent, name);
+    return (candidate: string) => (folded ? folded.test(candidate) : candidate === normalized);
+  });
+  return (path) => {
+    const parts = path.normalize("NFC").split("/");
+    return (
+      parts.length === matchesName.length && matchesName.every((matches, i) => matches(parts[i]!))
+    );
+  };
+}
+
+function referenceMatcher(
+  projectDir: string,
+  matchesName: (path: string) => boolean,
+  source: BigIntStats,
+): (path: string) => boolean {
   const matches = new Map<string, boolean>();
+  const sourceId = fileIdentity(source);
   return (path) => {
     const cached = matches.get(path);
     if (cached !== undefined) return cached;
     const candidate = resolveWithinProject(projectDir, path);
-    const same =
-      candidate !== null &&
-      sameFile(source, statSync(candidate, { bigint: true, throwIfNoEntry: false }));
+    const stat = candidate
+      ? statSync(candidate, { bigint: true, throwIfNoEntry: false })
+      : undefined;
+    const same = matchesName(path) && matchesFileIdentity(sourceId, stat);
     matches.set(path, same);
     return same;
   };
 }
 
-function onDiskSource(source: string, entry: BigIntStats): string {
+function onDiskSource(
+  source: string,
+  entry: BigIntStats,
+  matchesBasename: (name: string) => boolean,
+): string {
   if (!entry.isSymbolicLink()) return realpathSync.native(source);
   // A rename moves the link itself, not the file reached through it.
   const parent = realpathSync.native(dirname(source));
   const names = readdirSync(parent);
-  const basenameOnDisk = names.includes(basename(source))
-    ? basename(source)
-    : names.find((name) =>
-        sameFile(entry, lstatSync(join(parent, name), { bigint: true, throwIfNoEntry: false })),
-      );
-  return join(parent, basenameOnDisk ?? basename(source));
+  const requestedName = basename(source);
+  if (names.includes(requestedName)) return join(parent, requestedName);
+  const entryId = fileIdentity(entry);
+  const basenameOnDisk = names.find(
+    (name) =>
+      matchesBasename(name) &&
+      matchesFileIdentity(
+        entryId,
+        lstatSync(join(parent, name), { bigint: true, throwIfNoEntry: false }),
+      ),
+  );
+  return join(parent, basenameOnDisk ?? requestedName);
 }
 
 /** Find reference writes while the original paths still exist. */
@@ -1144,15 +1211,19 @@ function moveWithReferences(projectDir: string, source: string, destination: str
   const sourceStat = statSync(source, { bigint: true });
   const entry = lstatSync(source, { bigint: true });
   const movesDirectory = entry.isDirectory();
-  const diskPath = relative(realpathSync.native(projectDir), onDiskSource(source, entry));
+  const sourcePath = relative(projectDir, source).split(sep).join("/");
+  const matchesName = entryNameMatcher(projectDir, sourcePath);
+  const parentPrefix = sourcePath.slice(0, sourcePath.lastIndexOf("/") + 1);
+  const diskSource = onDiskSource(source, entry, (name) => matchesName(parentPrefix + name));
+  const diskPath = relative(realpathSync.native(projectDir), diskSource);
   const updates = referenceUpdates(
     projectDir,
-    relative(projectDir, source).split(sep).join("/"),
+    sourcePath,
     relative(projectDir, destination).split(sep).join("/"),
     diskPath.split(sep).join("/"),
     sourceStat.isDirectory(),
     movesDirectory,
-    referenceMatcher(projectDir, sourceStat),
+    referenceMatcher(projectDir, matchesName, sourceStat),
   );
   const staged = new Map<string, { beforeMove: string; afterMove: string }>();
   let moved = false;
