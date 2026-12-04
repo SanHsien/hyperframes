@@ -70,6 +70,7 @@ import {
   type FileServerHandle,
   VIRTUAL_TIME_SHIM,
 } from "../../fileServer.js";
+import { servedPath } from "../../servedPath.js";
 import type { ProducerLogger } from "../../../logger.js";
 import {
   BROWSER_MEDIA_EPSILON,
@@ -608,9 +609,13 @@ export async function runProbeStage(input: ProbeStageInput): Promise<ProbeStageR
 
           // Convert absolute localhost URLs back to relative paths
           let src = el.src;
-          if (fileServer && src.startsWith(fileServer.url)) {
+          const fromFileServer = fileServer != null && src.startsWith(`${fileServer.url}/`);
+          if (fromFileServer) {
             src = src.slice(fileServer.url.length).replace(/^\//, "");
           }
+
+          const sourceChangedFrom = (previous: string): boolean =>
+            fromFileServer ? servedPath(previous) !== servedPath(src) : previous !== src;
 
           if (el.tagName === "video") {
             // fallow-ignore-next-line code-duplication
@@ -618,7 +623,7 @@ export async function runProbeStage(input: ProbeStageInput): Promise<ProbeStageR
               // Reconcile to browser/runtime media metadata (runtime src can differ from static HTML).
               const existing = composition.videos.find((v) => v.id === el.id);
               if (existing) {
-                const sourceChanged = existing.src !== src;
+                const sourceChanged = sourceChangedFrom(existing.src);
                 if (sourceChanged) {
                   existing.src = src;
                 }
@@ -668,7 +673,7 @@ export async function runProbeStage(input: ProbeStageInput): Promise<ProbeStageR
             if (existingAudioIds.has(el.id)) {
               const existing = composition.audios.find((a) => a.id === el.id);
               if (existing) {
-                const sourceChanged = existing.src !== src;
+                const sourceChanged = sourceChangedFrom(existing.src);
                 if (sourceChanged) {
                   existing.src = src;
                 }

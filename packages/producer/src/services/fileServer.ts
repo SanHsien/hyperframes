@@ -8,6 +8,7 @@
  * all relative URLs (compositions, CSS, JS, assets) resolving correctly.
  */
 
+import { servedPath } from "./servedPath.js";
 import { Hono } from "hono";
 import { serve } from "@hono/node-server";
 import { settleOnBrowserSafePort } from "@hyperframes/engine";
@@ -854,17 +855,7 @@ export function createFileServer(options: FileServerOptions): Promise<FileServer
     let requestPath = c.req.path;
     if (requestPath === "/") requestPath = "/index.html";
 
-    const relativePath = requestPath
-      .replace(/^\//, "")
-      .split("/")
-      .map((seg) => {
-        try {
-          return decodeURIComponent(seg);
-        } catch {
-          return seg;
-        }
-      })
-      .join("/");
+    const relativePath = servedPath(requestPath);
 
     // Resolve against compiledDir first (preferred — overrides project files
     // for compositions emitted by the build), then projectDir as fallback.
