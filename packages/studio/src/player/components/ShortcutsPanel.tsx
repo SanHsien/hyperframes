@@ -1,10 +1,15 @@
-import { useState, useCallback, useRef, memo } from "react";
+import { useState, useCallback, useEffect, useRef, memo } from "react";
 import { formatTime, frameToSeconds } from "../lib/time";
 import { Popover, Tooltip } from "../../components/ui";
 import { flatActive, flatIdle } from "../../components/timelineToolbarStyles";
 import { usePlayerStore } from "../store/playerStore";
 import { useCompositionFps } from "../../utils/linkedClipPreferences";
-import { DEFAULT_SHORTCUT_SECTIONS, type ShortcutSection } from "./studioShortcuts";
+import {
+  DEFAULT_SHORTCUT_SECTIONS,
+  STUDIO_PLAIN_KEYS,
+  type ShortcutSection,
+} from "./studioShortcuts";
+import { isTypingTarget } from "../../utils/typingTarget";
 
 interface ShortcutsPanelProps {
   disabled: boolean;
@@ -31,6 +36,28 @@ export const ShortcutsPanel = memo(function ShortcutsPanel({
   sections = DEFAULT_SHORTCUT_SECTIONS,
 }: ShortcutsPanelProps) {
   const [showShortcuts, setShowShortcuts] = useState(false);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.repeat ||
+        event.isComposing ||
+        isTypingTarget(event.target)
+      )
+        return;
+      if (
+        event.key !== STUDIO_PLAIN_KEYS.shortcuts ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey
+      )
+        return;
+      event.preventDefault();
+      setShowShortcuts((wasOpen) => !wasOpen);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, []);
   const [jumpFrame, setJumpFrame] = useState("");
   const compositionFps = useCompositionFps();
   // Focus lands on the scrolling body, not the frame input, so keyboard users can scroll and read it.
@@ -61,7 +88,7 @@ export const ShortcutsPanel = memo(function ShortcutsPanel({
   );
 
   return (
-    <Tooltip label="Shortcuts and tools">
+    <Tooltip label="Shortcuts and tools" disabled={showShortcuts}>
       <Popover
         open={showShortcuts}
         onOpenChange={setShowShortcuts}
@@ -76,6 +103,7 @@ export const ShortcutsPanel = memo(function ShortcutsPanel({
             type="button"
             className={`${showShortcuts ? flatActive : flatIdle} shrink-0`}
             aria-label="Shortcuts and tools"
+            aria-keyshortcuts={STUDIO_PLAIN_KEYS.shortcuts}
           >
             <svg
               width="11"

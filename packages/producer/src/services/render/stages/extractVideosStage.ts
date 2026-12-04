@@ -39,6 +39,7 @@ import {
   type VideoExtractionFailureKind,
   type VideoExtractionFailureGroupDetails,
   type VideoColorSpace,
+  assertPublicHttpsUrl,
   classifyVideoExtractionError,
   createFrameLookupTable,
   detectTransfer,
@@ -627,7 +628,15 @@ export async function appendVideoAudioFromProbe(input: {
         ? video.src
         : resolveProjectRelativeSrc(video.src, projectDir, compiledDir);
       const readFrom = urlByAbsentLocalPath?.get(path) ?? path;
-      if (!isHttpUrl(readFrom) && !existsSync(readFrom)) return null;
+      if (isHttpUrl(readFrom)) {
+        try {
+          assertPublicHttpsUrl(readFrom);
+        } catch {
+          return null;
+        }
+      } else if (!existsSync(readFrom)) {
+        return null;
+      }
       const metadata = await extractMediaMetadata(readFrom);
       const window = await resolveFinalFrameExtractionWindow(
         readFrom,

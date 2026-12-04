@@ -6,6 +6,7 @@ export const STUDIO_PLAIN_KEYS = {
   addKeyframe: "k",
   audioGain: "g",
   zoomSelection: "z",
+  shortcuts: "?",
 } as const;
 
 export interface ShortcutHint {
@@ -97,6 +98,7 @@ export const DEFAULT_SHORTCUT_SECTIONS: readonly ShortcutSection[] = [
     hints: [
       { key: "⌘1", label: "Compositions tab" },
       { key: "⌘2", label: "Assets tab" },
+      { key: STUDIO_PLAIN_KEYS.shortcuts, label: "Show / hide this panel" },
     ],
   },
   {
