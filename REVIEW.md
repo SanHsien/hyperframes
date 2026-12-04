@@ -12,6 +12,8 @@
 
 - `d26d96f67`（2026-12-04）補完 #7764、採用 #7780。FFmpeg／FFprobe 的 HTTPS 連線經檢查 DNS 的代理，代理拒絕純 HTTP。受限模式下，下載與媒體探測資料也用相同的公開位址檢查。Windows 實機以公開影片驗證 FFprobe 可讀取視訊串流、FFmpeg 可解碼一幀。Engine 261 項、Lambda 派送 39 項與 Windows 維護 49 項通過。Lambda 驗證涵蓋預設啟用及明確停用，未部署至 AWS。
 
+- `cf82ca518`（2026-12-04）補修 #7758 的 Chrome 暫存目錄清理。Windows 受限模式的整段渲染輸出 1920×1080、240 幀。該次出現暫存目錄鎖定，修正後在 Chrome 實機驗證釋放瀏覽器會移除設定目錄。瀏覽器管理測試 123 項通過、5 項跳過。
+
 - Review date: 2026-09-12
 - Review baseline: `51a88b95660c5f67e66e9c5977226f6ae7b31255`
 - Remediation: 同日 fork-local overlay（不回貢）
