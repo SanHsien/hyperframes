@@ -30,7 +30,14 @@ import {
   isManagedChromeDir,
   pickSharedShell,
 } from "./chromeHostCeiling.js";
-import { DEFAULT_CONFIG, type EngineConfig } from "../config.js";
+import { DEFAULT_CONFIG, resolveRestrictPageNetwork, type EngineConfig } from "../config.js";
+import { removeTreeBestEffortAsync } from "@hyperframes/core/remove-tree";
+import {
+  browserProxyArgs,
+  createPublicOnlyProfile,
+  restrictedRenderServerOrigin,
+  startCaptureProxy,
+} from "./publicNetwork/captureProxy.js";
 import { getSystemTotalMb, LOW_MEMORY_TOTAL_MB_THRESHOLD } from "./systemMemory.js";
 import { chromeSandboxArgs, launchWithChromeSandboxFallback } from "./chromeSandbox.js";
 import { describeWslGpuAccess, detectWsl, type WslHostFacts } from "./wslHost.js";
@@ -851,7 +858,7 @@ function logResolvedBrowserGpuMode(resolved: "hardware" | "software", reason: st
 
 type BrowserLaunchConfig = Partial<
   Pick<EngineConfig, "browserTimeout" | "protocolTimeout" | "chromePath" | "forceScreenshot">
-> & { withoutWaylandDisplay?: boolean };
+> & { withoutWaylandDisplay?: boolean; pageServerUrl?: string };
 
 function createBrowserLaunchFingerprint(
   chromeArgs: string[],
@@ -884,6 +891,13 @@ function createBrowserLaunchFingerprint(
     browserTimeoutMs: launchConfig.browserTimeout,
     protocolTimeoutMs: launchConfig.protocolTimeout,
     requestedCaptureMode,
+    publicOnly: resolveRestrictPageNetwork()
+      ? {
+          pageServerOrigin: launchConfig.pageServerUrl
+            ? restrictedRenderServerOrigin(launchConfig.pageServerUrl)
+            : undefined,
+        }
+      : undefined,
   };
 }
 
@@ -914,6 +928,32 @@ async function launchInsideSandbox(
   }
 }
 
+async function openRenderBrowserNetwork(pageServerOrigin: string | undefined) {
+  const reported = new Set<string>();
+  const proxy = await startCaptureProxy(null, (hostClass) => {
+    if (reported.has(hostClass)) return;
+    reported.add(hostClass);
+    console.warn(`[BrowserManager] Render proxy refused a destination (${hostClass})`);
+  });
+  try {
+    const userDataDir = await createPublicOnlyProfile("hf-render-profile-");
+    return {
+      args: browserProxyArgs(proxy.url, pageServerOrigin),
+      userDataDir,
+      async close() {
+        try {
+          await proxy.close();
+        } finally {
+          await removeTreeBestEffortAsync(userDataDir);
+        }
+      },
+    };
+  } catch (error) {
+    await proxy.close();
+    throw error;
+  }
+}
+
 // fallow-ignore-next-line complexity
 async function launchBrowser(
   fingerprint: Readonly<BrowserLaunchFingerprint>,
@@ -922,6 +962,10 @@ async function launchBrowser(
   const env = launchEnv(fingerprint);
   let captureMode = fingerprint.requestedCaptureMode;
   let browser: Browser | undefined;
+  const network = fingerprint.publicOnly
+    ? await openRenderBrowserNetwork(fingerprint.publicOnly.pageServerOrigin)
+    : undefined;
+  const browserArgs = network ? [...fingerprint.args, ...network.args] : fingerprint.args;
   const launch = (args: readonly string[]) => {
     let attempted = args;
     const start = (options: LaunchOptions) => {
@@ -934,6 +978,7 @@ async function launchBrowser(
         headless: true,
         args: withHyperframesBrowserMarker(launchArgs),
         defaultViewport: null,
+        userDataDir: network?.userDataDir,
         executablePath: fingerprint.executablePath,
         env,
         timeout: fingerprint.browserTimeoutMs,
@@ -959,7 +1004,7 @@ async function launchBrowser(
       timedOut: false,
     }));
   try {
-    browser = await launch(fingerprint.args);
+    browser = await launch(browserArgs);
 
     const browserVersion = await browser.version().catch(() => "unknown");
     const gpuFlags = fingerprint.args.filter(
@@ -977,7 +1022,7 @@ async function launchBrowser(
             `${result.detail}; retrying once with a longer budget.`,
         );
         await closeBrowserAfterFailedProbe(browser);
-        browser = await launch(fingerprint.args);
+        browser = await launch(browserArgs);
         result = await probe(browser, BEGINFRAME_PROBE_RETRY_TIMEOUT_MS);
       }
       if (!result.supported) {
@@ -988,13 +1033,17 @@ async function launchBrowser(
             `${result.detail}; falling back to screenshot mode.`,
         );
         captureMode = "screenshot";
-        browser = await launch(stripBeginFrameFlags([...fingerprint.args]));
+        browser = await launch(stripBeginFrameFlags([...browserArgs]));
       }
     }
 
+    if (network) {
+      browser.once("disconnected", () => void network.close().catch(() => {}));
+    }
     return { browser, captureMode };
   } catch (error) {
     await browser?.close().catch(() => {});
+    await network?.close().catch(() => {});
     throw error;
   }
 }

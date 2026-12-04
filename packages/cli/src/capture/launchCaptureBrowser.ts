@@ -9,7 +9,7 @@ import {
 } from "../browser/launch.js";
 import { captureBrowserArgs } from "./browserLaunchArgs.js";
 import { settleAcrossNavigation } from "./navigateForCapture.js";
-import { startCaptureProxy } from "./captureProxy.js";
+import { startCaptureProxy } from "@hyperframes/engine/public-network";
 import { removeTreeBestEffortAsync } from "@hyperframes/core/remove-tree";
 
 /** The launch-wide proxy covers pages, popups, workers and both extraction passes. */

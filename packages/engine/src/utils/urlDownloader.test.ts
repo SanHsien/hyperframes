@@ -18,6 +18,7 @@ import {
   assertPublicHttpsUrl,
   downloadToTemp,
   fetchPublicHttpsText,
+  readBoundedDownloadBody,
   UrlDownloadError,
 } from "./urlDownloader.js";
 
@@ -276,6 +277,21 @@ describe("assertPublicHttpsUrl — SSRF guard", () => {
     }
     expect(message).not.toContain("customer.mp4");
     expect(message).not.toContain("super-secret");
+  });
+});
+
+describe("readBoundedDownloadBody", () => {
+  it("retains the raw bytes used by integrity checks", async () => {
+    const bytes = Uint8Array.from([0xef, 0xbb, 0xbf, 0x61]);
+    const result = await readBoundedDownloadBody(new Response(bytes), bytes.length);
+    expect(Array.from(result)).toEqual(Array.from(bytes));
+  });
+
+  it("rejects a response that grows past its allowed size", async () => {
+    await expect(readBoundedDownloadBody(new Response("abcdef"), 4)).rejects.toMatchObject({
+      kind: "length_mismatch",
+      retryable: false,
+    });
   });
 });
 

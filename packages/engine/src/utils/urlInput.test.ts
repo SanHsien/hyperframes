@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { VideoSourceExtractionError } from "../services/videoFrameExtractor.js";
 import { redactUrlQueriesInError, urlInputArgs } from "./urlInput.js";
 
@@ -6,6 +6,9 @@ const signed =
   "https://bucket.s3.us-east-2.amazonaws.com/a/b?X-Amz-Credential=AKID&X-Amz-Signature=deadbeef";
 
 describe("urlInputArgs", () => {
+  beforeEach(() => vi.stubEnv("PRODUCER_RESTRICT_PAGE_NETWORK", undefined));
+  afterEach(() => vi.unstubAllEnvs());
+
   const caBundles = ["/nonexistent.crt", import.meta.filename];
   const verifyAndReconnect = [
     "-tls_verify",
@@ -31,6 +34,16 @@ describe("urlInputArgs", () => {
   it("gives ffprobe only the options its 4.0 build accepts", () => {
     expect(urlInputArgs(signed, { tool: "ffprobe", caBundles })).toEqual(verifyAndReconnect);
   });
+
+  it.each(["ffmpeg", "ffprobe"] as const)(
+    "limits the protocols opened for the HTTPS input in %s on a restricted host",
+    (tool) => {
+      vi.stubEnv("PRODUCER_RESTRICT_PAGE_NETWORK", "true");
+      const args = urlInputArgs(signed, { tool, caBundles });
+      expect(args.slice(-2)).toEqual(["-protocol_whitelist", "https,tls,tcp"]);
+      expect(urlInputArgs("/plan/compiled/bg.mp4", { tool, caBundles: [] })).toEqual([]);
+    },
+  );
 
   it("adds nothing for local paths and plain http", () => {
     expect(urlInputArgs("/plan/compiled/bg.mp4", { caBundles: [] })).toEqual([]);

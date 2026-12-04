@@ -5,6 +5,8 @@
 export {
   downloadToTemp,
   fetchPublicHttpsText,
+  fetchPublicHttpsBytes,
+  readBoundedDownloadBody,
   isHttpUrl,
   safeDownloadUrlIdentity,
   writeUrlDownloadTelemetry,

@@ -108,14 +108,20 @@ describe("public address policy", () => {
       await expect(resolvePublicAddress("helper-died.example.org")).rejects.toThrow(message);
     },
   );
-  it("checks a system answer like a DNS one, and asks the system once per host", async () => {
+  it("rechecks the system resolver after a successful fallback", async () => {
     mocks.resolve4.mockRejectedValue(new Error("queryA ENOTFOUND"));
-    systemLookupPrints('["127.0.0.1"]');
-    await expect(resolvePublicAddress("hosts-file.example.org")).rejects.toThrow(/non-public/);
     systemLookupPrints('["8.8.8.8"]');
-    await expect(resolvePublicAddress("cached.example.org")).resolves.toBe("8.8.8.8");
-    await expect(resolvePublicAddress("cached.example.org")).resolves.toBe("8.8.8.8");
+    await expect(resolvePublicAddress("fallback.example.org")).resolves.toBe("8.8.8.8");
+    systemLookupPrints('["1.1.1.1"]');
+    await expect(resolvePublicAddress("fallback.example.org")).resolves.toBe("1.1.1.1");
     expect(mocks.execFile).toHaveBeenCalledTimes(2);
+  });
+  it("resolves the same hostname after a transient DNS failure", async () => {
+    mocks.resolve4.mockRejectedValueOnce(new Error("queryA EAI_AGAIN"));
+    await expect(resolvePublicAddress("retry.example.org")).rejects.toThrow(/Capture DNS failed/);
+    mocks.resolve4.mockResolvedValueOnce(["8.8.8.8"]);
+    await expect(resolvePublicAddress("retry.example.org")).resolves.toBe("8.8.8.8");
+    expect(mocks.resolve4).toHaveBeenCalledTimes(2);
   });
   it("holds a later caller to its own deadline when it joins a system lookup already running", async () => {
     vi.useFakeTimers();

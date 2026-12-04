@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { createServer, type ServerResponse } from "node:http";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { acquireBrowser, drainBrowserPool, resolveHeadlessShellPath } from "./browserManager.js";
 import { shouldDisableBrowserPoolForParallelWorker } from "./parallelCoordinator.js";
 import { listenOnLoopback } from "./__fixtures__/loopback.js";
@@ -43,6 +43,34 @@ describe.skipIf(!hasBrowser)("parallel worker browsers", () => {
     for (const res of openMedia) res.destroy();
     await drainBrowserPool();
     await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  it("routes a restricted browser through the proxy while keeping its project server usable", async () => {
+    vi.stubEnv("PRODUCER_RESTRICT_PAGE_NETWORK", "true");
+    try {
+      const lease = await acquireBrowser(["--no-sandbox", "--disable-dev-shm-usage"], {
+        enableBrowserPool: false,
+        forceScreenshot: true,
+        pageServerUrl: origin,
+      });
+      try {
+        const page = await lease.browser.newPage();
+        await page.goto(`${origin}/worker`);
+        expect(await page.evaluate(() => document.body.textContent)).toBe("worker");
+        const session = await page.createCDPSession();
+        const { arguments: args } = await session.send("Browser.getBrowserCommandLine");
+        expect(args).toContainEqual(
+          expect.stringMatching(/^--proxy-server=http:\/\/127\.0\.0\.1:\d+$/),
+        );
+        expect(args).toContain(`--proxy-bypass-list=<-loopback>;${origin}`);
+        expect(args).toContain("--disable-quic");
+        await session.detach();
+      } finally {
+        await lease.release();
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("loads a second worker's page while the first page's media holds its connections", async () => {

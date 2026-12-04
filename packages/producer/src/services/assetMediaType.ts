@@ -6,6 +6,7 @@ import { existsSync } from "node:fs";
 import {
   fingerprintElementId,
   isNotMediaPayload,
+  playlistLeavesItsFolder,
   NotMediaPayloadError,
   probeMediaProfile,
   resolveProjectRelativeSrc,
@@ -29,8 +30,12 @@ export interface AssetMediaTypeMismatch {
 }
 
 export class AssetMediaTypeMismatchError extends Error {
+  // The render API reads these fields structurally when serializing errors.
+  // fallow-ignore-next-line unused-class-member
   readonly code = ASSET_MEDIA_TYPE_MISMATCH;
+  // fallow-ignore-next-line unused-class-member
   readonly owner = "user" as const;
+  // fallow-ignore-next-line unused-class-member
   readonly retryable = false as const;
   readonly mismatches: readonly AssetMediaTypeMismatch[];
 
@@ -92,6 +97,17 @@ function isRemoteOrInlineSource(src: string): boolean {
   return /^(?:https?:|data:|blob:|about:)/i.test(src.trim());
 }
 
+async function refusedMediaReferences(
+  path: string,
+  references: MediaReference[],
+): Promise<MediaReference[]> {
+  if (await playlistLeavesItsFolder(path)) return references;
+  // A document behind a timed video is unusable. Images may use SVG, and
+  // non-playlist audio failures remain non-fatal in the audio mixer.
+  const videos = references.filter(({ expected }) => expected === "video");
+  return videos.length > 0 && (await isNotMediaPayload(path)) ? videos : [];
+}
+
 /**
  * Fail early when a successfully-probed local asset cannot satisfy the HTML
  * element that owns it. Missing, corrupt, remote-at-runtime, and unprobeable
@@ -140,20 +156,10 @@ export async function preflightCompositionAssetMediaTypes(input: {
   await Promise.all(
     entries.map(([resolvedPath, pathReferences]) =>
       withMediaProbeSlot(async () => {
-        // STUDIO-5433. This preflight is the only place every local media src is
-        // seen regardless of its authored timing, so it is where a document
-        // payload behind a `data-end` video gets caught — the compiler's own
-        // sniff only runs for elements whose duration it has to resolve.
-        //
-        // Video only, deliberately. An `<img>` may legitimately be an SVG,
-        // which ffprobe reads through its `svg_pipe` demuxer. And a bad audio
-        // source is non-fatal by existing policy (audioStage ships the render
-        // without the track and reports `audioError`), so it is classified
-        // per-element in audioMixer instead of aborted here.
-        const sniffableReferences = pathReferences.filter((ref) => ref.expected === "video");
-        if (sniffableReferences.length > 0 && (await isNotMediaPayload(resolvedPath))) {
+        const refusedReferences = await refusedMediaReferences(resolvedPath, pathReferences);
+        if (refusedReferences.length > 0) {
           notMediaFingerprints.push(
-            ...sniffableReferences.map((ref) => fingerprintElementId(ref.id)),
+            ...refusedReferences.map((ref) => fingerprintElementId(ref.id)),
           );
           return;
         }

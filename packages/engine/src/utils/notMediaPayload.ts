@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
-import { open as openFile } from "node:fs/promises";
+import { open as openFile, realpath, stat } from "node:fs/promises";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
+import { namesAnotherNetworkRoot } from "@hyperframes/parsers/asset-resolution";
 
 export const NOT_MEDIA_PAYLOAD = "NOT_MEDIA_PAYLOAD" as const;
 
@@ -44,7 +46,7 @@ export class NotMediaPayloadError extends Error {
     const elided = elementFingerprints.length - MAX_LISTED_FINGERPRINTS;
     super(
       `${elementFingerprints.length} media source(s) are text documents ` +
-        `(HTML/XML/JSON), not media containers ` +
+        `(HTML/XML/JSON or playlists with unsafe local references), not media containers ` +
         `[elements=${listed}${elided > 0 ? `,+${elided}` : ""}]. Either an unresolved ` +
         "nested-composition preview URL was authored as a media src, or the source answered with " +
         "an error page or API error body carrying a success status.",
@@ -84,10 +86,11 @@ function byteOrderMarkLength(head: Buffer): number {
 }
 
 /** Read up to {@link SNIFF_BYTES} from the front of the file. */
-async function readHead(filePath: string): Promise<Buffer> {
+async function readHead(filePath: string, bytes = SNIFF_BYTES): Promise<Buffer> {
   const fh = await openFile(filePath, "r", 0o600);
   try {
-    const buf = Buffer.alloc(SNIFF_BYTES);
+    const size = bytes > SNIFF_BYTES ? Math.min((await fh.stat()).size || bytes, bytes) : bytes;
+    const buf = Buffer.alloc(size);
     let filled = 0;
     // Looped because a single read can come back short on NFS/FUSE and on
     // FIFOs, which would truncate the window mid-prefix.
@@ -132,7 +135,11 @@ function startsWithDocumentByte(head: Buffer): boolean {
  */
 export async function isNotMediaPayload(filePath: string): Promise<boolean> {
   try {
-    return startsWithDocumentByte(await readHead(filePath));
+    const head = await readHead(filePath);
+    return (
+      startsWithDocumentByte(head) ||
+      (isPlaylistHead(head) && (await playlistLeavesItsFolder(filePath)))
+    );
   } catch {
     return false;
   }
@@ -149,4 +156,162 @@ export async function assertMediaPayload(filePath: string, elementId: string): P
   if (await isNotMediaPayload(filePath)) {
     throw new NotMediaPayloadError([fingerprintElementId(elementId)]);
   }
+}
+
+const MAX_PLAYLIST_BYTES = 8 * 1024 * 1024;
+const MAX_PLAYLIST_DEPTH = 8;
+const MAX_PLAYLIST_REFERENCES = 4096;
+const HLS_HEADER = "#EXTM3U";
+const CONCAT_HEADER = /^ffconcat\s+version/i;
+const HTTP_URL = /^https?:\/\//i;
+const WITH_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+
+function playlistText(head: Buffer): string {
+  return head
+    .toString("utf8")
+    .replace(/^\uFEFF/, "")
+    .trimStart();
+}
+
+function isPlaylistHead(head: Buffer): boolean {
+  const text = playlistText(head);
+  return text.startsWith(HLS_HEADER) || CONCAT_HEADER.test(text);
+}
+
+function playlistEntries(body: Buffer): string[] {
+  const text = playlistText(body);
+  const lines = text.split(/\r?\n/);
+  if (text.startsWith(HLS_HEADER)) {
+    return lines.flatMap((raw) => {
+      const line = raw.trim();
+      if (!line || line.startsWith("#")) {
+        return [...line.matchAll(/URI="([^"]*)"/gi)].map((match) => match[1]!);
+      }
+      return [line];
+    });
+  }
+  return lines.flatMap((line) => {
+    const value = /^\s*file\s+(.*)$/i.exec(line)?.[1]?.trim();
+    if (!value) return [];
+    const tokens = value.match(/^(?:'[^']*'|\\.|[^'\\\s])+/)?.[0] ?? value;
+    return [tokens.replace(/'([^']*)'|\\(.)/g, (_, quoted, escaped) => quoted ?? escaped)];
+  });
+}
+
+function decodedEntry(entry: string): string {
+  try {
+    return decodeURIComponent(entry);
+  } catch {
+    return entry;
+  }
+}
+
+function isInsideFolder(folder: string, candidate: string): boolean {
+  const path = relative(folder, candidate);
+  return path !== ".." && !/^\.\.[\\/]/.test(path) && !isAbsolute(path);
+}
+
+interface PlaylistWalk {
+  folder: string;
+  physicalFolder: string;
+  seen: Set<string>;
+  remainingBytes: number;
+  remainingReferences: number;
+}
+
+function isMissing(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException | undefined)?.code;
+  return code === "ENOENT" || code === "ENOTDIR";
+}
+
+function localPlaylistPath(path: string, base: string, folder: string): string | undefined {
+  if (WITH_SCHEME.test(path) || isAbsolute(path) || path.startsWith("\\")) return undefined;
+  const candidate = resolve(base, path);
+  if (namesAnotherNetworkRoot(folder, candidate) || !isInsideFolder(folder, candidate))
+    return undefined;
+  return candidate;
+}
+
+async function nestedEntryLeavesFolder(
+  candidate: string,
+  state: PlaylistWalk,
+  depth: number,
+): Promise<boolean> {
+  try {
+    const physical = await realpath(candidate);
+    if (!isInsideFolder(state.physicalFolder, physical)) return true;
+    if (state.seen.has(playlistVisitKey(physical, candidate))) return false;
+    if (!(await stat(physical)).isFile()) return true;
+    return await inspectPlaylist(physical, candidate, state, depth + 1);
+  } catch (error) {
+    return !isMissing(error);
+  }
+}
+
+async function localEntryLeavesFolder(
+  entry: string,
+  base: string,
+  state: PlaylistWalk,
+  depth: number,
+): Promise<boolean> {
+  for (const path of new Set([entry, decodedEntry(entry)])) {
+    const candidate = localPlaylistPath(path, base, state.folder);
+    if (!candidate || (await nestedEntryLeavesFolder(candidate, state, depth))) return true;
+  }
+  return false;
+}
+
+function playlistVisitKey(readPath: string, placedAt: string): string {
+  return readPath + "\0" + dirname(placedAt);
+}
+
+async function inspectPlaylist(
+  readPath: string,
+  placedAt: string,
+  state: PlaylistWalk,
+  depth: number,
+): Promise<boolean> {
+  state.seen.add(playlistVisitKey(readPath, placedAt));
+  if (!isPlaylistHead(await readHead(readPath))) return false;
+  if (depth >= MAX_PLAYLIST_DEPTH) return true;
+
+  const body = await readHead(readPath, state.remainingBytes + 1);
+  state.remainingBytes -= body.length;
+  if (state.remainingBytes < 0 || !isPlaylistHead(body)) return true;
+  for (const entry of playlistEntries(body)) {
+    if (--state.remainingReferences < 0) return true;
+    if (
+      !HTTP_URL.test(entry) &&
+      (await localEntryLeavesFolder(entry, dirname(placedAt), state, depth))
+    )
+      return true;
+  }
+  return false;
+}
+
+/** Check local playlist references before media handling, using the eventual cache path for staged files. */
+export async function playlistLeavesItsFolder(
+  filePath: string,
+  placedAt = filePath,
+): Promise<boolean> {
+  try {
+    if (!(await stat(filePath)).isFile() || !isPlaylistHead(await readHead(filePath))) return false;
+  } catch (error) {
+    if (isMissing(error)) return false;
+    throw error;
+  }
+  const target = resolve(placedAt);
+  const folder = dirname(target);
+  return inspectPlaylist(
+    await realpath(filePath),
+    target,
+    {
+      folder,
+      physicalFolder: await realpath(folder),
+      seen: new Set(),
+      remainingBytes: MAX_PLAYLIST_BYTES,
+      remainingReferences: MAX_PLAYLIST_REFERENCES,
+    },
+    0,
+  );
 }

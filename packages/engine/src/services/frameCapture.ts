@@ -104,7 +104,13 @@ import {
 } from "./riskFrames.js";
 import { getAvailableMemoryMb } from "./systemMemory.js";
 import { isPsnrFilterAvailable } from "../utils/psnrFilterAvailability.js";
-import { DEFAULT_CONFIG, applyConcreteGpuScreenshotClamp, type EngineConfig } from "../config.js";
+import {
+  DEFAULT_CONFIG,
+  applyConcreteGpuScreenshotClamp,
+  resolveRestrictPageNetwork,
+  type EngineConfig,
+} from "../config.js";
+import { restrictedRenderServerOrigin } from "./publicNetwork/captureProxy.js";
 import type {
   CaptureOptions,
   CaptureVideoMetadataHint,
@@ -1544,9 +1550,14 @@ export async function createCaptureSession(
   // fall back to fetching the server about to be navigated to anyway. A
   // fetch failure defaults to false — the real page.goto moments later
   // still fails loudly if the server is actually down.
+  const restrictPageNetwork = resolveRestrictPageNetwork();
+  if (restrictPageNetwork) restrictedRenderServerOrigin(serverUrl);
   const requiresWebGpu =
     options.requiresWebGpu ??
-    (await fetch(`${serverUrl}/index.html`, { signal: AbortSignal.timeout(5_000) })
+    (await fetch(`${serverUrl}/index.html`, {
+      signal: AbortSignal.timeout(5_000),
+      redirect: restrictPageNetwork ? "error" : "follow",
+    })
       .then((res) => res.text())
       .then(compositionRequiresWebGpu)
       .catch(() => false));
@@ -1557,7 +1568,11 @@ export async function createCaptureSession(
   );
 
   const withoutWaylandDisplay = await captureWithoutWaylandDisplay(resolvedGpuMode);
-  const browserLease = await acquireBrowser(chromeArgs, { ...config, withoutWaylandDisplay });
+  const browserLease = await acquireBrowser(chromeArgs, {
+    ...config,
+    withoutWaylandDisplay,
+    pageServerUrl: serverUrl,
+  });
   return constructCaptureSessionWithRollback({
     browserLease,
     serverUrl,

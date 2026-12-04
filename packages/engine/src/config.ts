@@ -806,6 +806,11 @@ export function resolvePageNavigationTimeout(): number {
   return Number.isFinite(parsed) ? parsed : DEFAULT_CONFIG.pageNavigationTimeout;
 }
 
+/** Host policy for all render browsers, independent of individual render jobs. */
+export function resolveRestrictPageNetwork(): boolean {
+  return process.env.PRODUCER_RESTRICT_PAGE_NETWORK === "true";
+}
+
 export function resolveConfig(overrides?: Partial<EngineConfig>): EngineConfig {
   const env = (key: string): string | undefined => process.env[key];
   const envNum = (key: string, fallback: number): number => {

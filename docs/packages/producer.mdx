@@ -153,6 +153,12 @@ For larger workloads, the `@hyperframes/producer/distributed` entry exposes the
 three rendering activities—`plan`, `renderChunk`, and `assemble`. Your
 orchestrator remains responsible for dispatch, retries, storage, and networking.
 
+### Restrict browser networking
+
+Set `PRODUCER_RESTRICT_PAGE_NETWORK=true` in the render service environment to restrict every render browser to public IPv4 addresses. The local asset server for that render remains accessible on its exact HTTP origin. The browser proxy checks DNS answers before connecting, retries DNS on a later request after a temporary failure, and logs the class of denied addresses without recording the URL.
+
+The option controls Chromium network requests. The compiler separately restricts external scripts to public HTTPS and 16 MiB per script. The operator’s GSAP mirror may serve script files from its distribution folder. For a restricted render, FFmpeg accepts only HTTPS for resources opened by an HTTPS input. Local media playlists are checked against their own folder before probing or download-cache publication. This protocol restriction does not validate addresses resolved by FFmpeg. Leave the Chromium option unset for local renders that require other private network resources.
+
 ## Related topics
 
 <CardGroup cols={2}>

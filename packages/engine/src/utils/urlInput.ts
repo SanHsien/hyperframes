@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { redactUrlQueryStrings } from "@hyperframes/core";
+import { resolveRestrictPageNetwork } from "../config.js";
 
 // The Lambda nodejs image (Amazon Linux 2023) ships the first; Debian/Ubuntu the second; macOS the third.
 const CA_BUNDLES = [
@@ -27,7 +28,18 @@ export function urlInputArgs(
     );
   }
   const networkRetry = tool === "ffmpeg" ? ["-reconnect_on_network_error", "1"] : [];
-  return ["-tls_verify", "1", "-ca_file", caFile, ...RECONNECT_ARGS, ...networkRetry];
+  const inputProtocols = resolveRestrictPageNetwork()
+    ? ["-protocol_whitelist", "https,tls,tcp"]
+    : [];
+  return [
+    "-tls_verify",
+    "1",
+    "-ca_file",
+    caFile,
+    ...RECONNECT_ARGS,
+    ...networkRetry,
+    ...inputProtocols,
+  ];
 }
 
 /** A signed URL grants access until it expires: strip query strings from every string field of an error and its causes. */

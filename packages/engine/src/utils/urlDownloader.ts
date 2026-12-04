@@ -22,6 +22,8 @@ import { Readable, Transform } from "stream";
 import { pipeline } from "stream/promises";
 import { cannotHardLink, createStagingDir } from "@hyperframes/core/atomic-file";
 import { renameWithRetry } from "@hyperframes/core/rename-retry";
+import { playlistLeavesItsFolder } from "./notMediaPayload.js";
+import { NonPublicHostError, publicRequest } from "../services/publicNetwork/publicNetwork.js";
 
 const inFlightDownloads = new Map<string, Promise<string>>();
 const signalScopes = new WeakMap<AbortSignal, number>();
@@ -507,9 +509,12 @@ function resolveRedirectUrl(response: Response, currentUrl: string, redirects: n
   }
 }
 
+type DownloadTransport = (url: string, init: RequestInit) => Promise<Response>;
+
 async function fetchWithValidatedRedirects(
   initialUrl: string,
-  controller: AbortController,
+  signal: AbortSignal,
+  request: DownloadTransport = fetch,
 ): Promise<{ response: Response; finalUrl: string }> {
   let currentUrl = initialUrl;
   for (let redirects = 0; ; redirects += 1) {
@@ -518,8 +523,8 @@ async function fetchWithValidatedRedirects(
     // lgtm[js/file-access-to-http] — every redirect hop is fetched manually
     // only after the HTTPS/private-host guard above; automatic redirect
     // following is disabled so an allowed host cannot bounce into IMDS.
-    const response = await fetch(currentUrl, {
-      signal: controller.signal,
+    const response = await request(currentUrl, {
+      signal,
       redirect: "manual",
       headers: { "accept-encoding": "identity" },
     });
@@ -530,12 +535,11 @@ async function fetchWithValidatedRedirects(
   }
 }
 
-/** Fetch bounded UTF-8 text while applying the downloader's redirect and SSRF policy to every hop. */
-// fallow-ignore-next-line complexity
-export async function fetchPublicHttpsText(
+async function fetchBoundedHttps(
   url: string,
   options: PublicHttpsTextOptions,
-): Promise<string> {
+  request?: DownloadTransport,
+): Promise<Uint8Array> {
   const timeoutMs = options.timeoutMs ?? 15_000;
   if (!Number.isSafeInteger(options.maxBytes) || options.maxBytes <= 0) {
     throw new RangeError("maxBytes must be a positive safe integer");
@@ -543,91 +547,135 @@ export async function fetchPublicHttpsText(
   assertPublicHttpsUrl(url);
 
   const controller = new AbortController();
-  let timedOut = false;
-  let callerAborted = options.signal?.aborted ?? false;
-  const onCallerAbort = (): void => {
-    callerAborted = true;
-    controller.abort();
-  };
-  options.signal?.addEventListener("abort", onCallerAbort, { once: true });
-  const timeoutId = setTimeout(() => {
-    timedOut = true;
-    controller.abort();
-  }, timeoutMs);
-
+  const timeout = new AbortController();
+  const timeoutId = setTimeout(() => timeout.abort(), timeoutMs);
+  const signal = AbortSignal.any([
+    controller.signal,
+    timeout.signal,
+    options.signal ?? controller.signal,
+  ]);
   try {
-    if (callerAborted) {
-      throw new UrlDownloadError("cancelled", false, "Text fetch cancelled");
-    }
-    const { response } = await fetchWithValidatedRedirects(url, controller);
-    if (!response.ok) {
-      await cancelResponseBody(response);
-      throw classifyHttpFailure(response.status);
-    }
-    if (!response.body) return "";
+    signal.throwIfAborted();
+    const { response } = await fetchWithValidatedRedirects(url, signal, request);
+    return await readBoundedDownloadBody(response, options.maxBytes);
+  } catch (error) {
+    throw boundedHttpsFailure(error, options, timeout.signal.aborted);
+  } finally {
+    clearTimeout(timeoutId);
+    controller.abort();
+  }
+}
 
-    let declaredLength: number | undefined;
-    try {
-      declaredLength = parseDeclaredLength(response);
-    } catch (error) {
-      await cancelResponseBody(response);
-      throw error;
-    }
-    const contentEncoding = response.headers.get("content-encoding")?.trim().toLowerCase();
-    const expectedBytes =
-      !contentEncoding || contentEncoding === "identity" ? declaredLength : undefined;
-    if (declaredLength !== undefined && declaredLength > options.maxBytes) {
-      await cancelResponseBody(response);
+function boundedHttpsFailure(
+  error: unknown,
+  options: PublicHttpsTextOptions,
+  timedOut: boolean,
+): UrlDownloadError {
+  if (options.signal?.aborted) {
+    return new UrlDownloadError("cancelled", false, "Download cancelled");
+  }
+  if (timedOut) {
+    return new UrlDownloadError(
+      "timeout",
+      true,
+      `Download timeout after ${(options.timeoutMs ?? 15_000) / 1000}s`,
+    );
+  }
+  if (error instanceof NonPublicHostError) {
+    return new UrlDownloadError(
+      "http_rejected",
+      false,
+      `Non-public download address (${error.hostClass})`,
+    );
+  }
+  return classifyDownloadFailure(error);
+}
+
+/** Read raw response bytes under a hard limit, including when no length was declared. */
+export async function readBoundedDownloadBody(
+  response: Response,
+  maxBytes: number,
+): Promise<Uint8Array> {
+  if (!response.ok) {
+    await cancelResponseBody(response);
+    throw classifyHttpFailure(response.status);
+  }
+  if (!response.body) return new Uint8Array();
+
+  let declaredLength: number | undefined;
+  try {
+    declaredLength = parseDeclaredLength(response);
+  } catch (error) {
+    await cancelResponseBody(response);
+    throw error;
+  }
+  const contentEncoding = response.headers.get("content-encoding")?.trim().toLowerCase();
+  const expectedBytes =
+    !contentEncoding || contentEncoding === "identity" ? declaredLength : undefined;
+  if (declaredLength !== undefined && declaredLength > maxBytes) {
+    await cancelResponseBody(response);
+    throw new UrlDownloadError(
+      "length_mismatch",
+      false,
+      "Text response exceeded the configured byte limit",
+      response.status,
+    );
+  }
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let receivedBytes = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    receivedBytes += value.byteLength;
+    if (receivedBytes > maxBytes) {
+      await reader.cancel();
       throw new UrlDownloadError(
         "length_mismatch",
         false,
         "Text response exceeded the configured byte limit",
         response.status,
+        { receivedBytes },
       );
     }
-
-    const reader = response.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let receivedBytes = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      receivedBytes += value.byteLength;
-      if (receivedBytes > options.maxBytes) {
-        await reader.cancel();
-        throw new UrlDownloadError(
-          "length_mismatch",
-          false,
-          "Text response exceeded the configured byte limit",
-          response.status,
-          { receivedBytes },
-        );
-      }
-      chunks.push(value);
-    }
-    if (expectedBytes !== undefined && receivedBytes !== expectedBytes) {
-      throw new UrlDownloadError(
-        "length_mismatch",
-        true,
-        "Text response byte count did not match its declared length",
-        response.status,
-        { expectedBytes, receivedBytes },
-      );
-    }
-    return new TextDecoder().decode(Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))));
-  } catch (error) {
-    if (callerAborted) {
-      throw new UrlDownloadError("cancelled", false, "Text fetch cancelled");
-    }
-    if (timedOut) {
-      throw new UrlDownloadError("timeout", true, `Text fetch timeout after ${timeoutMs / 1000}s`);
-    }
-    throw classifyDownloadFailure(error);
-  } finally {
-    clearTimeout(timeoutId);
-    options.signal?.removeEventListener("abort", onCallerAbort);
-    controller.abort();
+    chunks.push(value);
   }
+  if (expectedBytes !== undefined && receivedBytes !== expectedBytes) {
+    throw new UrlDownloadError(
+      "length_mismatch",
+      true,
+      "Text response byte count did not match its declared length",
+      response.status,
+      { expectedBytes, receivedBytes },
+    );
+  }
+  return Buffer.concat(chunks, receivedBytes);
+}
+
+export async function fetchPublicHttpsText(
+  url: string,
+  options: PublicHttpsTextOptions,
+): Promise<string> {
+  return new TextDecoder().decode(await fetchBoundedHttps(url, options));
+}
+
+let byteTransportForTests: DownloadTransport | undefined;
+
+export function _setPublicHttpsByteTransportForTests(request?: DownloadTransport): void {
+  byteTransportForTests = request;
+}
+
+/** Public HTTPS bytes with a direct, DNS-checked peer at every redirect hop. */
+export function fetchPublicHttpsBytes(
+  url: string,
+  options: PublicHttpsTextOptions,
+): Promise<Uint8Array> {
+  return fetchBoundedHttps(
+    url,
+    options,
+    byteTransportForTests ?? ((target, init) => publicRequest(target, init, null)),
+  );
 }
 
 interface PartialIntegrity {
@@ -789,7 +837,7 @@ async function fetchToPartial(
   options: UrlDownloadOptions,
   onSizedBodyBytes: () => void,
 ): Promise<PartialIntegrity> {
-  const { response, finalUrl } = await fetchWithValidatedRedirects(url, controller);
+  const { response, finalUrl } = await fetchWithValidatedRedirects(url, controller.signal);
   const finalIdentity = safeDownloadUrlIdentity(finalUrl);
   const rangeDisposition = classifyRangeDisposition(response);
   if (rangeDisposition !== "none" && rangeDisposition !== "full_object_200") {
@@ -1076,6 +1124,15 @@ async function runDownloadAttempt(
       throw new UrlDownloadError("cancelled", false, "Download cancelled");
     }
     const integrity = await fetchToPartial(url, partialPath, controller, options, extendTimeout);
+    if (await playlistLeavesItsFolder(partialPath, localPath)) {
+      throw new UrlDownloadError(
+        "invalid_payload",
+        false,
+        "Download is a playlist naming files outside its allowed folder",
+        integrity.status,
+        integrity,
+      );
+    }
     let outcome = await syncAndPublishPartial(partialPath, localPath, timeoutMs, signal);
     let publishedIntegrity = integrity;
     if (outcome === "race_reused") {
@@ -1213,6 +1270,7 @@ async function inspectExistingFile(path: string): Promise<{
   localSize: number;
   localSha256: string;
   prefix: Buffer;
+  unsafePlaylist: boolean;
 }> {
   const sha256 = createHash("sha256");
   const prefixChunks: Buffer[] = [];
@@ -1232,16 +1290,18 @@ async function inspectExistingFile(path: string): Promise<{
     localSize,
     localSha256: sha256.digest("hex"),
     prefix: Buffer.concat(prefixChunks),
+    unsafePlaylist: await playlistLeavesItsFolder(path),
   };
 }
 
 function localInspectionMatchesOptions(
-  inspection: { localSize: number; localSha256: string; prefix: Buffer },
+  inspection: Awaited<ReturnType<typeof inspectExistingFile>>,
   options: UrlDownloadOptions,
 ): boolean {
   const expectedSha256 = options.expectedSha256?.trim().toLowerCase();
   return (
     inspection.localSize > 0 &&
+    !inspection.unsafePlaylist &&
     !looksLikeRemoteErrorDocument(inspection.prefix) &&
     (!expectedSha256 || inspection.localSha256 === expectedSha256)
   );

@@ -100,6 +100,8 @@ import {
 import {
   downloadToTemp,
   fetchPublicHttpsText,
+  fetchPublicHttpsBytes,
+  readBoundedDownloadBody,
   isHttpUrl,
   safeDownloadUrlIdentity,
   type UrlDownloadTelemetry,
@@ -1319,6 +1321,32 @@ function readBundledGsap(src: string): Buffer | null {
   }
 }
 
+const MAX_INLINE_SCRIPT_BYTES = 16 * 1024 * 1024;
+
+function operatorGsapMirror(): string | undefined {
+  const root = process.env.HYPERFRAMES_GSAP_BASE_URL?.trim();
+  if (!root || root.startsWith("/")) return undefined;
+  try {
+    return `${normalizeGsapBaseUrl(root)}/`;
+  } catch {
+    return undefined;
+  }
+}
+
+function downloadInlineScript(src: string, mirror: string | undefined): Promise<Uint8Array> {
+  const href = new URL(src).href;
+  if (
+    mirror &&
+    href.startsWith(mirror) &&
+    /^gsap@\d+(?:\.\d+)*\/dist\/[\w-]+(?:\.min)?\.js$/.test(href.slice(mirror.length))
+  ) {
+    return fetch(href, { redirect: "error", signal: AbortSignal.timeout(15_000) }).then(
+      (response) => readBoundedDownloadBody(response, MAX_INLINE_SCRIPT_BYTES),
+    );
+  }
+  return fetchPublicHttpsBytes(href, { maxBytes: MAX_INLINE_SCRIPT_BYTES });
+}
+
 /**
  * Read bundled or downloaded scripts and inline them before browser capture.
  */
@@ -1338,6 +1366,7 @@ export async function inlineExternalScripts(html: string): Promise<string> {
 
   if (externalScripts.length === 0) return html;
 
+  const mirror = operatorGsapMirror();
   const downloads = await Promise.allSettled(
     externalScripts.map(async ({ el, src }) => {
       const integrity = el.getAttribute("integrity") || "";
@@ -1345,13 +1374,11 @@ export async function inlineExternalScripts(html: string): Promise<string> {
       if (bundled && matchesScriptIntegrity(bundled, integrity)) {
         return { src, text: new TextDecoder().decode(bundled) };
       }
-      const response = await fetch(src, {
-        signal: AbortSignal.timeout(15_000),
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status} for ${src}`);
-      const bytes = new Uint8Array(await response.arrayBuffer());
+      const bytes = await downloadInlineScript(src, mirror);
       if (!matchesScriptIntegrity(bytes, integrity)) {
-        throw new ScriptIntegrityError(`Subresource integrity mismatch for ${src}`);
+        throw new ScriptIntegrityError(
+          `Subresource integrity mismatch for ${safeDownloadUrlIdentity(src).host ?? "external script"}`,
+        );
       }
       return { src, text: new TextDecoder().decode(bytes) };
     }),
@@ -1372,13 +1399,15 @@ export async function inlineExternalScripts(html: string): Promise<string> {
       }
       inlineScript.textContent = `/* inlined: ${src} */\n${safeText}\n//# sourceURL=${new URL(src).href}\n`;
       el.replaceWith(inlineScript);
-      defaultLogger.info(`[Compiler] Inlined CDN script: ${src}`);
+      defaultLogger.info(
+        `[Compiler] Inlined CDN script from ${safeDownloadUrlIdentity(src).host ?? "external host"}`,
+      );
     } else {
       // A verified mismatch must never fall back to an executable external tag:
       // browser support for integrity metadata (including casing) can differ.
       if (download.reason instanceof ScriptIntegrityError) throw download.reason;
       defaultLogger.warn(
-        `[Compiler] WARNING: Failed to download CDN script: ${src} (${download.reason}). ` +
+        `[Compiler] WARNING: Failed to download CDN script from ${safeDownloadUrlIdentity(src).host ?? "external host"}. ` +
           `The render may fail if this script is required (e.g. GSAP). ` +
           `Consider bundling it locally in your project.`,
       );

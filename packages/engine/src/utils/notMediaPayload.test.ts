@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -7,6 +7,7 @@ import {
   fingerprintElementId,
   isNotMediaPayload,
   NotMediaPayloadError,
+  playlistLeavesItsFolder,
 } from "./notMediaPayload.js";
 
 function writeFixture(name: string, contents: string | Buffer): string {
@@ -173,5 +174,40 @@ describe("assertMediaPayload", () => {
     );
     expect(error.message).toContain("+4");
     expect(error.message.length).toBeLessThan(500);
+  });
+});
+
+describe("local playlist policy", () => {
+  it("checks nested references after the initial file prefix", async () => {
+    const root = mkdtempSync(join(tmpdir(), "hf-playlist-depth-"));
+    try {
+      for (let index = 0; index < 10; index++) {
+        const prefix = index === 0 ? "# Playlist attribution\n".repeat(32) : "";
+        const entry = index === 9 ? "segment.ts" : `track-${index + 1}.m3u8`;
+        writeFileSync(join(root, `track-${index}.m3u8`), `#EXTM3U\n${prefix}${entry}\n`);
+      }
+      expect(await playlistLeavesItsFolder(join(root, "track-0.m3u8"))).toBe(true);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("accepts nested relative HLS lists and quoted concat files", async () => {
+    const root = mkdtempSync(join(tmpdir(), "hf-playlist-"));
+    try {
+      const parts = join(root, "parts");
+      mkdirSync(parts);
+      const hls = join(root, "index.m3u8");
+      writeFileSync(hls, "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100\nparts/track.m3u8\n");
+      writeFileSync(join(parts, "track.m3u8"), "#EXTM3U\n#EXTINF:1.0,\nsegment.ts\n");
+      writeFileSync(join(parts, "segment.ts"), Buffer.from([0x47, 0x01]));
+      const concat = join(root, "index.ffconcat");
+      writeFileSync(concat, "ffconcat version 1.0\nfile 'my clip.mp4'\n");
+      writeFileSync(join(root, "my clip.mp4"), Buffer.from([0, 0, 0, 20, 0x66, 0x74, 0x79, 0x70]));
+      expect(await isNotMediaPayload(hls)).toBe(false);
+      expect(await playlistLeavesItsFolder(concat)).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

@@ -377,6 +377,7 @@ export {
   assertMediaPayload,
   fingerprintElementId,
   isNotMediaPayload,
+  playlistLeavesItsFolder,
 } from "./utils/notMediaPayload.js";
 
 export {
@@ -384,6 +385,9 @@ export {
   isBlockedNetworkHost,
   downloadToTemp,
   fetchPublicHttpsText,
+  fetchPublicHttpsBytes,
+  readBoundedDownloadBody,
+  _setPublicHttpsByteTransportForTests,
   isHttpUrl,
   safeDownloadUrlIdentity,
   writeUrlDownloadTelemetry,

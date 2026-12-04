@@ -20,38 +20,67 @@ function ipv4Number(address: string): number {
 }
 
 // Conservatively exclude special-use networks, including all of 192.0/16.
-const NON_PUBLIC_IPV4: ReadonlyArray<readonly [string, number]> = [
-  ["0.0.0.0", 8],
-  ["10.0.0.0", 8],
-  ["100.64.0.0", 10],
-  ["127.0.0.0", 8],
-  ["169.254.0.0", 16],
-  ["172.16.0.0", 12],
-  ["192.0.0.0", 16],
-  ["192.88.99.0", 24],
-  ["192.168.0.0", 16],
-  ["198.18.0.0", 15],
-  ["198.51.100.0", 24],
-  ["203.0.113.0", 24],
-  ["224.0.0.0", 3],
+export type RefusedHostClass =
+  | "unspecified"
+  | "private"
+  | "shared"
+  | "loopback"
+  | "link-local"
+  | "reserved"
+  | "internal-name"
+  | "ipv6";
+
+export class NonPublicHostError extends Error {
+  constructor(
+    message: string,
+    readonly hostClass: RefusedHostClass,
+  ) {
+    super(message);
+  }
+}
+
+const NON_PUBLIC_IPV4: ReadonlyArray<readonly [string, number, RefusedHostClass]> = [
+  ["0.0.0.0", 8, "unspecified"],
+  ["10.0.0.0", 8, "private"],
+  ["100.64.0.0", 10, "shared"],
+  ["127.0.0.0", 8, "loopback"],
+  ["169.254.0.0", 16, "link-local"],
+  ["172.16.0.0", 12, "private"],
+  ["192.0.0.0", 16, "reserved"],
+  ["192.88.99.0", 24, "reserved"],
+  ["192.168.0.0", 16, "private"],
+  ["198.18.0.0", 15, "reserved"],
+  ["198.51.100.0", 24, "reserved"],
+  ["203.0.113.0", 24, "reserved"],
+  ["224.0.0.0", 3, "reserved"],
 ];
-const NON_PUBLIC_RANGES = NON_PUBLIC_IPV4.map(([network, prefix]) => ({
+const NON_PUBLIC_RANGES = NON_PUBLIC_IPV4.map(([network, prefix, hostClass]) => ({
+  hostClass,
   start: ipv4Number(network),
   end: ipv4Number(network) + 2 ** (32 - prefix),
 }));
 
+function refusedIPv4Class(address: string): RefusedHostClass | undefined {
+  if (isIP(address) !== 4) return "reserved";
+  const value = ipv4Number(address);
+  return NON_PUBLIC_RANGES.find(({ start, end }) => value >= start && value < end)?.hostClass;
+}
+
 /** Conservative IPv4-only policy: special-use addresses fail closed. */
 export function isPublicIPv4(address: string): boolean {
-  if (isIP(address) !== 4) return false;
-  const value = ipv4Number(address);
-  return !NON_PUBLIC_RANGES.some(({ start, end }) => value >= start && value < end);
+  return refusedIPv4Class(address) === undefined;
 }
 
 export function assertPublicHostname(hostname: string): string {
   const host = hostname.toLowerCase().replace(/\.$/, "");
   if (isIP(host) === 4) {
-    if (!isPublicIPv4(host)) throw new Error("Capture requires a public IPv4 address");
+    const hostClass = refusedIPv4Class(host);
+    if (hostClass)
+      throw new NonPublicHostError("Capture requires a public IPv4 address", hostClass);
     return host;
+  }
+  if (host.startsWith("[") || isIP(host) === 6) {
+    throw new NonPublicHostError("Capture requires a public hostname", "ipv6");
   }
   if (
     !host.includes(".") ||
@@ -59,7 +88,7 @@ export function assertPublicHostname(hostname: string): string {
     /(?:^|\.)(?:localhost|local|internal|home|lan|test|invalid|example)$/.test(host) ||
     host.split(".").some((label) => !label || label.startsWith("-") || label.endsWith("-"))
   ) {
-    throw new Error("Capture requires a public hostname");
+    throw new NonPublicHostError("Capture requires a public hostname", "internal-name");
   }
   return host;
 }
@@ -70,8 +99,11 @@ export async function resolvePublicAddress(hostname: string): Promise<string> {
   if (isIP(host) === 4) return host;
   const answers = await resolveIPv4(host);
   const first = answers[0];
-  if (!first || !answers.every(isPublicIPv4)) {
-    throw new Error("Capture DNS returned a non-public address");
+  if (!first) throw new Error("Capture DNS returned no address");
+  for (const address of answers) {
+    const hostClass = refusedIPv4Class(address);
+    if (hostClass)
+      throw new NonPublicHostError("Capture DNS returned a non-public address", hostClass);
   }
   return first;
 }
@@ -173,7 +205,10 @@ export function systemLookupInKillableChild(host: string, timeoutMs: number): Pr
     child.once("exit", () => liveLookups.delete(child));
   });
   systemAnswers.set(host, answers);
-  answers.catch(() => systemAnswers.delete(host));
+  const clearPendingLookup = () => {
+    if (systemAnswers.get(host) === answers) systemAnswers.delete(host);
+  };
+  void answers.then(clearPendingLookup, clearPendingLookup);
   return answers;
 }
 
@@ -226,7 +261,11 @@ async function upstreamRoute(
 }
 
 /** Pinned asset transport, or the opt-in upstream proxy; redirects are returned for caller validation. */
-export async function publicRequest(url: string | URL, init: RequestInit = {}): Promise<Response> {
+export async function publicRequest(
+  url: string | URL,
+  init: RequestInit = {},
+  upstream: UpstreamProxy | null = captureUpstreamProxy() ?? null,
+): Promise<Response> {
   const target = new URL(url);
   if (!["http:", "https:"].includes(target.protocol) || target.username || target.password) {
     throw new Error("Capture requires an HTTP(S) URL without credentials");
@@ -250,9 +289,8 @@ export async function publicRequest(url: string | URL, init: RequestInit = {}): 
     headers.delete(name);
   headers.set("host", target.host);
   headers.set("accept-encoding", "identity");
-  const proxy = captureUpstreamProxy();
-  const { options, tunnel } = proxy
-    ? await upstreamRoute(target, proxy, headers, signal)
+  const { options, tunnel } = upstream
+    ? await upstreamRoute(target, upstream, headers, signal)
     : await pinnedRoute(target, signal);
   return new Promise<Response>((resolve, reject) => {
     const request = target.protocol === "https:" ? httpsRequest : httpRequest;

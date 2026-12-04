@@ -2,14 +2,18 @@
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseHTML } from "linkedom";
 import { AFTER_FONTS_SCRIPT_TYPE } from "@hyperframes/core/compiler";
+import { _setPublicHttpsByteTransportForTests } from "@hyperframes/engine";
 import { compileForRender } from "./htmlCompiler.js";
 
 const tempDirs: string[] = [];
 
+beforeEach(() => _setPublicHttpsByteTransportForTests((url, init) => fetch(url, init)));
+
 afterEach(() => {
+  _setPublicHttpsByteTransportForTests();
   for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
   vi.unstubAllGlobals();
 });

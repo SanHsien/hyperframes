@@ -1,14 +1,25 @@
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { removeTreeBestEffortAsync } from "@hyperframes/core/remove-tree";
 import { createServer, request, type IncomingMessage, type ServerResponse } from "node:http";
 import { connect, type Socket } from "node:net";
 import type { Duplex } from "node:stream";
-import { assertPublicHostname, resolvePublicAddress } from "./publicNetwork.js";
+import {
+  assertPublicHostname,
+  NonPublicHostError,
+  resolvePublicAddress,
+  type RefusedHostClass,
+} from "./publicNetwork.js";
 import {
   captureUpstreamProxy,
   connectAuthority,
   openUpstreamTunnel,
   type UpstreamProxy,
 } from "./upstreamProxy.js";
-import { listenOnBrowserSafePort } from "@hyperframes/engine";
+import { listenOnBrowserSafePort } from "../../utils/browserSafePort.js";
+
+type OnRefusal = (error: unknown) => void;
 
 const CONNECTION_TIMEOUT_MS = 15_000;
 const HOP_HEADERS = new Set([
@@ -64,6 +75,7 @@ async function forwardHttp(
   response: ServerResponse,
   sockets: Set<Socket>,
   proxy: UpstreamProxy | undefined,
+  onRefusal: OnRefusal,
 ): Promise<void> {
   try {
     const url = destination(incoming.url ?? "", false);
@@ -97,7 +109,8 @@ async function forwardHttp(
     response.on("close", () => upstream.destroy());
     incoming.on("error", () => upstream.destroy());
     incoming.pipe(upstream);
-  } catch {
+  } catch (error) {
+    onRefusal(error);
     refuse(response);
   }
 }
@@ -143,6 +156,7 @@ async function forwardTunnel(
   head: Buffer,
   sockets: Set<Socket>,
   proxy: UpstreamProxy | undefined,
+  onRefusal: OnRefusal,
 ): Promise<void> {
   try {
     const url = destination(incoming.url ?? "", true);
@@ -168,22 +182,30 @@ async function forwardTunnel(
     });
     upstream.once("close", () => client.destroy());
     client.once("close", () => upstream.destroy());
-  } catch {
+  } catch (error) {
+    onRefusal(error);
     client.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
   }
 }
 
 /** Every browser target uses this proxy; it dials a checked numeric IPv4 or the opt-in upstream proxy. */
-export async function startCaptureProxy(): Promise<{ url: string; close(): Promise<void> }> {
-  const proxy = captureUpstreamProxy();
+export async function startCaptureProxy(
+  upstream: UpstreamProxy | null = captureUpstreamProxy() ?? null,
+  onBlockedHost?: (hostClass: RefusedHostClass) => void,
+): Promise<{ url: string; close(): Promise<void> }> {
+  const proxy = upstream ?? undefined;
+  const onRefusal: OnRefusal = (error) => {
+    if (onBlockedHost && error instanceof NonPublicHostError) onBlockedHost(error.hostClass);
+  };
   const sockets = new Set<Socket>();
   const server = createServer(
-    (incoming, response) => void forwardHttp(incoming, response, sockets, proxy),
+    (incoming, response) => void forwardHttp(incoming, response, sockets, proxy, onRefusal),
   );
   server.on("connection", (socket) => trackSocket(socket, sockets));
   server.on(
     "connect",
-    (incoming, socket, head) => void forwardTunnel(incoming, socket, head, sockets, proxy),
+    (incoming, socket, head) =>
+      void forwardTunnel(incoming, socket, head, sockets, proxy, onRefusal),
   );
   server.on("upgrade", (_incoming, socket) => socket.destroy());
   server.maxConnections = 128;
@@ -204,4 +226,48 @@ export async function startCaptureProxy(): Promise<{ url: string; close(): Promi
       return closing;
     },
   };
+}
+
+/** Only the exact HTTP origin of a local render asset server bypasses the proxy. */
+export function restrictedRenderServerOrigin(serverUrl: string): string {
+  const url = new URL(serverUrl);
+  if (
+    url.protocol !== "http:" ||
+    !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ||
+    !url.port ||
+    url.username ||
+    url.password ||
+    url.pathname !== "/" ||
+    url.search ||
+    url.hash
+  ) {
+    throw new Error(
+      "Restricted renders require a loopback HTTP asset server with an explicit port",
+    );
+  }
+  return url.origin;
+}
+
+export function browserProxyArgs(proxyUrl: string, directOrigin?: string): string[] {
+  return [
+    `--proxy-server=${proxyUrl}`,
+    `--proxy-bypass-list=<-loopback>${directOrigin ? `;${directOrigin}` : ""}`,
+    "--disable-quic",
+    "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+  ];
+}
+
+export async function createPublicOnlyProfile(prefix: string): Promise<string> {
+  const profile = await mkdtemp(join(tmpdir(), prefix));
+  try {
+    await mkdir(join(profile, "Default"));
+    await writeFile(
+      join(profile, "Default", "Preferences"),
+      JSON.stringify({ webrtc: { ip_handling_policy: "disable_non_proxied_udp" } }),
+    );
+    return profile;
+  } catch (error) {
+    await removeTreeBestEffortAsync(profile);
+    throw error;
+  }
 }

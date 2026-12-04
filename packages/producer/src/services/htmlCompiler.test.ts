@@ -1,5 +1,5 @@
 // fallow-ignore-file code-duplication
-import { describe, expect, it, mock, beforeAll, spyOn } from "bun:test";
+import { describe, expect, it, mock, beforeAll, beforeEach, afterEach, spyOn } from "bun:test";
 import { createHash } from "node:crypto";
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,7 +10,7 @@ import { interpolateVolumeGain } from "@hyperframes/core/media-volume-envelope";
 import { redactTelemetryString } from "@hyperframes/core";
 import { gsapCdnDist } from "@hyperframes/core/gsap-cdn";
 import { defaultLogger } from "../logger.js";
-import { NotMediaPayloadError } from "@hyperframes/engine";
+import { NotMediaPayloadError, _setPublicHttpsByteTransportForTests } from "@hyperframes/engine";
 import {
   collectExternalAssets,
   compileForRender,
@@ -30,6 +30,9 @@ import {
   resolveCompositionDurations,
 } from "./htmlCompiler.js";
 import { validateNoSystemFonts } from "./render/planValidation.js";
+
+beforeEach(() => _setPublicHttpsByteTransportForTests((url, init) => fetch(url, init)));
+afterEach(() => _setPublicHttpsByteTransportForTests());
 
 const PAGE_URL = "http://localhost:4000/index.html";
 
