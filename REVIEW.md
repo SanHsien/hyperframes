@@ -1,5 +1,7 @@
 # Repository review（Windows-only）
 
+`1a7f0db44`（2026-12-04）修正 #7608 在 GitHub Windows CI 的路徑斷言：用原生路徑解析比對 PowerShell 實際切換的位置。焦點 CLI 3 項通過，另確認本機的 DOS 短名與長名能解析成同一路徑。#7746 保留隱藏旗標的相容性並從錯誤提示排除，#7745 補驗其他 GL 警告仍會顯示。#5032 的 Windows 路徑測試 137 項、#7750 的註解檢查 112 項通過。舊版 Git 的錯誤分支未在本機實跑。
+
 - Review date: 2026-09-12
 - Review baseline: `51a88b95660c5f67e66e9c5977226f6ae7b31255`
 - Remediation: 同日 fork-local overlay（不回貢）
