@@ -788,9 +788,17 @@ function spellUrlPath(
   oldPath: string,
   delimiters?: RegExp,
 ): string {
-  if (reference !== oldPath && /%[0-9A-Fa-f]{2}/.test(reference)) return encodeUrlPath(path);
   const raw = escapeRawUrlPath(path);
-  return delimiters ? raw.replace(delimiters, encodeUrlPath) : raw;
+  if (!delimiters) {
+    return reference !== oldPath && /%[\da-f]{2}/i.test(reference) ? encodeUrlPath(path) : raw;
+  }
+  const escaped = raw.replace(delimiters, encodeUrlPath);
+  // ASCII delimiter escapes carry no information about how the author spelled Unicode.
+  const unicode = /[^\p{ASCII}]/gu;
+  const encodedUnicode = reference !== oldPath && /%[89a-f][\da-f]/i.test(reference);
+  return encodedUnicode && !unicode.test(reference)
+    ? escaped.replace(unicode, encodeUrlPath)
+    : escaped;
 }
 
 function spellLike(
@@ -1094,8 +1102,14 @@ function matchesFileIdentity(sourceId: string | undefined, candidate: BigIntStat
   return sourceId === undefined || candidateId === undefined || sourceId === candidateId;
 }
 
-function directoryIgnoresCase(dir: string): boolean {
-  const names = readdirSync(dir);
+function directoryHasAlias(dir: string, names: string[], alternate: string): boolean {
+  return (
+    !names.includes(alternate) &&
+    lstatSync(join(dir, alternate), { throwIfNoEntry: false }) !== undefined
+  );
+}
+
+function directoryIgnoresCase(dir: string, names: string[]): boolean {
   const name =
     names.find((name) => /[a-z]/i.test(name)) ?? names.find((name) => /\p{Cased}/u.test(name));
   if (name === undefined) return false;
@@ -1103,25 +1117,34 @@ function directoryIgnoresCase(dir: string): boolean {
   const alternate = name.replace(cased, (char) =>
     char === char.toUpperCase() ? char.toLowerCase() : char.toUpperCase(),
   );
-  return (
-    !names.includes(alternate) &&
-    lstatSync(join(dir, alternate), { throwIfNoEntry: false }) !== undefined
-  );
+  return directoryHasAlias(dir, names, alternate);
+}
+
+function directoryIgnoresNormalization(dir: string, names: string[]): boolean {
+  const name = names.find((name) => name.normalize("NFC") !== name.normalize("NFD"));
+  if (name === undefined) return false;
+  const nfd = name.normalize("NFD");
+  return directoryHasAlias(dir, names, nfd === name ? name.normalize("NFC") : nfd);
 }
 
 function entryNameMatcher(projectDir: string, sourcePath: string): (path: string) => boolean {
   let parent = projectDir;
   const components = sourcePath.split("/");
   const matchesName = components.map((name) => {
-    const normalized = name.normalize("NFC");
-    const folded = directoryIgnoresCase(parent)
+    const names = readdirSync(parent);
+    const ignoresNormalization = directoryIgnoresNormalization(parent, names);
+    const normalized = ignoresNormalization ? name.normalize("NFC") : name;
+    const folded = directoryIgnoresCase(parent, names)
       ? new RegExp(`^${escapeRegExp(normalized)}(?![\\s\\S])`, "iu")
       : null;
     parent = join(parent, name);
-    return (candidate: string) => (folded ? folded.test(candidate) : candidate === normalized);
+    return (candidate: string) => {
+      const spelling = ignoresNormalization ? candidate.normalize("NFC") : candidate;
+      return folded ? folded.test(spelling) : spelling === normalized;
+    };
   });
   return (path) => {
-    const parts = path.normalize("NFC").split("/");
+    const parts = path.split("/");
     return (
       parts.length === matchesName.length && matchesName.every((matches, i) => matches(parts[i]!))
     );

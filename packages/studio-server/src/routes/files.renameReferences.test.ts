@@ -17,11 +17,6 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { referenceRewriter, registerFileRoutes } from "./files";
 import type { StudioApiAdapter } from "../types";
 
-vi.mock("node:fs", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("node:fs")>();
-  return { ...actual, writeFileSync: vi.fn(actual.writeFileSync) };
-});
-
 const stat = await vi.hoisted(async () => {
   const { default: fs } = await import("node:fs");
   const { syncBuiltinESMExports } = await import("node:module");
@@ -29,6 +24,12 @@ const stat = await vi.hoisted(async () => {
   const mock = vi.spyOn(fs, "statSync");
   syncBuiltinESMExports();
   return { actual, mock, syncBuiltinESMExports };
+});
+
+vi.mock("node:fs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs")>();
+  // The package's happy-dom runner can also load the native binding directly.
+  return { ...actual, statSync: stat.mock, writeFileSync: vi.fn(actual.writeFileSync) };
 });
 
 afterAll(() => {
@@ -49,28 +50,35 @@ function fileRoutesFor(project: string): Hono {
 }
 
 describe("rename references", () => {
-  it("keeps references to another hard link when moving one directory entry", async () => {
-    const project = mkdtempSync(join(tmpdir(), "hf-rename-hard-link-"));
-    try {
-      writeFileSync(join(project, "scene.html"), "scene");
-      linkSync(join(project, "scene.html"), join(project, "spare.html"));
-      writeFileSync(join(project, "index.html"), '<a href="/scene.html"><a href="/spare.html">');
+  it.for([
+    { source: "scene.html", spare: "spare.html" },
+    { source: "é.html", spare: "e\u0301.html" },
+  ])(
+    "keeps references to a distinct hard link when moving $source",
+    async ({ source, spare }, ctx) => {
+      const project = mkdtempSync(join(tmpdir(), "hf-rename-hard-link-"));
+      try {
+        writeFileSync(join(project, source), "scene");
+        ctx.skip(existsSync(join(project, spare)), "requires distinct directory entries");
+        linkSync(join(project, source), join(project, spare));
+        writeFileSync(join(project, "index.html"), `<a href="/${source}"><a href="/${spare}">`);
 
-      const response = await fileRoutesFor(project).request("/projects/demo/files/scene.html", {
-        method: "PATCH",
-        body: JSON.stringify({ newPath: "moved.html" }),
-      });
-      expect(response.status).toBe(200);
-      expect(readFileSync(join(project, "index.html"), "utf8")).toBe(
-        '<a href="/moved.html"><a href="/spare.html">',
-      );
-      expect(readFileSync(join(project, "spare.html"), "utf8")).toBe("scene");
-      expect(readFileSync(join(project, "moved.html"), "utf8")).toBe("scene");
-      expect(existsSync(join(project, "scene.html"))).toBe(false);
-    } finally {
-      rmSync(project, { recursive: true, force: true });
-    }
-  });
+        const response = await fileRoutesFor(project).request(
+          `/projects/demo/files/${encodeURIComponent(source)}`,
+          { method: "PATCH", body: JSON.stringify({ newPath: "moved.html" }) },
+        );
+        expect(response.status).toBe(200);
+        expect(readFileSync(join(project, "index.html"), "utf8")).toBe(
+          `<a href="/moved.html"><a href="/${spare}">`,
+        );
+        expect(readFileSync(join(project, spare), "utf8")).toBe("scene");
+        expect(readFileSync(join(project, "moved.html"), "utf8")).toBe("scene");
+        expect(existsSync(join(project, source))).toBe(false);
+      } finally {
+        rmSync(project, { recursive: true, force: true });
+      }
+    },
+  );
 
   it.each(["zero inode", "missing inode", "missing device"])(
     "uses the entry name when stat reports a %s",
@@ -102,9 +110,9 @@ describe("rename references", () => {
           method: "PATCH",
           body: JSON.stringify({ newPath: "moved.html" }),
         });
-        expect(response.status).toBe(200);
         expect(injected).toContain("scene.html");
         expect(injected).toContain("spare.html");
+        expect(response.status).toBe(200);
         expect(readFileSync(join(project, "index.html"), "utf8")).toBe(
           '<a href="/moved.html"><a href="/spare.html">',
         );
@@ -135,7 +143,11 @@ describe("rename references", () => {
 
       let staged = false;
       stat.mock.mockImplementation((file, options) => {
-        if (options?.bigint && basename(String(file)) === variant) {
+        if (
+          options?.bigint &&
+          options.throwIfNoEntry === false &&
+          String(file) === join(project, variant)
+        ) {
           staged = readdirSync(dirname(firstFile)).some((name) => name.endsWith(".tmp"));
           throw Object.assign(new Error("Candidate stat failed"), { code: "EIO" });
         }
@@ -145,8 +157,8 @@ describe("rename references", () => {
         `/projects/demo/files/${encodeURIComponent(source)}`,
         { method: "PATCH", body: JSON.stringify({ newPath: "moved.html" }) },
       );
-      expect(response.status).toBe(500);
       expect(staged).toBe(true);
+      expect(response.status).toBe(500);
       expect(readFileSync(join(project, source), "utf8")).toBe("scene");
       expect(readFileSync(join(project, variant), "utf8")).toBe("spare");
       expect(existsSync(join(project, "moved.html"))).toBe(false);
@@ -160,12 +172,39 @@ describe("rename references", () => {
     }
   });
 
-  it("preserves raw Unicode in srcset and CSS urls and escapes syntax delimiters", () => {
-    const text =
-      '<img srcset="é.html 1x, %C3%A9.html 2x"><style>a{background:url("é.html?x#y")}b{background:url(é.html)}</style>';
-    expect(rewrite(text, "é.html", "新 file.html", false)).toBe(
-      '<img srcset="新%20file.html 1x, %E6%96%B0%20file.html 2x"><style>a{background:url("新 file.html?x#y")}b{background:url(新%20file.html)}</style>',
-    );
+  it("preserves raw Unicode in srcset and CSS urls across two renames", async () => {
+    const project = mkdtempSync(join(tmpdir(), "hf-rename-unicode-twice-"));
+    try {
+      let source = "é.html";
+      const index = join(project, "index.html");
+      writeFileSync(join(project, source), "scene");
+      writeFileSync(
+        index,
+        '<img srcset="é.html 1x, %C3%A9.html 2x"><style>a{background:url("é.html?x#y")}b{background:url(é.html)}</style>',
+      );
+      const app = fileRoutesFor(project);
+      for (const [newPath, expected] of [
+        [
+          "新 file.html",
+          '<img srcset="新%20file.html 1x, %E6%96%B0%20file.html 2x"><style>a{background:url("新 file.html?x#y")}b{background:url(新%20file.html)}</style>',
+        ],
+        [
+          "新 (final),file.html",
+          '<img srcset="新%20(final)%2Cfile.html 1x, %E6%96%B0%20(final)%2Cfile.html 2x"><style>a{background:url("新 %28final%29,file.html?x#y")}b{background:url(新%20%28final%29,file.html)}</style>',
+        ],
+      ]) {
+        const response = await app.request(`/projects/demo/files/${encodeURIComponent(source)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ newPath }),
+        });
+        expect(response.status).toBe(200);
+        expect(readFileSync(index, "utf8")).toBe(expected);
+        expect(readFileSync(join(project, newPath), "utf8")).toBe("scene");
+        source = newPath;
+      }
+    } finally {
+      rmSync(project, { recursive: true, force: true });
+    }
   });
 
   it("rewrites self-references according to the file system's case rules", async () => {
