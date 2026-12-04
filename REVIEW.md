@@ -10,6 +10,8 @@
 
 - `bc8a92cdd`（2026-12-04）移植 #7748／#7751／#7758／#7762 的瀏覽器代理與 DNS、#7763 的腳本下載及 #7768／#7778 的播放清單檢查，補上 #7764 的 FFmpeg HTTPS 協定限制。Windows Chrome 實機確認代理設定與專案素材讀取，另驗證 DNS 失敗後重查。Engine 三套測試共 129 項通過，CLI Capture 焦點 68 項、Producer 素材及腳本焦點 29 項、腳本順序 7 項通過。共用傳輸從 jsDelivr 實讀 GSAP 72,927 bytes。FFmpeg 自行解析位址與 Lambda 預設仍待驗收。
 
+- `d26d96f67`（2026-12-04）補完 #7764、採用 #7780。FFmpeg／FFprobe 的 HTTPS 連線經檢查 DNS 的代理，代理拒絕純 HTTP。受限模式下，下載與媒體探測資料也用相同的公開位址檢查。Windows 實機以公開影片驗證 FFprobe 可讀取視訊串流、FFmpeg 可解碼一幀。Engine 261 項、Lambda 派送 39 項與 Windows 維護 49 項通過。Lambda 驗證涵蓋預設啟用及明確停用，未部署至 AWS。
+
 - Review date: 2026-09-12
 - Review baseline: `51a88b95660c5f67e66e9c5977226f6ae7b31255`
 - Remediation: 同日 fork-local overlay（不回貢）
