@@ -265,6 +265,18 @@ export function formatWorkerFailure(result: WorkerResult): string {
   return `${base}; diagnostics: ${diagnostics}`;
 }
 
+function formatPoolFailure(errors: WorkerResult[], stoppedPeers: boolean): string {
+  const causes = stoppedPeers
+    ? errors.filter(({ failure }) => failure?.kind !== "cancelled")
+    : errors;
+  if (!causes.length) return errors.map(formatWorkerFailure).join("; ");
+  const message = causes.map(formatWorkerFailure).join("; ");
+  const stopped = errors.length - causes.length;
+  if (stopped === 0) return message;
+  const peers = stopped === 1 ? "1 other worker was" : `${stopped} other workers were`;
+  return `${message} (${peers} stopped after this failure)`;
+}
+
 /** Which constraint produced the final auto-sized worker count. */
 export type WorkerSizingBound =
   | "explicit"
@@ -1212,7 +1224,8 @@ export async function executeParallelCapture(
 
   const errors = results.filter((r) => r.failure || r.error);
   if (errors.length > 0) {
-    const errorMessages = errors.map(formatWorkerFailure).join("; ");
+    const stoppedPeers = peerController.signal.aborted && !signal?.aborted;
+    const errorMessages = formatPoolFailure(errors, stoppedPeers);
     const representative =
       failureHandler.firstFatalFailure() ?? errors.find((result) => result.failure)?.failure;
     const workerDiagnostics = errors.flatMap((result) => result.failure?.workerDiagnostics ?? []);
