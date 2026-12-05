@@ -1,8 +1,9 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { removeTreeWithRetryAsync } from "@hyperframes/core/remove-tree";
 import { getFfmpegBinary, getFfprobeBinary } from "../utils/ffmpegBinaries.js";
 import { concatVideoFiles, encodeFramesChunkedConcat } from "./chunkEncoder.js";
 import { validJpeg } from "./__fixtures__/jpeg.js";
@@ -16,14 +17,13 @@ describe.skipIf(!HAS_FFMPEG)("concat input paths", () => {
     root = mkdtempSync(join(tmpdir(), "hf-relative-concat-"));
   });
 
-  afterEach(() => {
-    rmSync(root, { recursive: true, force: true });
-  });
+  afterEach(() => removeTreeWithRetryAsync(root));
 
   it("finishes a multi-chunk encode with a relative output directory", async () => {
     const framesDir = join(root, "frames");
     mkdirSync(framesDir);
-    for (let frame = 0; frame < 40; frame++) {
+    // Thirty-one frames exercise two chunks with the smallest possible fixture.
+    for (let frame = 0; frame < 31; frame++) {
       writeFileSync(join(framesDir, `frame_${String(frame).padStart(6, "0")}.jpg`), validJpeg);
     }
     const outputPath = relative(process.cwd(), join(root, "output", "video.mp4"));
@@ -33,10 +33,11 @@ describe.skipIf(!HAS_FFMPEG)("concat input paths", () => {
       outputPath,
       { fps: { num: 30, den: 1 }, width: 64, height: 64, preset: "ultrafast" },
       30,
+      AbortSignal.timeout(15_000),
     );
 
     expect(result.error).toBeUndefined();
-    expect(result).toMatchObject({ success: true, outputPath, framesEncoded: 40 });
+    expect(result).toMatchObject({ success: true, outputPath, framesEncoded: 31 });
     const probe = spawnSync(
       getFfprobeBinary(),
       [
@@ -52,11 +53,11 @@ describe.skipIf(!HAS_FFMPEG)("concat input paths", () => {
         "--",
         outputPath,
       ],
-      { encoding: "utf8" },
+      { encoding: "utf8", timeout: 5_000 },
     );
     expect(probe.status, probe.stderr).toBe(0);
-    expect(probe.stdout.trim()).toBe("64,64,30/1,40");
-  });
+    expect(probe.stdout.trim()).toBe("64,64,30/1,31");
+  }, 25_000);
 
   it.each([true, false])(
     "preserves frames and order with mixed input paths, relative first: %s",
