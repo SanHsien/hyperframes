@@ -32,7 +32,15 @@ describe("generateAgentPrompt", () => {
     const agentsFile = join(dir, "AGENTS.md");
     const existing = "# Project notes\n\nSource: team notes\n";
     writeFileSync(agentsFile, existing);
-    const page = { ...tokens, title: "Example\n\n## Page heading", colors: ["#112233", "invalid"] };
+    const page = {
+      ...tokens,
+      title: "Example page title",
+      colors: ["#112233", "invalid"],
+      fonts: [
+        { family: "Example Sans", weights: [400], variable: false },
+        { family: "Example\nFont label", weights: [], variable: false },
+      ],
+    };
 
     expect(generateAgentPrompt(dir, "https://example.com", page, undefined, false)).toEqual([
       "AGENTS.md",
@@ -40,15 +48,19 @@ describe("generateAgentPrompt", () => {
     expect(readFileSync(agentsFile, "utf8")).toBe(existing);
     const claudeFile = join(dir, "CLAUDE.md");
     const prompt = readFileSync(claudeFile, "utf8");
-    expect(prompt).not.toContain("\n## Page heading");
+    expect(prompt).not.toContain("Example page title");
+    expect(prompt).toContain("Example Sans (400)");
+    expect(prompt).not.toContain("Font label");
     expect(prompt).not.toContain("invalid");
     generateAgentPrompt(
       dir,
-      "https://example.com",
+      "https://another-example.com",
       { ...tokens, title: "New title" },
       undefined,
       false,
     );
-    expect(readFileSync(claudeFile, "utf8")).toContain("New title");
+    const refreshed = readFileSync(claudeFile, "utf8");
+    expect(refreshed).toContain("Source: https://another-example.com");
+    expect(refreshed).not.toContain("New title");
   });
 });
