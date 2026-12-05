@@ -932,11 +932,15 @@ const renderNetworkCleanup = new WeakMap<Browser, Promise<void>>();
 
 async function openRenderBrowserNetwork(pageServerOrigin: string | undefined) {
   const reported = new Set<string>();
-  const proxy = await startCaptureProxy(null, (hostClass) => {
-    if (reported.has(hostClass)) return;
-    reported.add(hostClass);
-    console.warn(`[BrowserManager] Render proxy refused a destination (${hostClass})`);
-  });
+  const proxy = await startCaptureProxy(
+    null,
+    (hostClass) => {
+      if (reported.has(hostClass)) return;
+      reported.add(hostClass);
+      console.warn(`[BrowserManager] Render proxy refused a destination (${hostClass})`);
+    },
+    { reportRenderRefusals: true },
+  );
   try {
     const userDataDir = await createPublicOnlyProfile("hf-render-profile-");
     return {

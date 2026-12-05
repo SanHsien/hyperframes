@@ -1,10 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createServer, request } from "node:http";
 import { connect } from "node:net";
-import { startCaptureProxy } from "./captureProxy.js";
+import { onRenderRefusal, startCaptureProxy } from "./captureProxy.js";
+import { NonPublicHostError } from "./publicNetwork.js";
 
 const { resolveAddress } = vi.hoisted(() => ({ resolveAddress: vi.fn() }));
-vi.mock("./publicNetwork.js", () => ({ resolvePublicAddress: resolveAddress }));
+vi.mock("./publicNetwork.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./publicNetwork.js")>()),
+  resolvePublicAddress: resolveAddress,
+}));
 
 describe("capture proxy", () => {
   const proxies: Awaited<ReturnType<typeof startCaptureProxy>>[] = [];
@@ -14,8 +18,15 @@ describe("capture proxy", () => {
     resolveAddress.mockReset();
   });
 
-  async function proxyGet(url: string, httpsOnly = false): Promise<number> {
-    const proxy = await startCaptureProxy(undefined, undefined, { httpsOnly });
+  async function proxyGet(
+    url: string,
+    httpsOnly = false,
+    reportRenderRefusals = false,
+  ): Promise<number> {
+    const proxy = await startCaptureProxy(undefined, undefined, {
+      httpsOnly,
+      reportRenderRefusals,
+    });
     proxies.push(proxy);
     return new Promise((resolve, reject) => {
       const req = request(proxy.url, { path: url }, (res) => {
@@ -36,6 +47,32 @@ describe("capture proxy", () => {
     resolveAddress.mockRejectedValue(new Error("Private destination"));
     expect(await proxyGet("http://127.0.0.1/private")).toBe(403);
     expect(resolveAddress).toHaveBeenCalledWith("127.0.0.1");
+  });
+
+  it("reports only the render refusal category and isolates failing listeners", async () => {
+    resolveAddress.mockRejectedValue(
+      new NonPublicHostError("Internal address details", "loopback"),
+    );
+    const listener = vi.fn();
+    const stopThrowing = onRenderRefusal(() => {
+      throw new Error("Observer failed");
+    });
+    const stopRejecting = onRenderRefusal(async () => {
+      throw new Error("Async observer failed");
+    });
+    const stopListening = onRenderRefusal(listener);
+    try {
+      expect(await proxyGet("http://127.0.0.1/", false, true)).toBe(403);
+      expect(await proxyGet("http://127.0.0.1/")).toBe(403);
+      expect(listener.mock.calls).toEqual([["loopback"]]);
+      stopListening();
+      expect(await proxyGet("http://127.0.0.1/", false, true)).toBe(403);
+      expect(listener).toHaveBeenCalledTimes(1);
+    } finally {
+      stopThrowing();
+      stopRejecting();
+      stopListening();
+    }
   });
 
   it("refuses URL credentials and non-http requests", async () => {

@@ -92,7 +92,11 @@ export { prepareAnimatedGifInputs } from "./services/animatedGifPrep.js";
 export { prepareHeifImageInputs } from "./services/heifImagePrep.js";
 
 // ── Video frame injection (Hyperframes-specific hook) ───────────────────────
-export { createVideoFrameInjector } from "@hyperframes/engine";
+export {
+  createVideoFrameInjector,
+  onRenderRefusal,
+  type RefusedHostClass,
+} from "@hyperframes/engine";
 
 // ── Configuration ───────────────────────────────────────────────────────────
 export { resolveConfig, DEFAULT_CONFIG, type ProducerConfig } from "./config.js";

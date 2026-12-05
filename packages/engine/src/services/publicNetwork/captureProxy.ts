@@ -21,6 +21,27 @@ import { listenOnBrowserSafePort } from "../../utils/browserSafePort.js";
 
 type OnRefusal = (error: unknown) => void;
 
+type RenderRefusalListener = (hostClass: RefusedHostClass) => void | Promise<void>;
+const renderRefusalListeners = new Set<RenderRefusalListener>();
+
+/** Subscribe to blocked render destinations. Events contain only the refusal category. */
+export function onRenderRefusal(listener: RenderRefusalListener): () => void {
+  renderRefusalListeners.add(listener);
+  return () => {
+    renderRefusalListeners.delete(listener);
+  };
+}
+
+function notifyRenderRefusal(hostClass: RefusedHostClass): void {
+  for (const listener of [...renderRefusalListeners]) {
+    try {
+      void Promise.resolve(listener(hostClass)).catch(() => {});
+    } catch {
+      // An observer must not interfere with the proxy's refusal response.
+    }
+  }
+}
+
 const CONNECTION_TIMEOUT_MS = 15_000;
 const HOP_HEADERS = new Set([
   "connection",
@@ -192,11 +213,16 @@ async function forwardTunnel(
 export async function startCaptureProxy(
   upstream: UpstreamProxy | null = captureUpstreamProxy() ?? null,
   onBlockedHost?: (hostClass: RefusedHostClass) => void,
-  { httpsOnly = false }: { httpsOnly?: boolean } = {},
+  {
+    httpsOnly = false,
+    reportRenderRefusals = false,
+  }: { httpsOnly?: boolean; reportRenderRefusals?: boolean } = {},
 ): Promise<{ url: string; close(): Promise<void> }> {
   const proxy = upstream ?? undefined;
   const onRefusal: OnRefusal = (error) => {
-    if (onBlockedHost && error instanceof NonPublicHostError) onBlockedHost(error.hostClass);
+    if (!(error instanceof NonPublicHostError)) return;
+    if (reportRenderRefusals) notifyRenderRefusal(error.hostClass);
+    onBlockedHost?.(error.hostClass);
   };
   const sockets = new Set<Socket>();
   const server = createServer((incoming, response) => {
