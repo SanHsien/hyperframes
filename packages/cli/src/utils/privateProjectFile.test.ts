@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { isEnvOrGitPath, isPrivateCompositionFile } from "./privateProjectFile.js";
+import { isEnvOrGitPath, isPrivateCompositionFile, receivedFiles } from "./privateProjectFile.js";
 
 let dir: string | undefined;
 
@@ -52,4 +52,26 @@ describe("isPrivateCompositionFile", () => {
       expect(isPrivateCompositionFile(dir, join(dir, "assets", "logo.png"))).toBe(true);
     },
   );
+});
+
+describe("receivedFiles", () => {
+  it("retains both parent and nested import records during publication", () => {
+    dir = mkdtempSync(join(tmpdir(), "hf-received-"));
+    const nested = join(dir, "nested");
+    mkdirSync(join(dir, ".hyperframes"), { recursive: true });
+    mkdirSync(join(nested, ".hyperframes"), { recursive: true });
+    writeFileSync(
+      join(dir, ".hyperframes", "received-files.json"),
+      JSON.stringify({ files: ["nested/from-parent.mp4"] }),
+    );
+    writeFileSync(
+      join(nested, ".hyperframes", "received-files.json"),
+      JSON.stringify({ files: ["from-child.mp4"] }),
+    );
+
+    const received = receivedFiles(nested);
+    expect(received("from-parent.mp4")).toBe(true);
+    expect(received("from-child.mp4")).toBe(true);
+    expect(received("locally-created.mp4")).toBe(false);
+  });
 });
