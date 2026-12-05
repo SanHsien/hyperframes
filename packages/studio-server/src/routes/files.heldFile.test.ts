@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -13,6 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { registerFileRoutes } from "./files";
+import { fileContentVersion } from "../helpers/fileVersion.js";
 import type { StudioApiAdapter } from "../types";
 
 const cleanups: Array<() => void | Promise<void>> = [];
@@ -50,7 +52,13 @@ function fixture(name: string) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ targets: [{ id }] }),
     });
-  return { project, file, get, put, remove };
+  const cut = (files: unknown[]) =>
+    app.request("http://localhost/projects/demo/file-mutations/split-batch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ files }),
+    });
+  return { project, file, get, put, remove, cut };
 }
 
 const answered = async (response: Response) => ({
@@ -148,6 +156,52 @@ describe.runIf(process.platform === "win32")("a file another program holds open 
     await holdOpen(file);
     expect(await answered(await get("?optional=1"))).toEqual({ status: 423, why: "busy" });
   }, 30_000);
+
+  it.each([false, true])(
+    "rolls back a held cut before retrying; external save: %s",
+    async (externalEdit) => {
+      const { project, file, cut } = fixture("second.html");
+      const first = join(project, "first.html");
+      const original = '<div id="clip" data-start="0" data-duration="4">clip</div>';
+      writeFileSync(first, original);
+      writeFileSync(file, original);
+      const holder = await holdOpen(file, "ReadWrite");
+      const backupDir = join(project, ".hyperframes", "backup");
+      let betweenAttempts: string | undefined;
+      const unlock = setInterval(() => {
+        if (!existsSync(backupDir) || readdirSync(backupDir).length !== 2) return;
+        clearInterval(unlock);
+        betweenAttempts = readFileSync(first, "utf8");
+        if (externalEdit) writeFileSync(first, original + "<p>external save</p>");
+        holder.kill();
+      }, 5);
+      try {
+        const response = await cut(
+          ["first.html", "second.html"].map((path) => ({
+            path,
+            expectedVersion: fileContentVersion(original),
+            targets: [
+              { target: { id: "clip" }, splitTime: 2, elementStart: 0, elementDuration: 4 },
+            ],
+          })),
+        );
+        expect(betweenAttempts).toBe(original);
+        expect(response.status).toBe(externalEdit ? 409 : 200);
+        expect(readdirSync(backupDir)).toHaveLength(2);
+        expect(readdirSync(project).some((name) => name.endsWith(".tmp"))).toBe(false);
+        if (externalEdit) {
+          expect(readFileSync(first, "utf8")).toBe(original + "<p>external save</p>");
+          expect(readFileSync(file, "utf8")).toBe(original);
+        } else {
+          expect(readFileSync(first, "utf8")).toContain('id="clip-split"');
+          expect(readFileSync(file, "utf8")).toContain('id="clip-split"');
+        }
+      } finally {
+        clearInterval(unlock);
+      }
+    },
+    30_000,
+  );
 
   it("answers a save of a read-only file 403 permission and still reads it", async () => {
     const { file, get, put } = fixture("readonly.html");

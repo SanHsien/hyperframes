@@ -3112,6 +3112,128 @@ function enqueueOverwrite(path: string, task: () => Promise<Response>): Promise<
   });
 }
 
+function validateCutBases(
+  c: RouteContext,
+  projectDir: string,
+  files: readonly FoldedAtomicCutFile[],
+): Response | undefined {
+  for (const file of files) {
+    if (pinWritableWithinProject(projectDir, file.path) !== file.absPath) {
+      return c.json({ error: "forbidden", why: "protected_path", path: file.path }, 403);
+    }
+    let current: Buffer;
+    try {
+      current = readFileSync(file.absPath);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException | null)?.code === "ENOENT")
+        return overwriteConflict(c, file.path);
+      throw error;
+    }
+    if (current.toString("utf-8") !== file.before) return overwriteConflict(c, file.path, current);
+    assertExistingFileWritable(file.absPath);
+  }
+}
+
+function publishCutFile(file: FoldedAtomicCutFile): void {
+  const scratch = stageFileReplacement(file.absPath, file.after, statSync(file.absPath).mode);
+  try {
+    renameSync(scratch, file.absPath);
+  } catch (error) {
+    removeScratch(scratch);
+    throw error;
+  }
+}
+
+function rollbackCutFiles(files: FoldedAtomicCutFile[], writeToken: string): string[] {
+  const conflicts: string[] = [];
+  for (const file of files.reverse()) {
+    try {
+      if (readFileSync(file.absPath, "utf-8") !== file.after) {
+        conflicts.push(file.path);
+        continue;
+      }
+      replaceFileAtomically(file.absPath, file.before, statSync(file.absPath).mode);
+      recordFileWriteReceipt(file.absPath, {
+        path: file.path,
+        version: fileContentVersion(file.before),
+        writeToken,
+      });
+    } catch {
+      conflicts.push(file.path);
+    }
+  }
+  return conflicts;
+}
+
+function commitCutAttempt(
+  c: RouteContext,
+  files: readonly FoldedAtomicCutFile[],
+  writeToken: string,
+): Response | undefined {
+  const written: FoldedAtomicCutFile[] = [];
+  try {
+    for (const file of files) {
+      publishCutFile(file);
+      written.push(file);
+      recordFileWriteReceipt(file.absPath, {
+        path: file.path,
+        version: fileContentVersion(file.after),
+        writeToken,
+        overwrote: file.before,
+      });
+    }
+  } catch (error) {
+    const conflicts = rollbackCutFiles(written, writeToken);
+    if (conflicts.length === 0) throw error;
+    return c.json(
+      {
+        error: error instanceof Error ? error.message : "Cut write failed",
+        outcome: "aborted-with-conflicts",
+        conflicts,
+      },
+      409,
+    );
+  }
+}
+
+async function commitCutBatch(
+  c: RouteContext,
+  projectDir: string,
+  files: readonly FoldedAtomicCutFile[],
+  writeToken: string,
+  backups: Map<string, string | null>,
+): Promise<Response | undefined> {
+  try {
+    return await retryWindowsHold(() => {
+      const refused = validateCutBases(c, projectDir, files);
+      if (refused) return refused;
+      for (const file of files) {
+        if (backups.has(file.path)) continue;
+        const backup = snapshotBeforeWrite(projectDir, file.absPath);
+        if (backup.error) {
+          return c.json(
+            { error: "Failed to create backup for " + file.path + ": " + backup.error },
+            500,
+          );
+        }
+        backups.set(file.path, backupPathForResponse(projectDir, backup.backupPath));
+      }
+      return validateCutBases(c, projectDir, files) ?? commitCutAttempt(c, files, writeToken);
+    });
+  } catch (error) {
+    const held = heldFileAnswer(c, error);
+    if (held) return held;
+    return c.json(
+      {
+        error: error instanceof Error ? error.message : "Cut write failed",
+        outcome: "aborted-restored",
+        conflicts: [],
+      },
+      500,
+    );
+  }
+}
+
 export function registerFileRoutes(api: Hono, adapter: StudioApiAdapter): void {
   api.use("/projects/:id/file-mutations/*", async (c, next) => {
     await next();
@@ -3444,9 +3566,12 @@ export function registerFileRoutes(api: Hono, adapter: StudioApiAdapter): void {
 
         let before: string;
         try {
-          before = readFileSync(absPath, "utf-8");
-        } catch {
-          return c.json({ error: `not found: ${file.path}` }, 404);
+          before = await retryWindowsHold(() => readFileSync(absPath, "utf-8"));
+        } catch (error) {
+          const held = heldFileAnswer(c, error);
+          if (held) return held;
+          if ((error as NodeJS.ErrnoException | null)?.code !== "ENOENT") throw error;
+          return c.json({ error: "not found", path: file.path }, 404);
         }
         const currentVersion = fileContentVersion(before);
         if (currentVersion !== file.expectedVersion) {
@@ -3471,81 +3596,14 @@ export function registerFileRoutes(api: Hono, adapter: StudioApiAdapter): void {
         prepared.push(folded);
       }
 
-      // Lazy GSAP parsing above can yield; revalidate every base before the first write.
-      for (const file of prepared) {
-        const refused = writableFileAnswer(c, file.absPath);
-        if (refused) return refused;
-        const current = readFileSync(file.absPath, "utf-8");
-        if (current !== file.before) {
-          return c.json(
-            {
-              error: `file conflict: ${file.path}`,
-              path: file.path,
-              currentVersion: fileContentVersion(current),
-              currentContent: current,
-            },
-            409,
-          );
-        }
-      }
-
       const backups = new Map<string, string | null>();
-      for (const file of prepared) {
-        const backup = snapshotBeforeWrite(project.dir, file.absPath);
-        if (backup.error) {
-          return c.json(
-            { error: `Failed to create backup for ${file.path}: ${backup.error}` },
-            500,
-          );
-        }
-        backups.set(file.path, backupPathForResponse(project.dir, backup.backupPath));
-      }
-
       const writeToken = createWriteToken(
         typeof body.transactionToken === "string"
           ? body.transactionToken
           : c.req.header("X-Hyperframes-Write-Token"),
       );
-      const written: FoldedAtomicCutFile[] = [];
-      try {
-        for (const file of prepared) {
-          replaceFileAtomically(file.absPath, file.after, statSync(file.absPath).mode);
-          written.push(file);
-          recordFileWriteReceipt(file.absPath, {
-            path: file.path,
-            version: fileContentVersion(file.after),
-            writeToken,
-            overwrote: file.before,
-          });
-        }
-      } catch (error) {
-        const conflicts: string[] = [];
-        for (const file of written.reverse()) {
-          try {
-            const current = readFileSync(file.absPath, "utf-8");
-            if (current !== file.after) {
-              conflicts.push(file.path);
-              continue;
-            }
-            replaceFileAtomically(file.absPath, file.before, statSync(file.absPath).mode);
-            recordFileWriteReceipt(file.absPath, {
-              path: file.path,
-              version: fileContentVersion(file.before),
-              writeToken,
-            });
-          } catch {
-            conflicts.push(file.path);
-          }
-        }
-        return c.json(
-          {
-            error: error instanceof Error ? error.message : "Cut write failed",
-            outcome: conflicts.length ? "aborted-with-conflicts" : "aborted-restored",
-            conflicts,
-          },
-          conflicts.length ? 409 : 500,
-        );
-      }
+      const refused = await commitCutBatch(c, project.dir, prepared, writeToken, backups);
+      if (refused) return refused;
 
       const result = prepared.map((file) => ({
         path: file.path,
