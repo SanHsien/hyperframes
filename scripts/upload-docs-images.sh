@@ -15,8 +15,8 @@
 
 set -euo pipefail
 
-REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SRC="$REPO_ROOT/docs/images/"
+REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
+SRC="$REPO_ROOT/docs/images"
 DEST="s3://heygen-public/hyperframes-oss/docs/images/"
 PROFILE="${AWS_PROFILE:-engineering-767398024897}"
 
@@ -25,8 +25,20 @@ if [ ! -d "$SRC" ]; then
   exit 0
 fi
 
+if [ "$(cd "$SRC" && pwd -P)" != "$SRC" ]; then
+  echo "docs/images must be a folder inside this checkout." >&2
+  exit 1
+fi
+
+UNSAFE="$(find "$SRC" ! -type d ! -type f -print -quit)"
+if [ -n "$UNSAFE" ]; then
+  echo "docs/images must contain only regular files and directories." >&2
+  exit 1
+fi
+
 echo "Uploading $SRC → $DEST (profile: $PROFILE)"
 aws --profile "$PROFILE" s3 sync "$SRC" "$DEST" \
+  --no-follow-symlinks \
   --cache-control "public, max-age=31536000, immutable" \
   --metadata-directive REPLACE
 

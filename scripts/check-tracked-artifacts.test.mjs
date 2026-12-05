@@ -1,8 +1,23 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { findForbiddenTrackedPaths, isForbiddenTrackedPath } from "./check-tracked-artifacts.mjs";
+import {
+  findForbiddenTrackedPaths,
+  findUnexpectedSymlinks,
+  isForbiddenTrackedPath,
+} from "./check-tracked-artifacts.mjs";
 
 describe("tracked artifact check", () => {
+  it("reports tracked symlinks outside the existing allowlist", () => {
+    assert.deepEqual(
+      findUnexpectedSymlinks([
+        "100644 hash 0\tdocs/images/preview.png",
+        "120000 hash 0\tpackages/cli/src/audio/scripts",
+        "120000 hash 0\tpackages/producer/tests/render-symlinked-assets/src/shared",
+        "120000 hash 0\tdocs/images/another preview.png",
+      ]),
+      ["docs/images/another preview.png"],
+    );
+  });
   it("rejects node_modules at any directory depth", () => {
     assert.equal(isForbiddenTrackedPath("node_modules/pkg/index.js"), true);
     assert.equal(isForbiddenTrackedPath("packages/producer/node_modules/pkg"), true);
