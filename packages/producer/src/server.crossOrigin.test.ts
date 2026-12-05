@@ -24,8 +24,8 @@ vi.mock("./services/renderOrchestrator.js", () => {
 
 import { createProducerApp } from "./server.js";
 
-function postRender(headers: Record<string, string>) {
-  return createProducerApp().request("http://localhost:9847/render", {
+function postRender(headers: Record<string, string>, allowedHosts?: readonly string[]) {
+  return createProducerApp({ allowedHosts }).request("http://localhost:9847/render", {
     method: "POST",
     headers: { host: "localhost:9847", ...headers },
     body: JSON.stringify({ html: "<html><body></body></html>" }),
@@ -58,12 +58,28 @@ describe("createProducerApp: cross-origin browser requests", () => {
   it.each([
     ["no Origin (curl, server-to-server)", {}],
     ["a same-origin page", { origin: "http://localhost:9847" }],
-    [
-      "a same-origin page behind a proxy that rewrites Host",
-      { origin: "https://render.example.com", "sec-fetch-site": "same-origin" },
-    ],
+    ["a client without browser headers on a custom host", { host: "render.example.com" }],
   ])("renders for %s", async (_label, headers) => {
     const res = await postRender({ "content-type": "application/json", ...headers });
     expect(res.status).toBe(200);
+  });
+
+  it("serves an allowed same-origin page behind a proxy that rewrites Host", async () => {
+    const response = await postRender(
+      {
+        origin: "https://render.example.com",
+        "sec-fetch-site": "same-origin",
+        "content-type": "application/json",
+      },
+      ["render.example.com"],
+    );
+    expect(response.status).toBe(200);
+  });
+
+  it("requires an approved request hostname for browser reads", async () => {
+    const response = await createProducerApp().request("http://render.example.com/health", {
+      headers: { host: "render.example.com", "sec-fetch-site": "same-origin" },
+    });
+    expect(response.status).toBe(403);
   });
 });

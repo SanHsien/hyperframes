@@ -38,6 +38,11 @@ await startServer({ port: 8080 });
 // POST /render or /render/stream with projectDir, html, or previewUrl (public HTTPS only) and render options
 ```
 
+Browser requests accept localhost, IP literals, and explicitly configured host names. For a
+reverse proxy, pass `allowedHosts: ["render.example.com"]` to `startServer` or set
+`PRODUCER_ALLOWED_HOSTS` to a comma-separated list of host names. Include the browser-facing
+name and any named internal host your proxy forwards in the `Host` header.
+
 Both HTTP routes accept optional `pageMotionBlur: "off"` to disable authored page
 motion blur. Omit it to preserve the composition's behavior. Other explicit values
 are rejected before a render starts. This is separate from engine sub-frame

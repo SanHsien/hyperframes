@@ -24,6 +24,7 @@ import {
   createReadStream,
 } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { isIP } from "node:net";
 import { resolve, dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { parseArgs } from "node:util";
@@ -72,6 +73,8 @@ export interface HandlerOptions {
   artifactTtlMs?: number;
   /** Max renders that execute simultaneously. Queued requests wait FIFO. Default: 2. */
   maxConcurrentRenders?: number;
+  /** Extra browser-facing host names. Merged with PRODUCER_ALLOWED_HOSTS. */
+  allowedHosts?: readonly string[];
 }
 
 export interface ServerOptions extends HandlerOptions {
@@ -1071,12 +1074,66 @@ function isCrossOriginBrowserRequest(c: Context): boolean {
   }
 }
 
+function parseBrowserUrl(value: string): URL | null {
+  try {
+    const url = new URL(value);
+    if (
+      (url.protocol === "http:" || url.protocol === "https:") &&
+      !url.username &&
+      !url.password &&
+      url.pathname === "/" &&
+      !url.search &&
+      !url.hash
+    ) {
+      return url;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function isAllowedBrowserHost(url: URL | null, allowed: ReadonlySet<string>): boolean {
+  if (!url) return false;
+  const name = url.hostname;
+  return (
+    name === "localhost" ||
+    name.endsWith(".localhost") ||
+    isIP(name.replace(/^\[|\]$/g, "")) !== 0 ||
+    allowed.has(name)
+  );
+}
+
 /**
  * Create a Hono app with clean public routes for OSS use.
  */
 export function createProducerApp(options: HandlerOptions = {}): Hono {
   const app = new Hono();
   const handlers = createRenderHandlers(options);
+  const allowedHosts = new Set<string>();
+  const configuredHosts = (process.env.PRODUCER_ALLOWED_HOSTS ?? "").split(",");
+  for (const host of [...(options.allowedHosts ?? []), ...configuredHosts]) {
+    const url = parseBrowserUrl(`http://${host.trim()}`);
+    if (url) allowedHosts.add(url.hostname);
+  }
+
+  app.use("*", async (c, next) => {
+    const origin = c.req.header("origin");
+    const isBrowserRequest = origin !== undefined || c.req.header("sec-fetch-site") !== undefined;
+    if (isBrowserRequest) {
+      const target = parseBrowserUrl(`http://${c.req.header("host") ?? ""}`);
+      if (
+        !isAllowedBrowserHost(target, allowedHosts) ||
+        (origin !== undefined && !isAllowedBrowserHost(parseBrowserUrl(origin), allowedHosts))
+      ) {
+        return c.json(
+          { success: false, error: "Host not allowed. Configure PRODUCER_ALLOWED_HOSTS." },
+          403,
+        );
+      }
+    }
+    await next();
+  });
 
   app.post("*", async (c, next) => {
     if (isCrossOriginBrowserRequest(c)) {
