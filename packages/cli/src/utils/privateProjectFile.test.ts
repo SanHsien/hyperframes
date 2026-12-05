@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isEnvOrGitPath, isPrivateCompositionFile, receivedFiles } from "./privateProjectFile.js";
@@ -73,5 +73,19 @@ describe("receivedFiles", () => {
     expect(received("from-parent.mp4")).toBe(true);
     expect(received("from-child.mp4")).toBe(true);
     expect(received("locally-created.mp4")).toBe(false);
+  });
+
+  it("matches another name for an imported file without matching a copy", () => {
+    dir = mkdtempSync(join(tmpdir(), "hf-received-identity-"));
+    mkdirSync(join(dir, ".hyperframes"));
+    writeFileSync(join(dir, ".hyperframes", "received-files.json"), '{"files":["received.mp4"]}');
+    const original = join(dir, "received.mp4");
+    writeFileSync(original, "fixture");
+    linkSync(original, join(dir, "alias.mp4"));
+    writeFileSync(join(dir, "copy.mp4"), "fixture");
+
+    const received = receivedFiles(dir);
+    expect(received("alias.mp4")).toBe(true);
+    expect(received("copy.mp4")).toBe(false);
   });
 });

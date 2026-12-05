@@ -35,29 +35,52 @@ function receivedPath(root: string, path: string): string | null {
   if (portablePath.startsWith("/") || /^[a-z]:/i.test(portablePath) || portablePath.includes("\0"))
     return null;
   const full = resolve(root, portablePath);
-  const fromRoot = relative(root, full);
-  if (!fromRoot || fromRoot === ".." || fromRoot.startsWith(`..${sep}`) || isAbsolute(fromRoot))
-    return null;
-  const normalized = full.normalize("NFC");
+  return relative(root, full) && withinReceivedRoot(root, full) ? full : null;
+}
+
+function withinReceivedRoot(root: string, path: string): boolean {
+  const fromRoot = relative(root, path);
+  return fromRoot !== ".." && !fromRoot.startsWith(`..${sep}`) && !isAbsolute(fromRoot);
+}
+
+function receivedPathKey(path: string): string {
+  const normalized = path.normalize("NFC");
   return process.platform === "win32" ? normalized.toLowerCase() : normalized;
+}
+
+function receivedFileIdentity(root: string, path: string): string | undefined {
+  if (!withinReceivedRoot(root, realFilePath(dirname(path)))) return undefined;
+  try {
+    const stat = lstatSync(path, { bigint: true });
+    return stat.ino === 0n ? undefined : `${stat.dev}:${stat.ino}`;
+  } catch {
+    return undefined;
+  }
 }
 
 export function receivedFiles(projectDir: string): (path: string) => boolean {
   const project = realFilePath(resolve(projectDir));
-  const files = new Set<string>();
+  const files = new Map<string, { root: string; path: string }>();
   for (let root = project; ; root = dirname(root)) {
     const listed = readReceivedRecord(root);
     if (listed === null) return () => true;
     for (const entry of listed ?? []) {
-      const key = receivedPath(root, entry);
-      if (key === null) return () => true;
-      files.add(key);
+      const path = receivedPath(root, entry);
+      if (path === null) return () => true;
+      files.set(receivedPathKey(path), { root, path });
     }
     if (dirname(root) === root) break;
   }
+  let identities: Set<string> | undefined;
   return (path) => {
-    const key = receivedPath(project, path);
-    return key === null || files.has(key);
+    const full = receivedPath(project, path);
+    if (full === null || files.has(receivedPathKey(full))) return true;
+    if (files.size === 0) return false;
+    identities ??= new Set(
+      [...files.values()].flatMap(({ root, path }) => receivedFileIdentity(root, path) ?? []),
+    );
+    const identity = receivedFileIdentity(project, full);
+    return identity !== undefined && identities.has(identity);
   };
 }
 
