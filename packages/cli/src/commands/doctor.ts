@@ -1,6 +1,6 @@
 // fallow-ignore-file complexity
 import { defineCommand } from "citty";
-import { execFileSync, execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import { existsSync } from "node:fs";
 import { platform } from "node:os";
@@ -16,6 +16,7 @@ import { KOKORO_MODULES, KOKORO_PIP, MUSICGEN_MODULES, MUSICGEN_PIP } from "../a
 import { hasPythonModules, describeRejectedPythonOverride } from "../tts/python.js";
 import { VERSION } from "../version.js";
 import { getUpdateMeta, withMeta } from "../utils/updateCheck.js";
+import { findTrustedCliExecutable } from "../utils/windowsExeSearch.js";
 import {
   OPTIONAL_PACKAGES,
   installedOptionalPackageVersion,
@@ -58,7 +59,12 @@ export function ffmpegDoctorDetail(detail: string): string {
 
 function checkDocker(): CheckResult {
   try {
-    const version = execSync("docker --version", { encoding: "utf-8", timeout: 5000 }).trim();
+    const docker = findTrustedCliExecutable("docker");
+    if (!docker) throw new Error("Docker is not on the trusted PATH");
+    const version = execFileSync(docker, ["--version"], {
+      encoding: "utf-8",
+      timeout: 5000,
+    }).trim();
     return { ok: true, detail: version };
   } catch {
     return {
@@ -71,7 +77,9 @@ function checkDocker(): CheckResult {
 
 function checkDockerRunning(): CheckResult {
   try {
-    execSync("docker info", { stdio: "pipe", timeout: 5000 });
+    const docker = findTrustedCliExecutable("docker");
+    if (!docker) throw new Error("Docker is not on the trusted PATH");
+    execFileSync(docker, ["info"], { stdio: "pipe", timeout: 5000 });
     return { ok: true, detail: "Running" };
   } catch {
     return {
@@ -219,15 +227,6 @@ function sourceLabel(source: "env" | "default"): string {
   return source === "env" ? "HYPERFRAMES_EXTRACT_CACHE_DIR" : "default";
 }
 
-function commandExists(command: string): boolean {
-  try {
-    execFileSync("which", [command], { stdio: "ignore", timeout: 5000 });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /**
  * Puppeteer's managed Chrome download delegates ZIP extraction to `unzip` on
  * macOS and Linux. Windows has built-in tar/PowerShell extraction paths, so it
@@ -235,7 +234,7 @@ function commandExists(command: string): boolean {
  */
 export function checkArchiveExtractor(
   hostPlatform = platform(),
-  exists: (command: string) => boolean = commandExists,
+  exists: (command: "unzip") => boolean = (command) => Boolean(findTrustedCliExecutable(command)),
 ): CheckResult {
   if (hostPlatform === "win32") {
     return { ok: true, detail: "Built into Windows" };

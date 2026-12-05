@@ -1968,6 +1968,8 @@ default 3); `--json` prints the results as JSON.
 
 Check the machine for everything a render needs.
 
+For implicit helper lookup, the CLI and its media-use child keep existing local `PATH` directories outside the working directory. Run project-installed helpers explicitly if you intend to use them.
+
 ```bash
 npx hyperframes doctor
 npx hyperframes doctor --json

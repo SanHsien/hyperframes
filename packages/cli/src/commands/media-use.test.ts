@@ -13,11 +13,13 @@ import {
 
 it("passes the running JavaScript CLI to the media engine", () => {
   const env = { HYPERFRAMES_CLI_ENTRY: "inherited.js", TEST_ENV: "fixture" };
-  expect(mediaUseEngineEnv(env, "dist/cli.js")).toEqual({
+  expect(mediaUseEngineEnv(env, "dist/cli.js")).toMatchObject({
     HYPERFRAMES_CLI_ENTRY: resolve("dist/cli.js"),
     TEST_ENV: "fixture",
   });
-  expect(mediaUseEngineEnv(env, "src/cli.ts")).toEqual({ TEST_ENV: "fixture" });
+  const sourceEnv = mediaUseEngineEnv(env, "src/cli.ts");
+  expect(sourceEnv.TEST_ENV).toBe("fixture");
+  expect(sourceEnv.HYPERFRAMES_CLI_ENTRY).toBeUndefined();
 });
 
 function tempCommandDir(): string {

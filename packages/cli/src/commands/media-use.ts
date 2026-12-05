@@ -2,6 +2,7 @@ import { defineCommand } from "citty";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
+import { withOnlyTrustedPathFolders } from "../utils/windowsExeSearch.js";
 import { existsSync } from "node:fs";
 import { finishCommand } from "../utils/commandResult.js";
 
@@ -72,7 +73,7 @@ export function mediaUseEngineEnv(
   env: NodeJS.ProcessEnv,
   entry = process.argv[1],
 ): NodeJS.ProcessEnv {
-  const childEnv = { ...env };
+  const childEnv = withOnlyTrustedPathFolders(env);
   delete childEnv.HYPERFRAMES_CLI_ENTRY;
   if (entry && /\.[cm]?js$/i.test(entry)) childEnv.HYPERFRAMES_CLI_ENTRY = resolve(entry);
   return childEnv;
