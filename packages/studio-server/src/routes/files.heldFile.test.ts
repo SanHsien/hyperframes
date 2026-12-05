@@ -157,6 +157,24 @@ describe.runIf(process.platform === "win32")("a file another program holds open 
     expect(await answered(await get("?optional=1"))).toEqual({ status: 423, why: "busy" });
   }, 30_000);
 
+  it("lets the event loop release a held DOM edit and creates one backup", async () => {
+    const { project, file, remove } = fixture("mutation.html");
+    writeFileSync(file, '<div id="keep">kept</div><p id="gone">tag</p>');
+    const holder = await holdOpen(file, "ReadWrite");
+    const unlock = setInterval(() => {
+      if (readdirSync(project).some((name) => name.endsWith(".tmp"))) holder.kill();
+    }, 10);
+    try {
+      expect((await remove("gone")).status).toBe(200);
+      const content = readFileSync(file, "utf8");
+      expect(content).toContain('id="keep">kept</div>');
+      expect(content).not.toContain('id="gone"');
+      expect(readdirSync(join(project, ".hyperframes", "backup"))).toHaveLength(1);
+    } finally {
+      clearInterval(unlock);
+    }
+  }, 30_000);
+
   it.each([false, true])(
     "rolls back a held cut before retrying; external save: %s",
     async (externalEdit) => {

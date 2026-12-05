@@ -564,38 +564,66 @@ function writeFileWithReceipt(
   return { version, writeToken };
 }
 
-function writeMutationResult(
+async function writeMutationResult(
   c: RouteContext,
   projectDir: string,
   filePath: string,
   absPath: string,
   html: string,
   original: string,
-): { backupPath: string | null; version: string } | Response {
-  const refused = writableFileAnswer(c, absPath);
-  if (refused) return refused;
-  const backup = snapshotBeforeWrite(projectDir, absPath);
-  if (backup.error) return c.json({ error: `backup failed: ${backup.error}` }, 500);
-  if (readFileSync(absPath, "utf-8") !== original) {
-    return c.json({ error: "file changed", conflict: true, path: filePath }, 409);
+): Promise<{ backupPath: string | null; version: string } | Response> {
+  let backup: ReturnType<typeof snapshotBeforeWrite> | undefined;
+  let scratch: string | undefined;
+  const conflict = () => c.json({ error: "file changed", conflict: true, path: filePath }, 409);
+  try {
+    return await retryWindowsHold(() => {
+      if (pinWritableWithinProject(projectDir, filePath) !== absPath) {
+        return c.json({ error: "forbidden", why: "protected_path" }, 403);
+      }
+      if (readFileSync(absPath, "utf-8") !== original) return conflict();
+      assertExistingFileWritable(absPath);
+      backup ??= snapshotBeforeWrite(projectDir, absPath);
+      if (backup.error) return c.json({ error: `backup failed: ${backup.error}` }, 500);
+      scratch ??= stageFileReplacement(absPath, html, statSync(absPath).mode);
+      const current = readFileSync(absPath);
+      if (current.toString("utf-8") !== original) return conflict();
+      // Publish the edit and its receipt in the same synchronous attempt.
+      renameSync(scratch, absPath);
+      const version = fileContentVersion(html);
+      const writeToken = createWriteToken(c.req.header("X-Hyperframes-Write-Token"));
+      recordFileWriteReceipt(absPath, { path: filePath, version, writeToken, overwrote: current });
+      return { backupPath: backupPathForResponse(projectDir, backup.backupPath), version };
+    });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException | null)?.code === "ENOENT") return conflict();
+    const held = heldFileAnswer(c, error);
+    if (held) return held;
+    throw error;
+  } finally {
+    if (scratch) removeScratch(scratch);
   }
-  const { version } = writeFileWithReceipt(c, filePath, absPath, html);
-  return { backupPath: backupPathForResponse(projectDir, backup.backupPath), version };
 }
 
 /** Write `next` to `absPath` only if it differs from `original`, returning a standardized change response. */
-function writeIfChanged(
+async function writeIfChanged(
   c: RouteContext,
   projectDir: string,
   filePath: string,
   absPath: string,
   original: string,
   next: string,
-): Response {
+): Promise<Response> {
   if (next === original) {
     return c.json({ ok: true, changed: false, content: original, path: filePath });
   }
-  const mutationResult = writeMutationResult(c, projectDir, filePath, absPath, next, original);
+  const mutationResult = await writeMutationResult(
+    c,
+    projectDir,
+    filePath,
+    absPath,
+    next,
+    original,
+  );
   if (mutationResult instanceof Response) return mutationResult;
   const { backupPath } = mutationResult;
   return c.json({
@@ -2066,7 +2094,7 @@ async function applyGsapMutations(
     return c.json({ error: "file changed during GSAP mutation", conflict: true }, 409);
   }
   if (changed) {
-    const mutationResult = writeMutationResult(
+    const mutationResult = await writeMutationResult(
       c,
       res.project.dir,
       res.filePath,
@@ -3664,7 +3692,7 @@ export function registerFileRoutes(api: Hono, adapter: StudioApiAdapter): void {
         version,
       });
     }
-    const mutationResult = writeMutationResult(
+    const mutationResult = await writeMutationResult(
       c,
       ctx.project.dir,
       ctx.filePath,
@@ -3742,7 +3770,7 @@ export function registerFileRoutes(api: Hono, adapter: StudioApiAdapter): void {
           version,
         });
       }
-      const mutationResult = writeMutationResult(
+      const mutationResult = await writeMutationResult(
         c,
         ctx.project.dir,
         ctx.filePath,
@@ -3888,7 +3916,7 @@ export function registerFileRoutes(api: Hono, adapter: StudioApiAdapter): void {
         result.error === "grouped elements must share a single parent" ? 422 : 400,
       );
     }
-    const mutationResult = writeMutationResult(
+    const mutationResult = await writeMutationResult(
       c,
       ctx.project.dir,
       ctx.filePath,
