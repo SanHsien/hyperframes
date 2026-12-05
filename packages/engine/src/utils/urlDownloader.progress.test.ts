@@ -8,12 +8,54 @@ const dirs: string[] = [];
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  vi.stubEnv("HYPERFRAMES_MIN_DOWNLOAD_BYTES_PER_SEC", "0");
 });
 
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+describe("downloadToTemp transfer limits", () => {
+  it.each([
+    [{ "content-length": "5" }, "length_mismatch", /4-byte limit/],
+    [{}, "length_mismatch", /4-byte limit/],
+    [{ "content-encoding": "gzip" }, "http_rejected", /identity Content-Encoding/],
+  ] as const)(
+    "refuses a body with headers %j before publication",
+    async (headers, kind, message) => {
+      vi.stubEnv("HYPERFRAMES_MAX_DOWNLOAD_BYTES", "4");
+      const { fetchMock, outcome } = await startDownload(() => new Response("12345", { headers }));
+      await waitForIo(() => "error" in outcome);
+      expect(outcome.error).toMatchObject({
+        kind,
+        retryable: false,
+        message: expect.stringMatching(message),
+      });
+      expect(outcome.path).toBeUndefined();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("ends a persistently slow sized transfer and its single retry", async () => {
+    vi.stubEnv("HYPERFRAMES_MIN_DOWNLOAD_BYTES_PER_SEC", "4");
+    const { fetchMock, outcome } = await startDownload(() =>
+      trickle(["x"], 1_000, { contentLength: 500, then: "repeat" }),
+    );
+    await advanceSeconds(59);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await advanceSeconds(4);
+    await waitForIo(fetchCalls(fetchMock, 2));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await advanceSeconds(63);
+    await waitForIo(() => "error" in outcome);
+    expect(outcome.error).toMatchObject({
+      kind: "timeout",
+      message: "Download too slow: under 4 bytes/s over the last 60s",
+    });
+  });
 });
 
 function tempDir(): string {

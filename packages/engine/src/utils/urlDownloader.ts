@@ -826,6 +826,57 @@ function checksumMismatchError(
   );
 }
 
+const DEFAULT_MAX_DOWNLOAD_BYTES = 20 * 1024 ** 3;
+const DEFAULT_MIN_DOWNLOAD_BYTES_PER_SEC = 32 * 1024;
+const THROUGHPUT_WINDOW_SECONDS = 60;
+
+function downloadLimit(name: string, fallback: number, minimum: number): number {
+  const raw = process.env[name]?.trim() ?? "";
+  const value = Number(raw);
+  return /^\d+$/.test(raw) && Number.isSafeInteger(value) && value >= minimum ? value : fallback;
+}
+
+// Keep the bucket at the far edge of the window so rounding never rejects a
+// download that runs at the configured floor.
+class ThroughputWindow {
+  private readonly buckets = new Array<number>(THROUGHPUT_WINDOW_SECONDS + 1).fill(0);
+  private bytes = 0;
+  private second: number;
+
+  constructor(private readonly startedAt: number) {
+    this.second = Math.floor(startedAt / 1000);
+  }
+
+  private advance(now: number): number {
+    const second = Math.floor(now / 1000);
+    if (second - this.second >= this.buckets.length) {
+      this.buckets.fill(0);
+      this.bytes = 0;
+      this.second = second;
+    }
+    while (this.second < second) {
+      this.second += 1;
+      const index = this.second % this.buckets.length;
+      this.bytes -= this.buckets[index]!;
+      this.buckets[index] = 0;
+    }
+    return this.second % this.buckets.length;
+  }
+
+  add(bytes: number, now: number): void {
+    this.buckets[this.advance(now)]! += bytes;
+    this.bytes += bytes;
+  }
+
+  isBelow(bytesPerSecond: number, now: number): boolean {
+    this.advance(now);
+    return (
+      now - this.startedAt >= THROUGHPUT_WINDOW_SECONDS * 1000 &&
+      this.bytes < bytesPerSecond * THROUGHPUT_WINDOW_SECONDS
+    );
+  }
+}
+
 // Response protocol, streamed byte accounting, hashes, and payload validation
 // share one lifecycle so no validation can happen after publication.
 // fallow-ignore-next-line complexity
@@ -834,7 +885,7 @@ async function fetchToPartial(
   partialPath: string,
   controller: AbortController,
   options: UrlDownloadOptions,
-  onSizedBodyBytes: () => void,
+  onBodyBytes: (bytes: number, sized: boolean) => void,
 ): Promise<PartialIntegrity> {
   const { response, finalUrl } = await fetchWithValidatedRedirects(url, controller.signal);
   const finalIdentity = safeDownloadUrlIdentity(finalUrl);
@@ -900,8 +951,35 @@ async function fetchToPartial(
     throw error;
   }
   const contentEncoding = response.headers.get("content-encoding")?.trim().toLowerCase();
-  const expectedBytes =
-    !contentEncoding || contentEncoding === "identity" ? declaredLength : undefined;
+  const responseTelemetry = {
+    finalHost: finalIdentity.host,
+    status: response.status,
+    rangeDisposition,
+  };
+  if (contentEncoding && contentEncoding !== "identity") {
+    await cancelResponseBody(response);
+    throw new UrlDownloadError(
+      "http_rejected",
+      false,
+      "Download response is compressed; only identity Content-Encoding is accepted",
+      response.status,
+      responseTelemetry,
+    );
+  }
+  const maxBytes = downloadLimit("HYPERFRAMES_MAX_DOWNLOAD_BYTES", DEFAULT_MAX_DOWNLOAD_BYTES, 1);
+  const overLimit = (receivedBytes?: number) =>
+    new UrlDownloadError(
+      "length_mismatch",
+      false,
+      `Download exceeded the ${maxBytes}-byte limit`,
+      response.status,
+      { ...responseTelemetry, expectedBytes: declaredLength, receivedBytes },
+    );
+  if (declaredLength !== undefined && declaredLength > maxBytes) {
+    await cancelResponseBody(response);
+    throw overLimit();
+  }
+  const expectedBytes = declaredLength;
 
   let receivedBytes = 0;
   const sha256 = createHash("sha256");
@@ -911,8 +989,12 @@ async function fetchToPartial(
   const inspector = new Transform({
     transform(chunk: Buffer, _encoding, callback) {
       const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-      if (declaredLength !== undefined) onSizedBodyBytes();
       receivedBytes += bytes.length;
+      if (receivedBytes > maxBytes) {
+        callback(overLimit(receivedBytes));
+        return;
+      }
+      if (bytes.length) onBodyBytes(bytes.length, declaredLength !== undefined);
       sha256.update(bytes);
       md5.update(bytes);
       if (prefixBytes < 1024) {
@@ -1112,9 +1194,34 @@ async function runDownloadAttempt(
   };
   armTimeout();
   let sizedBodyStarted = false;
-  const extendTimeout = (): void => {
-    sizedBodyStarted = true;
-    armTimeout();
+  let slow = false;
+  let floorCheck: ReturnType<typeof setTimeout> | undefined;
+  let throughput: ThroughputWindow | undefined;
+  const minRate = downloadLimit(
+    "HYPERFRAMES_MIN_DOWNLOAD_BYTES_PER_SEC",
+    DEFAULT_MIN_DOWNLOAD_BYTES_PER_SEC,
+    0,
+  );
+  const checkFloor = (): void => {
+    if (throughput?.isBelow(minRate, Date.now())) {
+      slow = true;
+      controller.abort();
+      return;
+    }
+    floorCheck = setTimeout(checkFloor, 1000);
+  };
+  const onBodyBytes = (bytes: number, sized: boolean): void => {
+    if (sized) {
+      sizedBodyStarted = true;
+      armTimeout();
+    }
+    if (!minRate) return;
+    const now = Date.now();
+    if (!throughput) {
+      throughput = new ThroughputWindow(now);
+      floorCheck = setTimeout(checkFloor, THROUGHPUT_WINDOW_SECONDS * 1000);
+    }
+    throughput.add(bytes, now);
   };
   const identity = safeDownloadUrlIdentity(url);
 
@@ -1122,7 +1229,9 @@ async function runDownloadAttempt(
     if (callerAborted) {
       throw new UrlDownloadError("cancelled", false, "Download cancelled");
     }
-    const integrity = await fetchToPartial(url, partialPath, controller, options, extendTimeout);
+    const integrity = await fetchToPartial(url, partialPath, controller, options, onBodyBytes);
+    clearTimeout(floorCheck);
+    if (slow) throw new Error("Download stopped by throughput limit");
     if (await playlistLeavesItsFolder(partialPath, localPath)) {
       throw new UrlDownloadError(
         "invalid_payload",
@@ -1186,13 +1295,15 @@ async function runDownloadAttempt(
       });
       throw classified;
     }
-    if (timedOut) {
+    if (timedOut || slow) {
       const classified = new UrlDownloadError(
         "timeout",
         true,
-        sizedBodyStarted
-          ? `Download stalled: no data for ${timeoutMs / 1000}s`
-          : `Download timeout after ${timeoutMs / 1000}s`,
+        slow
+          ? `Download too slow: under ${minRate} bytes/s over the last ${THROUGHPUT_WINDOW_SECONDS}s`
+          : sizedBodyStarted
+            ? `Download stalled: no data for ${timeoutMs / 1000}s`
+            : `Download timeout after ${timeoutMs / 1000}s`,
       );
       emitDownloadTelemetry(options, {
         urlFingerprint: identity.urlFingerprint,
@@ -1215,6 +1326,7 @@ async function runDownloadAttempt(
     throw classified;
   } finally {
     clearTimeout(timeoutId);
+    clearTimeout(floorCheck);
     signal?.removeEventListener("abort", onCallerAbort);
     controller.abort();
     rmSync(attemptDir, { recursive: true, force: true });

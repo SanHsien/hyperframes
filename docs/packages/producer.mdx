@@ -159,6 +159,8 @@ Set `PRODUCER_RESTRICT_PAGE_NETWORK=true` in the render service environment to r
 
 Import `onRenderRefusal` from `@hyperframes/producer` to receive those refusal categories in your service. Each event contains the category only. Call the returned function to unsubscribe.
 
+New remote media downloads accept identity encoding and are limited to 20 GiB by default. Transfers below 32 KiB/s over a full 60-second window stop and follow the usual retry policy. Set `HYPERFRAMES_MAX_DOWNLOAD_BYTES` or `HYPERFRAMES_MIN_DOWNLOAD_BYTES_PER_SEC` to override these limits. A rate of `0` disables the speed check.
+
 The option controls Chromium network requests. The compiler separately restricts external scripts to public HTTPS and 16 MiB per script. The operator’s GSAP mirror may serve script files from its distribution folder. For a restricted render, FFmpeg and FFprobe open HTTPS through the same public IPv4 policy, including nested HTTPS inputs. Local inputs keep file-only protocols, and local media playlists are checked against their own folder before probing or download-cache publication. Leave the Chromium option unset for local renders that require other private network resources.
 
 ## Related topics
