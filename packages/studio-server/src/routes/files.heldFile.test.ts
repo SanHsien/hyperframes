@@ -58,7 +58,13 @@ function fixture(name: string) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ files }),
     });
-  return { project, file, get, put, remove, cut };
+  const rollback = (expected: string, restore: string) =>
+    app.request(`http://localhost/projects/demo/gsap-mutation-rollback/${name}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ expected, restore }),
+    });
+  return { project, file, get, put, remove, cut, rollback };
 }
 
 const answered = async (response: Response) => ({
@@ -172,6 +178,25 @@ describe.runIf(process.platform === "win32")("a file another program holds open 
       expect(readdirSync(join(project, ".hyperframes", "backup"))).toHaveLength(1);
     } finally {
       clearInterval(unlock);
+    }
+  }, 30_000);
+
+  it("keeps a newer save when a held GSAP rollback retries", async () => {
+    const { project, file, rollback } = fixture("rollback.html");
+    const holder = await holdOpen(file, "ReadWrite");
+    const update = setInterval(() => {
+      if (!readdirSync(project).some((name) => name.endsWith(".tmp"))) return;
+      clearInterval(update);
+      writeFileSync(file, "<div>newer edit</div>");
+      holder.kill();
+    }, 10);
+    try {
+      const response = await rollback("<div></div>", "<div>old edit</div>");
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ ok: true, restored: false, conflict: true });
+      expect(readFileSync(file, "utf8")).toBe("<div>newer edit</div>");
+    } finally {
+      clearInterval(update);
     }
   }, 30_000);
 

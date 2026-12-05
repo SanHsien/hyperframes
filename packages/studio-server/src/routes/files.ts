@@ -4197,9 +4197,8 @@ export function registerFileRoutes(api: Hono, adapter: StudioApiAdapter): void {
     return applyGsapMutations(c, res, body.mutations);
   });
 
-  // A failed multi-step GSAP transaction may restore only the exact bytes its
-  // mutation wrote. Keep compare + write in this synchronous server section so
-  // another request cannot land between a client-side check and the restore.
+  // A failed GSAP transaction may restore only the bytes it originally wrote.
+  // Recheck those bytes inside every attempt before publishing the restore.
   api.post("/projects/:id/gsap-mutation-rollback/*", async (c) => {
     const res = await resolveProjectPath(c, adapter, "gsap-mutation-rollback", {
       mustExist: true,
@@ -4216,17 +4215,30 @@ export function registerFileRoutes(api: Hono, adapter: StudioApiAdapter): void {
       return c.json({ error: "expected and restore contents required" }, 400);
     }
 
-    const current = readFileSync(res.absPath, "utf-8");
-    if (current !== body.expected) {
-      return c.json({ ok: true, restored: false, conflict: true });
-    }
+    const { expected, restore } = body;
+    let scratch: string | undefined;
     try {
-      replaceFileAtomically(res.absPath, body.restore, statSync(res.absPath).mode);
+      return await retryWindowsHold(() => {
+        if (pinWritableWithinProject(res.project.dir, res.filePath) !== res.absPath) {
+          return c.json({ error: "forbidden", why: "protected_path" }, 403);
+        }
+        if (readFileSync(res.absPath, "utf-8") !== expected) {
+          return c.json({ ok: true, restored: false, conflict: true });
+        }
+        assertExistingFileWritable(res.absPath);
+        scratch ??= stageFileReplacement(res.absPath, restore, statSync(res.absPath).mode);
+        renameSync(scratch, res.absPath);
+        return c.json({ ok: true, restored: true, conflict: false });
+      });
     } catch (error) {
+      if ((error as NodeJS.ErrnoException | null)?.code === "ENOENT") {
+        return c.json({ ok: true, restored: false, conflict: true });
+      }
       const held = heldFileAnswer(c, error);
       if (held) return held;
       throw error;
+    } finally {
+      if (scratch) removeScratch(scratch);
     }
-    return c.json({ ok: true, restored: true, conflict: false });
   });
 }
