@@ -1,6 +1,10 @@
 // fallow-ignore-file code-duplication
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("../utils/systemExecutable.js", () => ({
+  findSystemExecutable: () => "/usr/bin/vm_stat",
+}));
+
 beforeEach(() => {
   vi.resetModules();
 });
@@ -18,7 +22,7 @@ describe("getAvailableMemoryMb", () => {
     }));
     vi.doMock("node:child_process", async () => ({
       ...(await vi.importActual<typeof import("node:child_process")>("node:child_process")),
-      execSync: (_cmd: string) =>
+      execFileSync: (_cmd: string) =>
         [
           "Mach Virtual Memory Statistics: (page size of 16384 bytes)",
           "Pages free:                             5000.",
@@ -47,7 +51,7 @@ describe("getAvailableMemoryMb", () => {
     }));
     vi.doMock("node:child_process", async () => ({
       ...(await vi.importActual<typeof import("node:child_process")>("node:child_process")),
-      execSync: () => {
+      execFileSync: () => {
         throw new Error("vm_stat not found");
       },
     }));
