@@ -64,7 +64,13 @@ function fixture(name: string) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ expected, restore }),
     });
-  return { project, file, get, put, remove, cut, rollback };
+  const insert = (expectedVersion: string) =>
+    app.request(`http://localhost/projects/demo/file-mutations/insert-composition/${name}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sourcePath: "child.html", start: 4, track: 0, expectedVersion }),
+    });
+  return { project, file, get, put, remove, cut, rollback, insert };
 }
 
 const answered = async (response: Response) => ({
@@ -197,6 +203,31 @@ describe.runIf(process.platform === "win32")("a file another program holds open 
       expect(readFileSync(file, "utf8")).toBe("<div>newer edit</div>");
     } finally {
       clearInterval(update);
+    }
+  }, 30_000);
+
+  it("commits a held composition insertion once Windows releases the file", async () => {
+    const { project, file, insert } = fixture("index.html");
+    const before =
+      '<div data-composition-id="main" data-width="640" data-height="360" data-duration="2"></div>';
+    writeFileSync(file, before);
+    writeFileSync(
+      join(project, "child.html"),
+      '<template><div data-composition-id="child" data-width="640" data-height="360" data-duration="3"></div></template>',
+    );
+    const holder = await holdOpen(file, "ReadWrite");
+    const unlock = setInterval(() => {
+      if (readdirSync(project).some((name) => name.endsWith(".tmp"))) holder.kill();
+    }, 10);
+    try {
+      const response = await insert(fileContentVersion(before));
+      expect(response.status).toBe(200);
+      const content = readFileSync(file, "utf8");
+      expect(content).toContain("child.html");
+      expect(response.headers.get("ETag")).toBe(fileContentVersion(content));
+      expect(readdirSync(join(project, ".hyperframes", "backup"))).toHaveLength(1);
+    } finally {
+      clearInterval(unlock);
     }
   }, 30_000);
 

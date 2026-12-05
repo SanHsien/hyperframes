@@ -549,21 +549,6 @@ function commitElementPatchBatchesWithReceipts(
  * the stage for a few hundred milliseconds right after the user typed. Every
  * mutation route records through here so no route can forget.
  */
-function writeFileWithReceipt(
-  c: RouteContext,
-  filePath: string,
-  absPath: string,
-  html: string,
-): { version: string; writeToken: string } {
-  const overwrote = readFileSync(absPath);
-  replaceFileAtomically(absPath, html, statSync(absPath).mode);
-  // The synchronous write cannot yield before its receipt is recorded; keep this block await-free.
-  const version = fileContentVersion(html);
-  const writeToken = createWriteToken(c.req.header("X-Hyperframes-Write-Token"));
-  recordFileWriteReceipt(absPath, { path: filePath, version, writeToken, overwrote });
-  return { version, writeToken };
-}
-
 async function writeMutationResult(
   c: RouteContext,
   projectDir: string,
@@ -571,28 +556,34 @@ async function writeMutationResult(
   absPath: string,
   html: string,
   original: string,
-): Promise<{ backupPath: string | null; version: string } | Response> {
+  conflict: (current?: Buffer) => Response = () =>
+    c.json({ error: "file changed", conflict: true, path: filePath }, 409),
+): Promise<{ backupPath: string | null; version: string; writeToken: string } | Response> {
   let backup: ReturnType<typeof snapshotBeforeWrite> | undefined;
   let scratch: string | undefined;
-  const conflict = () => c.json({ error: "file changed", conflict: true, path: filePath }, 409);
   try {
     return await retryWindowsHold(() => {
       if (pinWritableWithinProject(projectDir, filePath) !== absPath) {
         return c.json({ error: "forbidden", why: "protected_path" }, 403);
       }
-      if (readFileSync(absPath, "utf-8") !== original) return conflict();
+      const before = readFileSync(absPath);
+      if (before.toString("utf-8") !== original) return conflict(before);
       assertExistingFileWritable(absPath);
       backup ??= snapshotBeforeWrite(projectDir, absPath);
       if (backup.error) return c.json({ error: `backup failed: ${backup.error}` }, 500);
       scratch ??= stageFileReplacement(absPath, html, statSync(absPath).mode);
       const current = readFileSync(absPath);
-      if (current.toString("utf-8") !== original) return conflict();
+      if (current.toString("utf-8") !== original) return conflict(current);
       // Publish the edit and its receipt in the same synchronous attempt.
       renameSync(scratch, absPath);
       const version = fileContentVersion(html);
       const writeToken = createWriteToken(c.req.header("X-Hyperframes-Write-Token"));
       recordFileWriteReceipt(absPath, { path: filePath, version, writeToken, overwrote: current });
-      return { backupPath: backupPathForResponse(projectDir, backup.backupPath), version };
+      return {
+        backupPath: backupPathForResponse(projectDir, backup.backupPath),
+        version,
+        writeToken,
+      };
     });
   } catch (error) {
     if ((error as NodeJS.ErrnoException | null)?.code === "ENOENT") return conflict();
@@ -3446,8 +3437,10 @@ export function registerFileRoutes(api: Hono, adapter: StudioApiAdapter): void {
 
     let before: string;
     try {
-      before = readFileSync(ctx.absPath, "utf-8");
+      before = await retryWindowsHold(() => readFileSync(ctx.absPath, "utf-8"));
     } catch (error) {
+      const held = heldFileAnswer(c, error);
+      if (held) return held;
       if (!error || typeof error !== "object" || !("code" in error) || error.code !== "ENOENT") {
         throw error;
       }
@@ -3475,21 +3468,25 @@ export function registerFileRoutes(api: Hono, adapter: StudioApiAdapter): void {
       throw error;
     }
 
-    const refused = writableFileAnswer(c, ctx.absPath);
-    if (refused) return refused;
-    const backup = snapshotBeforeWrite(ctx.project.dir, ctx.absPath);
-    if (backup.error) return c.json({ error: `backup failed: ${backup.error}` }, 500);
-    const current = readFileSync(ctx.absPath, "utf-8");
-    if (current !== before) {
-      const currentVersion = fileContentVersion(current);
-      return c.json({ error: "file conflict", currentVersion, currentContent: current }, 409);
-    }
-    const { version, writeToken } = writeFileWithReceipt(
+    const mutation = await writeMutationResult(
       c,
+      ctx.project.dir,
       ctx.filePath,
       ctx.absPath,
       insertion.html,
+      before,
+      (current) =>
+        c.json(
+          {
+            error: "file conflict",
+            currentVersion: current ? fileContentVersion(current) : null,
+            currentContent: current?.toString("utf-8") ?? null,
+          },
+          409,
+        ),
     );
+    if (mutation instanceof Response) return mutation;
+    const { version, writeToken, backupPath } = mutation;
     c.header("ETag", version);
     return c.json({
       ok: true,
@@ -3501,7 +3498,7 @@ export function registerFileRoutes(api: Hono, adapter: StudioApiAdapter): void {
       after: insertion.html,
       version,
       writeToken,
-      backupPath: backupPathForResponse(ctx.project.dir, backup.backupPath),
+      backupPath,
     });
   });
 

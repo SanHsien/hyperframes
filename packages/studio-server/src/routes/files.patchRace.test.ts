@@ -155,6 +155,11 @@ describe("element edits with another writer racing them", () => {
     });
 
     expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error: "file conflict",
+      currentVersion: fileContentVersion(saved("x")),
+      currentContent: saved("x"),
+    });
     expect(read()).toBe(saved("x"));
   });
 
