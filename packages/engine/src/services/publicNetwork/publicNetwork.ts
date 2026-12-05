@@ -1,7 +1,7 @@
 import { execFile, type ChildProcess, type ExecFileException } from "node:child_process";
 import { promises as dns } from "node:dns";
 import { readFile } from "node:fs/promises";
-import { isIP, type Socket } from "node:net";
+import { BlockList, isIP, type Socket } from "node:net";
 import { request as httpRequest, type IncomingMessage, type ClientRequest } from "node:http";
 import { request as httpsRequest, type RequestOptions } from "node:https";
 import { connect as tlsConnect } from "node:tls";
@@ -60,10 +60,45 @@ const NON_PUBLIC_RANGES = NON_PUBLIC_IPV4.map(([network, prefix, hostClass]) => 
   end: ipv4Number(network) + 2 ** (32 - prefix),
 }));
 
+const OPERATOR_CIDRS_ENV = "PRODUCER_NON_PUBLIC_CIDRS";
+let operatorCidrsSource: string | undefined;
+let operatorCidrs: BlockList | null = new BlockList();
+
+function parseOperatorCidrs(raw: string): BlockList | null {
+  const list = new BlockList();
+  for (const part of raw.split(",")) {
+    if (!part.trim()) continue;
+    const range = /^([^/%]+)\/(\d{1,3})$/.exec(part.trim());
+    if (!range) return null;
+    const [, network = "", bits] = range;
+    const family = isIP(network);
+    const prefix = Number(bits);
+    if (!family || prefix > (family === 4 ? 32 : 128)) return null;
+    list.addSubnet(network, prefix, family === 4 ? "ipv4" : "ipv6");
+  }
+  return list;
+}
+
+/** Additional operator-denied IP ranges. Malformed configuration fails closed. */
+export function isOperatorDeniedAddress(address: string, family: 4 | 6): boolean {
+  const raw = process.env[OPERATOR_CIDRS_ENV] ?? "";
+  if (raw !== operatorCidrsSource) {
+    operatorCidrs = parseOperatorCidrs(raw);
+    operatorCidrsSource = raw;
+    if (!operatorCidrs) {
+      console.warn(
+        `[hyperframes] Invalid ${OPERATOR_CIDRS_ENV}; public IP destinations are refused.`,
+      );
+    }
+  }
+  return !operatorCidrs || operatorCidrs.check(address, family === 4 ? "ipv4" : "ipv6");
+}
+
 function refusedIPv4Class(address: string): RefusedHostClass | undefined {
   if (isIP(address) !== 4) return "reserved";
   const value = ipv4Number(address);
-  return NON_PUBLIC_RANGES.find(({ start, end }) => value >= start && value < end)?.hostClass;
+  const builtIn = NON_PUBLIC_RANGES.find(({ start, end }) => value >= start && value < end);
+  return builtIn?.hostClass ?? (isOperatorDeniedAddress(address, 4) ? "private" : undefined);
 }
 
 /** Conservative IPv4-only policy: special-use addresses fail closed. */

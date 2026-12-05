@@ -23,7 +23,11 @@ import { pipeline } from "stream/promises";
 import { cannotHardLink, createStagingDir } from "@hyperframes/core/atomic-file";
 import { renameWithRetry } from "@hyperframes/core/rename-retry";
 import { playlistLeavesItsFolder } from "./notMediaPayload.js";
-import { NonPublicHostError, publicRequest } from "../services/publicNetwork/publicNetwork.js";
+import {
+  isOperatorDeniedAddress,
+  NonPublicHostError,
+  publicRequest,
+} from "../services/publicNetwork/publicNetwork.js";
 import { resolveRestrictPageNetwork } from "../config.js";
 
 const inFlightDownloads = new Map<string, Promise<string>>();
@@ -262,6 +266,7 @@ export function isBlockedNetworkHost(hostname: string): boolean {
     return true;
   const addressType = isIP(h);
   if (addressType === 0) return false;
+  if (isOperatorDeniedAddress(h, addressType === 4 ? 4 : 6)) return true;
   return addressType === 4
     ? NON_PUBLIC_IPV4_ADDRESSES.check(h, "ipv4")
     : NON_PUBLIC_IPV6_ADDRESSES.check(h, "ipv6");

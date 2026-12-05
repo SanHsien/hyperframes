@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 const mocks = vi.hoisted(() => ({ resolve4: vi.fn(), request: vi.fn(), execFile: vi.fn() }));
@@ -38,6 +38,10 @@ beforeEach(() => {
   vi.resetAllMocks();
   systemLookupPrints("", "ENOTFOUND");
 });
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
 describe("public address policy", () => {
   it.each([
     "127.0.0.1",
@@ -61,6 +65,26 @@ describe("public address policy", () => {
   it("accepts public literals without DNS", async () => {
     await expect(resolvePublicAddress("8.8.8.8")).resolves.toBe("8.8.8.8");
     expect(mocks.resolve4).not.toHaveBeenCalled();
+  });
+  it("rejects all DNS answers if any address is in an operator-denied subnet", async () => {
+    vi.stubEnv("PRODUCER_NON_PUBLIC_CIDRS", "8.8.8.0/24, 2001:4860::/32");
+    mocks.resolve4.mockResolvedValue(["1.1.1.1", "8.8.8.8"]);
+    await expect(publicRequest("http://example.com/")).rejects.toMatchObject({
+      hostClass: "private",
+    });
+    expect(mocks.request).not.toHaveBeenCalled();
+    await expect(resolvePublicAddress("8.8.8.8")).rejects.toMatchObject({ hostClass: "private" });
+    await expect(resolvePublicAddress("1.1.1.1")).resolves.toBe("1.1.1.1");
+  });
+  it("fails closed on a malformed subnet and recovers after correction", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv("PRODUCER_NON_PUBLIC_CIDRS", "8.8.8.8//24");
+    expect(isPublicIPv4("1.1.1.1")).toBe(false);
+    expect(isPublicIPv4("8.8.8.8")).toBe(false);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).not.toContain("8.8.8.8");
+    vi.stubEnv("PRODUCER_NON_PUBLIC_CIDRS", "");
+    expect(isPublicIPv4("1.1.1.1")).toBe(true);
   });
   it.each([
     "localhost",
