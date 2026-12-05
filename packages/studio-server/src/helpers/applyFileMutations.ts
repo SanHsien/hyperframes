@@ -26,6 +26,12 @@ export interface AppliedFileMutation {
   writeToken: string | null;
 }
 
+export interface FileMutationRetryState {
+  backups: Map<string, { before: string; backup: ReturnType<typeof snapshotBeforeWrite> }>;
+  /** Publishes in one atomic attempt, with validation immediately before replacement. */
+  publish(path: string, content: string, validate: () => void): void;
+}
+
 /** Applies prepared HTML mutations with the same journal and receipt semantics as Studio. */
 export function applyFileMutations(
   projectDir: string,
@@ -33,6 +39,7 @@ export function applyFileMutations(
   requestToken?: string,
   writeFile: WriteFile = (path, content) =>
     replaceFileAtomically(path, content, statSync(path).mode),
+  retryState?: FileMutationRetryState,
 ): AppliedFileMutation[] {
   const prepared = mutations.map((mutation) => ({
     ...mutation,
@@ -46,11 +53,13 @@ export function applyFileMutations(
   }
   try {
     for (const mutation of prepared) {
-      results.push(applyOneMutation(projectDir, mutation, requestToken, writeFile, attempted));
+      results.push(
+        applyOneMutation(projectDir, mutation, requestToken, writeFile, attempted, retryState),
+      );
     }
     return results;
   } catch (error) {
-    const rollbackErrors = rollBack(attempted, writeFile);
+    const rollbackErrors = rollBack(attempted, writeFile, retryState !== undefined);
     if (rollbackErrors.length > 0) {
       throw new AggregateError(
         [error, ...rollbackErrors],
@@ -69,19 +78,31 @@ type AttemptedMutation = PreparedMutation & {
   written: boolean;
 };
 
-function rollBack(attempted: AttemptedMutation[], writeFile: WriteFile): unknown[] {
+function rollBack(
+  attempted: AttemptedMutation[],
+  writeFile: WriteFile,
+  atomic: boolean,
+): unknown[] {
   const errors: unknown[] = [];
   for (const mutation of attempted.reverse()) {
+    // A failed atomic replacement never published any bytes to roll back.
+    if (atomic && !mutation.written) continue;
     try {
-      const current = readFileSync(mutation.absPath, "utf-8");
-      if (mutation.written ? current === mutation.after : current !== mutation.before)
-        writeFile(mutation.absPath, mutation.before, "utf-8");
-      clearFileWriteReceipt(mutation.absPath, mutation.version, mutation.writeToken);
+      restoreMutation(mutation, writeFile, atomic);
     } catch (rollbackError) {
       errors.push(rollbackError);
     }
   }
   return errors;
+}
+
+function restoreMutation(mutation: AttemptedMutation, writeFile: WriteFile, atomic: boolean): void {
+  const current = readFileSync(mutation.absPath, "utf-8");
+  if (mutation.written ? current === mutation.after : current !== mutation.before)
+    writeFile(mutation.absPath, mutation.before, "utf-8");
+  clearFileWriteReceipt(mutation.absPath, mutation.version, mutation.writeToken);
+  if (atomic && current !== mutation.after && current !== mutation.before)
+    throw new FileChangedError(mutation.sourceFile);
 }
 
 function applyOneMutation(
@@ -90,6 +111,7 @@ function applyOneMutation(
   requestToken: string | undefined,
   writeFile: WriteFile,
   attempted: AttemptedMutation[],
+  retryState: FileMutationRetryState | undefined,
 ): AppliedFileMutation {
   const current = readFileSync(mutation.absPath, "utf-8");
   assertExpectedVersion(mutation, current);
@@ -103,15 +125,24 @@ function applyOneMutation(
       writeToken: null,
     };
   }
-  const backup = snapshotBeforeWrite(projectDir, mutation.absPath);
+  const saved = retryState?.backups.get(mutation.absPath);
+  const backup =
+    saved?.before === current ? saved.backup : snapshotBeforeWrite(projectDir, mutation.absPath);
   if (backup.error) throw new Error(`backup failed: ${backup.error}`);
   assertExpectedVersion(mutation, readFileSync(mutation.absPath, "utf-8"));
+  retryState?.backups.set(mutation.absPath, { before: current, backup });
   const before = current;
   const version = fileContentVersion(mutation.after);
   const writeToken = createWriteToken(requestToken);
   const attempt = { ...mutation, before, version, writeToken, written: false };
   attempted.push(attempt);
-  writeFile(mutation.absPath, mutation.after, "utf-8");
+  if (retryState) {
+    retryState.publish(mutation.absPath, mutation.after, () =>
+      assertExpectedVersion(mutation, readFileSync(mutation.absPath, "utf-8")),
+    );
+  } else {
+    writeFile(mutation.absPath, mutation.after, "utf-8");
+  }
   attempt.written = true;
   recordFileWriteReceipt(mutation.absPath, {
     path: mutation.sourceFile,

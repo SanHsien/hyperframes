@@ -61,7 +61,11 @@ import {
   fileContentVersion,
   recordFileWriteReceipt,
 } from "../helpers/fileVersion.js";
-import { applyFileMutations, FileChangedError } from "../helpers/applyFileMutations.js";
+import {
+  applyFileMutations,
+  FileChangedError,
+  type FileMutationRetryState,
+} from "../helpers/applyFileMutations.js";
 import {
   findUnsafeDomPatchValues,
   findUnsafeMutationValues,
@@ -441,10 +445,17 @@ export function commitElementPatchBatches(
   writeFile: (path: string, content: string, encoding: "utf-8") => void = (path, content) =>
     replaceFileAtomically(path, content, statSync(path).mode),
   requestToken?: string,
+  retryState?: FileMutationRetryState,
 ): ElementPatchCommitResult {
   for (let attempt = 1; ; attempt += 1) {
     try {
-      return foldAndCommitElementPatchBatches(projectDir, batches, writeFile, requestToken);
+      return foldAndCommitElementPatchBatches(
+        projectDir,
+        batches,
+        writeFile,
+        requestToken,
+        retryState,
+      );
     } catch (error) {
       if (!(error instanceof FileChangedError)) throw error;
       if (attempt === PATCH_CONFLICT_ATTEMPTS)
@@ -458,6 +469,7 @@ function foldAndCommitElementPatchBatches(
   batches: ElementPatchBatchRequest[],
   writeFile: (path: string, content: string, encoding: "utf-8") => void,
   requestToken: string | undefined,
+  retryState: FileMutationRetryState | undefined,
 ): ElementPatchCommitResult {
   const resolvedPaths = new Set<string>();
   const prepared: Array<{
@@ -477,7 +489,11 @@ function foldAndCommitElementPatchBatches(
     let before: string;
     try {
       before = readFileSync(absPath, "utf-8");
-    } catch {
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException | null)?.code;
+      if (retryState && (code === "EBUSY" || code === "EPERM" || code === "EACCES")) {
+        throw error;
+      }
       return { error: "not-found", sourceFile: batch.sourceFile };
     }
     const folded = foldElementPatches(before, batch.patches);
@@ -514,6 +530,7 @@ function foldAndCommitElementPatchBatches(
     })),
     requestToken,
     writeFile,
+    retryState,
   );
   const files: ElementPatchBatchFileResult[] = applied.map((file, index) => ({
     sourceFile: file.sourceFile,
@@ -526,17 +543,35 @@ function foldAndCommitElementPatchBatches(
   return { durable: true, files };
 }
 
-function commitElementPatchBatchesWithReceipts(
+async function commitElementPatchBatchesWithReceipts(
   c: RouteContext,
   projectDir: string,
   batches: ElementPatchBatchRequest[],
-): ReturnType<typeof commitElementPatchBatches> {
-  return commitElementPatchBatches(
-    projectDir,
-    batches,
-    undefined,
-    c.req.header("X-Hyperframes-Write-Token"),
-  );
+): Promise<ElementPatchCommitResult | Response> {
+  const retryState: FileMutationRetryState | undefined =
+    process.platform === "win32"
+      ? { backups: new Map(), publish: publishElementPatchAttempt }
+      : undefined;
+  const token = c.req.header("X-Hyperframes-Write-Token");
+  try {
+    return await retryWindowsHold(() =>
+      commitElementPatchBatches(projectDir, batches, undefined, token, retryState),
+    );
+  } catch (error) {
+    const held = heldFileAnswer(c, error);
+    if (held) return held;
+    throw error;
+  }
+}
+
+function publishElementPatchAttempt(path: string, html: string, validate: () => void): void {
+  const scratch = stageFileReplacement(path, html, statSync(path).mode);
+  try {
+    validate();
+    renameSync(scratch, path);
+  } finally {
+    removeScratch(scratch);
+  }
 }
 
 /**
@@ -3812,7 +3847,8 @@ export function registerFileRoutes(api: Hono, adapter: StudioApiAdapter): void {
     const unsafeFields = findUnsafeElementPatchBatchValues(body.batches);
     if (unsafeFields.length > 0) return rejectUnsafeMutationValues(c, unsafeFields);
 
-    const result = commitElementPatchBatchesWithReceipts(c, project.dir, body.batches);
+    const result = await commitElementPatchBatchesWithReceipts(c, project.dir, body.batches);
+    if (result instanceof Response) return result;
     if ("error" in result) {
       return elementPatchBatchCommitErrorResponse(c, result.error, result.sourceFile);
     }
@@ -3840,7 +3876,8 @@ export function registerFileRoutes(api: Hono, adapter: StudioApiAdapter): void {
       return rejectUnsafeMutationValues(c, unsafeFields);
     }
 
-    const result = commitElementPatchBatchesWithReceipts(c, ctx.project.dir, [batch]);
+    const result = await commitElementPatchBatchesWithReceipts(c, ctx.project.dir, [batch]);
+    if (result instanceof Response) return result;
     if ("error" in result) {
       return elementPatchBatchCommitErrorResponse(c, result.error, result.sourceFile);
     }

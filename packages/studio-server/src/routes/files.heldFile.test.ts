@@ -70,7 +70,13 @@ function fixture(name: string) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ sourcePath: "child.html", start: 4, track: 0, expectedVersion }),
     });
-  return { project, file, get, put, remove, cut, rollback, insert };
+  const patchBatch = (batches: unknown[]) =>
+    app.request("http://localhost/projects/demo/file-mutations/patch-element-batches", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ batches }),
+    });
+  return { project, file, get, put, remove, cut, rollback, insert, patchBatch };
 }
 
 const answered = async (response: Response) => ({
@@ -230,6 +236,50 @@ describe.runIf(process.platform === "win32")("a file another program holds open 
       clearInterval(unlock);
     }
   }, 30_000);
+
+  it.each([false, true])(
+    "rolls back a held element batch before retrying; external save: %s",
+    async (externalSave) => {
+      const { project, file, patchBatch } = fixture("second.html");
+      const first = join(project, "first.html");
+      const initial = '<div id="edit" style="z-index: 1">Original</div>';
+      writeFileSync(first, initial);
+      writeFileSync(file, initial);
+      const backupDir = join(project, ".hyperframes", "backup");
+      const holder = await holdOpen(file, "ReadWrite");
+      let rolledBack: string | undefined;
+      const unlock = setInterval(() => {
+        if (!existsSync(backupDir) || readdirSync(backupDir).length < 2) return;
+        clearInterval(unlock);
+        rolledBack = readFileSync(first, "utf8");
+        if (externalSave) writeFileSync(first, initial.replace("Original", "Newer save"));
+        holder.kill();
+      }, 10);
+      try {
+        const response = await patchBatch(
+          ["first.html", "second.html"].map((sourceFile) => ({
+            sourceFile,
+            patches: [
+              {
+                target: { id: "edit" },
+                operations: [{ type: "inline-style", property: "z-index", value: "2" }],
+              },
+            ],
+          })),
+        );
+        expect(response.status).toBe(200);
+        expect(rolledBack).toBe(initial);
+        const firstResult = readFileSync(first, "utf8");
+        expect(firstResult).toContain(externalSave ? "Newer save" : "Original");
+        expect(firstResult).toContain("z-index: 2");
+        expect(readFileSync(file, "utf8")).toContain("z-index: 2");
+        expect(readdirSync(backupDir)).toHaveLength(externalSave ? 3 : 2);
+      } finally {
+        clearInterval(unlock);
+      }
+    },
+    30_000,
+  );
 
   it.each([false, true])(
     "rolls back a held cut before retrying; external save: %s",
