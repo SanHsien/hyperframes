@@ -32,6 +32,8 @@
 
 ## 2026-12-05 第 9 批回註
 
+- `1d1c51cb1`（2026-12-06）採用 #7741、#7742。依賴鎖檔對齊上游 121 個套件項目；WebMCP 橋接升至 6.1.0，MCP core／server 成組固定在 2.4.0，維持同來源和停用 iframe 傳輸。Node 24 WebMCP 184 項、AWS CDK 離線合成 32 項、Inspector 1 項及 Windows 維護 49 項通過，型別與提交檢查通過。本機 Chrome 能註冊並呼叫 WebMCP 工具。Inspector 本機打包後為 838,541 bytes，解包為 3,683,948 bytes，皆在 fork 限額內，保留現有限額。新版 GitHub Windows CI 待執行。
+
 - `aa15d1e2c`（2026-12-06）採用 #7609、#7782，補上 #7765 的取樣期間和來源檢查。影片共用時間格線並保留各自首尾，縮小尺寸納入擷取合併及快取。Engine 焦點 13 項、Producer 25 項、分類 7 項及維護 49 項通過，Engine／Producer 型別檢查和提交檢查通過。Chrome 與 FFmpeg 實測同源影片的 64×36、32×18 影格，縮小分段與整段影格逐檔相同。31 秒實跑完成 123 次取樣、3 段、62 幀；瀏覽器關閉逾時後由程式終止。新版 GitHub Windows CI 尚無執行。
 
 - `50142e261`（2026-12-06）更新 AWS Lambda 和 GCP Cloud Run 的封存套件，兩者改用 tar 8.1.3。AWS S3 27 項、GCP GCS 13 項及站點部署 5 項通過，兩套件型別檢查通過。GCP 符號連結案例在 Windows 建立連結時遇到 EPERM，未跑到封存。ONNX 的間接依賴仍是 tar 7.x，兩個雲端服務未部署，GitHub 警示仍須等重新掃描。
