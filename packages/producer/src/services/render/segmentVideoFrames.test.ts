@@ -69,7 +69,12 @@ const span = (start: number, end: number) =>
 
 /** Stands in for the extractor: writes the frames the slice shows, as the real one names them. */
 function fakeExtractor() {
-  const calls: Array<{ outputRoot: string; frames: number[]; sourceOf: string[] }> = [];
+  const calls: Array<{
+    outputRoot: string;
+    frames: number[];
+    sourceOf: string[];
+    shownBoxes?: Parameters<typeof extractDeferredFrames>[0]["shownBoxes"];
+  }> = [];
   const extractFrames = async (input: Parameters<typeof extractDeferredFrames>[0]) => {
     const frames = [...input.frames];
     const shown = shownDeferredFrameIndexes(input, frames, input.fps);
@@ -77,6 +82,7 @@ function fakeExtractor() {
       outputRoot: input.outputRoot,
       frames,
       sourceOf: input.extracted.filter((v) => v.deferredRange).map((v) => input.sourceOf(v)),
+      shownBoxes: input.shownBoxes,
     });
     return input.extracted
       .filter((video) => video.deferredRange)
@@ -127,13 +133,15 @@ function setup(extra: Partial<Parameters<typeof createSegmentVideoFrames>[0]> = 
 
 describe("createSegmentVideoFrames", () => {
   it("extracts only the frames a slice shows, under that slice's own folder", async () => {
-    const { dir, served, extractor, workerFrames, page } = setup();
+    const shownBoxes = new Map([["clip", { width: 32, height: 18 }]]);
+    const { dir, served, extractor, workerFrames, page } = setup({ shownBoxes });
     await workerFrames.prepare(slice(1, 30, 45));
 
     const folder = join(dir, "segment-frames", "segment_00001");
     expect(extractor.calls).toHaveLength(1);
     expect(extractor.calls[0]!.outputRoot).toBe(folder);
     expect(extractor.calls[0]!.frames).toEqual(span(30, 45));
+    expect(extractor.calls[0]!.shownBoxes).toBe(shownBoxes);
     expect(readdirSync(join(folder, "clip")).sort()).toEqual(
       span(30, 45).map((i) => `frame_${String(i + 1).padStart(5, "0")}.jpg`),
     );

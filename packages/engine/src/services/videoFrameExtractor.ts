@@ -307,6 +307,7 @@ export interface ExtractionOptions {
   contentKeyedDirs?: readonly string[];
   urlByAbsentLocalPath?: ReadonlyMap<string, string>;
   shownBox?: { width: number; height: number };
+  shownBoxes?: ReadonlyMap<string, { width: number; height: number }>;
 }
 
 const DOWNLOAD_SUBDIR = "_downloads";
@@ -317,6 +318,10 @@ const SDR_TO_HDR_COLORSPACE_FILTER = "colorspace=all=bt2020:iall=bt709:range=tv"
 const HDR_TO_SDR_ZSCALE_TRANSFORM_KEY = "hdr2sdr-hable-srgb";
 const HDR_TO_SDR_VIDEOTOOLBOX_TRANSFORM_KEY = "hdr2sdr-videotoolbox-hdr";
 const SDR_CANVAS_PASSTHROUGH_FILTER = "setparams=color_primaries=bt709:color_trc=iec61966-2-1";
+function shownBoxKey(box: { width: number; height: number } | undefined): string | undefined {
+  return box && `shown-${Math.ceil(box.width)}x${Math.ceil(box.height)}`;
+}
+
 function halveToCoverScaleFilter(box: { width: number; height: number }): string {
   const fit = `max(${Math.ceil(box.width)}/iw\\,${Math.ceil(box.height)}/ih)`;
   const halvings = `floor(log(1/${fit})/log(2))`;
@@ -1768,6 +1773,7 @@ type PreparedExtraction = {
   format: CacheFrameFormat;
   sdrToHdrTransfer?: HdrTransfer;
   hdrToSdrTransformKey?: string;
+  shownBox?: ExtractionOptions["shownBox"];
   dedupeKey: string;
 };
 
@@ -1833,6 +1839,7 @@ function supersetGroupingKey(work: PreparedExtraction, fps: number): string {
     work.sdrToHdrTransfer ?? "",
     work.hdrToSdrTransformKey ?? "",
     work.finalFrameOnly ? "final" : "range",
+    shownBoxKey(work.shownBox) ?? "",
   ].join("\0");
 }
 
@@ -2291,6 +2298,7 @@ export async function extractAllVideoFrames(
       sdrToHdrTransfer: work.sdrToHdrTransfer,
       toneMapHdrToSdr: work.hdrToSdrTransformKey !== undefined,
       finalFrameOnly: work.finalFrameOnly,
+      shownBox: work.shownBox,
     };
   }
 
@@ -2333,6 +2341,7 @@ export async function extractAllVideoFrames(
       work.sdrToHdrTransfer ? sdrToHdrTransformKey(work.sdrToHdrTransfer) : undefined,
       work.hdrToSdrTransformKey,
       work.finalFrameOnly ? "final-frame" : undefined,
+      shownBoxKey(work.shownBox),
     ].filter((part): part is string => part !== undefined);
     const transform = transformParts.length > 0 ? transformParts.join("+") : undefined;
 
@@ -2649,7 +2658,18 @@ export async function extractAllVideoFrames(
             ? await hdrToSdrTransformKey()
             : undefined;
         const finalFrameOnly = window.finalFrameOnly === true;
-        const dedupeKey = `${videoPath}\0${extractionMediaStart}\0${videoDuration}\0${fpsKey}\0${format}\0${sdrToHdrTransfer ?? ""}\0${hdrToSdrTransform ?? ""}\0${finalFrameOnly ? "final" : "range"}`;
+        const shownBox = options.shownBoxes?.get(video.id) ?? options.shownBox;
+        const dedupeKey = [
+          videoPath,
+          extractionMediaStart,
+          videoDuration,
+          fpsKey,
+          format,
+          sdrToHdrTransfer ?? "",
+          hdrToSdrTransform ?? "",
+          finalFrameOnly ? "final" : "range",
+          shownBoxKey(shownBox) ?? "",
+        ].join("\0");
 
         return {
           work: {
@@ -2663,6 +2683,7 @@ export async function extractAllVideoFrames(
             format,
             sdrToHdrTransfer,
             hdrToSdrTransformKey: hdrToSdrTransform,
+            shownBox,
             dedupeKey,
           },
         };

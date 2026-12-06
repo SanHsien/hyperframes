@@ -2009,6 +2009,44 @@ describe.skipIf(!HAS_FFMPEG)("video frame extraction format", () => {
     expect(pngChunkTypes(result.framePaths.get(0)!)).not.toContain("sRGB");
   }, 60_000);
 
+  it("keeps full-size and resized frames in separate cache entries", async () => {
+    const cacheDir = join(FIXTURE_DIR, "shown-box-cache");
+    const run = async (name: string, half: boolean) => {
+      const outputDir = join(FIXTURE_DIR, name);
+      mkdirSync(outputDir, { recursive: true });
+      const shownBoxes = half
+        ? new Map([["ui", { width: UI_FIXTURE_WIDTH / 2, height: UI_FIXTURE_HEIGHT / 2 }]])
+        : undefined;
+      const result = await extractAllVideoFrames(
+        [fixtureVideo()],
+        FIXTURE_DIR,
+        { fps: 1, outputDir, shownBoxes },
+        undefined,
+        { extractCacheDir: cacheDir },
+      );
+      expect(result.errors).toEqual([]);
+      const frame = result.extracted[0]!.framePaths.get(0)!;
+      const probe = spawnSync("ffprobe", [
+        "-v",
+        "error",
+        "-show_entries",
+        "stream=width,height",
+        "-of",
+        "csv=p=0",
+        "--",
+        frame,
+      ]);
+      expect(probe.status).toBe(0);
+      return { size: probe.stdout.toString().trim(), hits: result.phaseBreakdown.cacheHits };
+    };
+    const fullSize = [UI_FIXTURE_WIDTH, UI_FIXTURE_HEIGHT].join(",");
+    const halfSize = [UI_FIXTURE_WIDTH / 2, UI_FIXTURE_HEIGHT / 2].join(",");
+    expect(await run("shown-full", false)).toEqual({ size: fullSize, hits: 0 });
+    expect(await run("shown-half", true)).toEqual({ size: halfSize, hits: 0 });
+    expect(await run("shown-half-again", true)).toEqual({ size: halfSize, hits: 1 });
+    expect(await run("shown-full-again", false)).toEqual({ size: fullSize, hits: 1 });
+  }, 60_000);
+
   it("keeps jpg and png extraction caches separate", async () => {
     const cacheDir = mkdtempSync(join(tmpdir(), "hf-extract-format-cache-"));
     try {

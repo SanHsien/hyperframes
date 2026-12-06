@@ -108,44 +108,76 @@ describe("extractDeferredFrames", () => {
     const framesOf = (dir: string) =>
       new Map(readdirSync(dir).map((name) => [name, readFileSync(join(dir, name))] as const));
 
-    it("fills a deferred video in place with the frames a full extraction writes, byte for byte", async () => {
-      const outputDir = join(root, "all", "clip");
-      mkdirSync(outputDir, { recursive: true });
-      const video: ExtractedFrames = {
-        ...deferredVideo("clip", 90),
-        srcPath: sourcePath,
-        outputDir,
-        deferredRange: { startTime: 0, durationSeconds: 3, format: "jpg" },
-      };
-      const untouched = fullyExtracted("whole");
-      untouched.framePaths.set(0, "/kept/frame_00001.jpg");
-      const entries = [video, untouched];
+    it.each([
+      { mode: "original", box: undefined },
+      { mode: "resized", box: { width: 32, height: 18 } },
+    ])(
+      "fills a deferred video with the same $mode frames as full extraction",
+      async ({ mode, box }) => {
+        const outputDir = join(root, "all", mode, "clip");
+        mkdirSync(outputDir, { recursive: true });
+        const video: ExtractedFrames = {
+          ...deferredVideo("clip", 90),
+          srcPath: sourcePath,
+          outputDir,
+          deferredRange: { startTime: 0, durationSeconds: 3, format: "jpg" },
+        };
+        const untouched = fullyExtracted("whole");
+        untouched.framePaths.set(0, "/kept/frame_00001.jpg");
+        const entries = [video, untouched];
 
-      const progress: Array<[number, number]> = [];
-      await extractAllDeferredFrames(entries, {
-        fps,
-        cfg: {},
-        onProgress: (done, total) => progress.push([done, total]),
-      });
-      expect(progress).toEqual([[90, 90]]);
+        const progress: Array<[number, number]> = [];
+        await extractAllDeferredFrames(entries, {
+          fps,
+          cfg: {},
+          shownBoxes: box ? new Map([["clip", box]]) : undefined,
+          onProgress: (done, total) => progress.push([done, total]),
+        });
+        expect(progress).toEqual([[90, 90]]);
 
-      expect(entries[0]).toBe(video);
-      expect(video.deferredRange).toBeUndefined();
-      expect(video.outputDir).toBe(outputDir);
-      expect(video.framePaths.size).toBe(90);
-      expect([...video.framePaths.values()].every((path) => existsSync(path))).toBe(true);
-      expect(untouched.framePaths.get(0)).toBe("/kept/frame_00001.jpg");
+        expect(entries[0]).toBe(video);
+        expect(video.deferredRange).toBeUndefined();
+        expect(video.outputDir).toBe(outputDir);
+        expect(video.framePaths.size).toBe(90);
+        expect([...video.framePaths.values()].every((path) => existsSync(path))).toBe(true);
+        expect(untouched.framePaths.get(0)).toBe("/kept/frame_00001.jpg");
 
-      const reference = await extractAllVideoFrames(
-        [{ ...element("ref", 0, 3), src: sourcePath, mediaStart: 0 }],
-        root,
-        { fps, outputDir: join(root, "all-reference") },
-      );
-      const expected = framesOf(reference.extracted[0]!.outputDir);
-      const actual = framesOf(outputDir);
-      expect([...actual.keys()]).toEqual([...expected.keys()]);
-      for (const [name, bytes] of expected)
-        expect(actual.get(name)?.equals(bytes), name).toBe(true);
-    }, 60_000);
+        const reference = await extractAllVideoFrames(
+          [{ ...element("ref", 0, 3), src: sourcePath, mediaStart: 0 }],
+          root,
+          {
+            fps,
+            outputDir: join(root, "all-reference", mode),
+            shownBoxes: box ? new Map([["ref", box]]) : undefined,
+          },
+        );
+        const expected = framesOf(reference.extracted[0]!.outputDir);
+        const actual = framesOf(outputDir);
+        expect([...actual.keys()]).toEqual([...expected.keys()]);
+        for (const [name, bytes] of expected)
+          expect(actual.get(name)?.equals(bytes), name).toBe(true);
+        if (box) {
+          const sliced = await extractDeferredFrames({
+            videos: [{ ...element("clip", 0, 3), mediaStart: 0 }],
+            extracted: [
+              { ...video, deferredRange: { startTime: 0, durationSeconds: 3, format: "jpg" } },
+            ],
+            frames: span(30, 45),
+            fps,
+            outputRoot: join(root, "sliced"),
+            cfg: {},
+            sourceOf: (entry) => entry.srcPath,
+            shownBoxes: new Map([["clip", box]]),
+            onMissingFrame: (_video, index) => new Error(`Missing frame ${index}`),
+          });
+          expect(sliced[0]!.framePaths.size).toBe(15);
+          for (const [index, path] of sliced[0]!.framePaths) {
+            const name = `frame_${String(index + 1).padStart(5, "0")}.jpg`;
+            expect(readFileSync(path).equals(expected.get(name)!), name).toBe(true);
+          }
+        }
+      },
+      60_000,
+    );
   });
 });

@@ -162,6 +162,7 @@ import {
   startRenderEtaGuard,
 } from "./render/renderEtaGuard.js";
 import { extractAllDeferredFrames } from "./render/deferredVideoFrames.js";
+import { measureLocalShownBoxes, oversizedVideos } from "./render/videoShownBoxes.js";
 import { createSegmentVideoFrames } from "./render/segmentVideoFrames.js";
 import { shouldWindowVideoFrames, trackSegmentFramePeak } from "./render/videoFrameWindow.js";
 import { resolveSegmentFrames } from "./render/segmentPlan.js";
@@ -3302,6 +3303,12 @@ async function executeRenderPipeline(input: {
     }
 
     const subTimelineWaitMemo: SubTimelineWaitMemo = {};
+    const largerThanCanvas = await oversizedVideos(
+      composition.videos,
+      projectDir,
+      join(workDir, "compiled"),
+      { width: outputWidth, height: outputHeight },
+    );
     const probeResult = await observeRenderStage(
       observability,
       "browser_probe",
@@ -3310,6 +3317,7 @@ async function executeRenderPipeline(input: {
         runProbeStage({
           projectDir,
           workDir,
+          measuresShownBoxes: largerThanCanvas.length > 0,
           job,
           cfg,
           forceScreenshot: captureForceScreenshot,
@@ -3349,6 +3357,16 @@ async function executeRenderPipeline(input: {
       totalFrames,
       fps: fpsToNumber(job.config.fps),
     });
+    const shownBoxes =
+      largerThanCanvas.length > 0 && probeSession?.isInitialized
+        ? await measureLocalShownBoxes(
+            probeSession.page,
+            largerThanCanvas,
+            job.config.fps,
+            probeResult.duration,
+            log,
+          )
+        : undefined;
 
     perfStages.browserProbeMs = probeResult.browserProbeMs;
     perfStages.compileMs = Date.now() - stage1Start;
@@ -3418,6 +3436,7 @@ async function executeRenderPipeline(input: {
           // Local staging can use links; distributed plan() alone requires real copies.
           materializeSymlinks: false,
           deferRangeExtraction: windowVideoFrames ? true : undefined,
+          shownBoxes,
         }),
     );
     const {
@@ -3729,6 +3748,7 @@ async function executeRenderPipeline(input: {
           cfg,
           injectorOptions: frameCacheOptions(cfg, workerCount),
           abortSignal: executionSignal,
+          shownBoxes,
         }),
         workDir,
         (bytes) => updateCaptureObservability({ videoFrameWindowPeakBytes: bytes }),
@@ -3749,6 +3769,7 @@ async function executeRenderPipeline(input: {
         extractAllDeferredFrames(extracted, {
           fps: job.config.fps,
           cfg,
+          shownBoxes,
           signal: executionSignal,
           maxTransientRetries: resolveVideoExtractionPolicy().maxTransientRetries,
           onProgress: (done, total) => {

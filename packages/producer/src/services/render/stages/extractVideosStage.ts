@@ -54,6 +54,7 @@ import {
   resolveProjectRelativeSrc,
   runVideoExtractionWithRetry,
   safeVideoExtractionSourceIdentity,
+  type ShownBox,
   videoAudioId,
 } from "@hyperframes/engine";
 import {
@@ -92,6 +93,7 @@ export interface ExtractVideosStageInput {
    */
   materializeSymlinks?: boolean;
   deferRangeExtraction?: boolean;
+  shownBoxes?: ReadonlyMap<string, ShownBox>;
   urlByAbsentLocalPath?: ReadonlyMap<string, string>;
 }
 
@@ -404,6 +406,7 @@ export async function runExtractVideosStage(
     assertNotAborted,
     materializeSymlinks,
     deferRangeExtraction,
+    shownBoxes,
     urlByAbsentLocalPath,
   } = input;
 
@@ -528,6 +531,7 @@ export async function runExtractVideosStage(
         maxTransientRetries: extractionPolicy.maxTransientRetries,
         collectProbeFailures: extractionPolicy.failureMode === "enforce",
         deferRangeExtraction,
+        shownBoxes,
         contentKeyedDirs: [join(compiledDir, REMOTE_MEDIA_SUBDIR)],
         urlByAbsentLocalPath,
       },
