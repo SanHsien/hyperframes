@@ -43,6 +43,16 @@ reverse proxy, pass `allowedHosts: ["render.example.com"]` to `startServer` or s
 `PRODUCER_ALLOWED_HOSTS` to a comma-separated list of host names. Include the browser-facing
 name and any named internal host your proxy forwards in the `Host` header.
 
+The render listener defaults to `127.0.0.1`. To set a non-loopback address with
+`hostname` or `PRODUCER_HOST`, configure `authToken` or `PRODUCER_AUTH_TOKEN`.
+Once configured, the token is required on every route except `/health`.
+The public app confines `projectDir` and `outputPath` to the configured
+`projectsDir` and `rendersDir`, including symbolic links. Entry files must stay
+inside their projects. Use `PRODUCER_PROJECTS_DIR` and `PRODUCER_RENDERS_DIR` to
+configure the same roots, or use their defaults of the working directory and
+OS temp directory. Debug requests require `allowDebug` or `PRODUCER_ALLOW_DEBUG=1`.
+For embedded handlers, use `confineRequests: true` to enable the request policy.
+
 Both HTTP routes accept optional `pageMotionBlur: "off"` to disable authored page
 motion blur. Omit it to preserve the composition's behavior. Other explicit values
 are rejected before a render starts. This is separate from engine sub-frame

@@ -149,6 +149,18 @@ import { startServer } from "@hyperframes/producer";
 await startServer({ port: 8080 });
 ```
 
+The render listener defaults to `127.0.0.1`. Use `hostname` or `PRODUCER_HOST` to change it.
+A non-loopback address requires `authToken` or `PRODUCER_AUTH_TOKEN`. When a token is
+configured, send `Authorization: Bearer <token>` on every route except `/health`.
+The separate health worker still serves its probe on `PRODUCER_HEALTH_PORT`.
+
+HTTP project paths resolve under `projectsDir` (`PRODUCER_PROJECTS_DIR`, default working
+directory). Entry files must stay inside their project, and output paths resolve under
+`rendersDir` (`PRODUCER_RENDERS_DIR`, default OS temp directory). These checks include
+symbolic links. Debug requests require `allowDebug` or `PRODUCER_ALLOW_DEBUG=1`.
+The public app enforces the request policy by default. Embedded handlers can opt in
+with `confineRequests: true`.
+
 For larger workloads, the `@hyperframes/producer/distributed` entry exposes the
 three rendering activities—`plan`, `renderChunk`, and `assemble`. Your
 orchestrator remains responsible for dispatch, retries, storage, and networking.
