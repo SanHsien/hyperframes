@@ -1,6 +1,7 @@
 import {
   chmodSync,
   existsSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -17,6 +18,7 @@ import {
   KEEP_GONE_PROJECT_HISTORY_MS,
   listProjectHistories,
   pruneGoneProjectHistories,
+  pruneGoneProjectHistoriesDaily,
 } from "./pruneHistories.js";
 
 vi.mock("./ownerLock.js", async (importOriginal) => {
@@ -66,6 +68,25 @@ function editRecord(
 
 const prunedIds = async (...args: Parameters<typeof pruneGoneProjectHistories>) =>
   (await pruneGoneProjectHistories(...args)).map((pruned) => pruned.id);
+
+describe("pruneGoneProjectHistoriesDaily", () => {
+  it("publishes a new stamp without changing the previous file's contents", async () => {
+    const home = tempDir("hf-daily-prune-");
+    const stamp = join(home, ".last-prune");
+    const previous = join(home, "previous-stamp.txt");
+    const now = Date.now();
+    const oldText = String(now - 2 * DAY_MS);
+    writeFileSync(stamp, oldText);
+    linkSync(stamp, previous);
+    const onError = vi.fn();
+
+    pruneGoneProjectHistoriesDaily(home, now, { onError });
+
+    await vi.waitFor(() => expect(readFileSync(stamp, "utf-8")).toBe(String(now)));
+    expect(readFileSync(previous, "utf-8")).toBe(oldText);
+    expect(onError).not.toHaveBeenCalled();
+  });
+});
 
 describe("pruneGoneProjectHistories", () => {
   it("in a dry run reports what would go, with its folder and size, and removes nothing", async () => {

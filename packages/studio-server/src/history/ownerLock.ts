@@ -1,6 +1,17 @@
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { linkSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  linkSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { uptime } from "node:os";
 import { join } from "node:path";
 import { cannotHardLink, replaceFileAtomically } from "@hyperframes/core/atomic-file";
@@ -53,9 +64,33 @@ export function processStart(pid: number): string | null {
   }
 }
 
+/** Read only the regular file named by the path, including on Windows without O_NOFOLLOW. */
+export function readPlainFile(path: string): string | null {
+  const before = lstatSync(path);
+  if (!before.isFile()) return null;
+  const fd = openSync(
+    path,
+    constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
+  );
+  try {
+    const opened = fstatSync(fd);
+    const current = lstatSync(path);
+    const matches =
+      opened.isFile() &&
+      current.isFile() &&
+      opened.dev === before.dev &&
+      opened.ino === before.ino &&
+      opened.dev === current.dev &&
+      opened.ino === current.ino;
+    return matches ? readFileSync(fd, "utf-8") : null;
+  } finally {
+    closeSync(fd);
+  }
+}
+
 function recordedStart(file: string, pid: number): string | null {
   try {
-    const [owner, ...start] = readFileSync(`${file}.start`, "utf-8").split("\n");
+    const [owner, ...start] = (readPlainFile(`${file}.start`) ?? "").split("\n");
     return Number(owner) === pid && start.length > 0 ? start.join("\n") : null;
   } catch {
     return null;
@@ -64,7 +99,7 @@ function recordedStart(file: string, pid: number): string | null {
 
 function recordStart(file: string): void {
   const start = processStart(process.pid);
-  if (start) writeFileSync(`${file}.start`, `${process.pid}\n${start}`);
+  if (start) replaceFileAtomically(`${file}.start`, `${process.pid}\n${start}`);
 }
 
 /** Whether `pid` still runs the process that took `file`: its recorded start matches, else the lock postdates boot. */
@@ -76,7 +111,8 @@ function holdsLock(file: string, pid: number): boolean {
     return now === null || now === recorded;
   }
   try {
-    return statSync(file).mtimeMs > Date.now() - uptime() * 1000 - BOOT_SLACK_MS;
+    const stamp = lstatSync(file);
+    return stamp.isFile() && stamp.mtimeMs > Date.now() - uptime() * 1000 - BOOT_SLACK_MS;
   } catch {
     return true;
   }
@@ -85,10 +121,12 @@ function holdsLock(file: string, pid: number): boolean {
 /** The pid in `file`; null when there is no file, NaN when it holds no pid (so it reads as dead). */
 function ownerOf(file: string): number | null {
   try {
-    const text = readFileSync(file, "utf-8");
-    return /^\d+$/.test(text) ? Number(text) : Number.NaN;
+    const text = readPlainFile(file);
+    return text !== null && /^\d+$/.test(text) ? Number(text) : Number.NaN;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT") return null;
+    if (code === "ELOOP" || code === "EMLINK") return Number.NaN;
     throw error;
   }
 }
@@ -96,8 +134,8 @@ function ownerOf(file: string): number | null {
 /** An empty lock younger than TAKING_MS is a claim between create and write, not a dead owner's. */
 function beingTaken(file: string): boolean {
   try {
-    const { size, mtimeMs } = statSync(file);
-    return size === 0 && Date.now() - mtimeMs < TAKING_MS;
+    const stamp = lstatSync(file);
+    return stamp.isFile() && stamp.size === 0 && Date.now() - stamp.mtimeMs < TAKING_MS;
   } catch {
     return false;
   }
@@ -110,7 +148,7 @@ function deadHolder(file: string, pid: number): boolean {
 /** Takes `file` if nobody holds it: linked in whole, or created in place where links fail. */
 function claim(file: string): boolean {
   const draft = `${file}-${process.pid}-${randomUUID()}.tmp`;
-  writeFileSync(draft, String(process.pid));
+  writeFileSync(draft, String(process.pid), { flag: "wx" });
   try {
     try {
       linkSync(draft, file);
@@ -184,7 +222,7 @@ function advertise(urlFile: string, url: string | undefined): void {
 /** The url `pid` advertised, only while `pid` is alive and still holds `file`. */
 function servedBy(file: string, urlFile: string, pid: number): string | undefined {
   try {
-    const said = JSON.parse(readFileSync(urlFile, "utf-8")) as { pid?: unknown; url?: unknown };
+    const said = JSON.parse(readPlainFile(urlFile) ?? "") as { pid?: unknown; url?: unknown };
     const live = said.pid === pid && holdsLock(file, pid) && ownerOf(file) === pid;
     return live && typeof said.url === "string" ? said.url : undefined;
   } catch {
