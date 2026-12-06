@@ -15,6 +15,8 @@ const CA_BUNDLES = [
 const RECONNECT_ARGS = ["-rw_timeout", "30000000", "-reconnect", "1", "-reconnect_delay_max", "2"];
 
 const HTTPS_VIA_PROXY = "https,tls,tcp,httpproxy";
+const SELF_CONTAINED_FORMATS =
+  "mov,matroska,mxf,avi,mpeg,mpegts,mpegvideo,flv,asf,ogg,wav,mp3,aac,flac,aiff,gif,image2,png_pipe,jpeg_pipe,webp_pipe,bmp_pipe,tiff_pipe";
 const LOCAL_PROTOCOLS = "file,crypto,data";
 const PROXY_ENV_KEY = /^(?:https?|all|no)_proxy$/i;
 
@@ -61,7 +63,9 @@ export function urlInputArgs(
     );
   }
   const networkRetry = tool === "ffmpeg" ? ["-reconnect_on_network_error", "1"] : [];
-  const inputProtocols = restricted ? ["-protocol_whitelist", HTTPS_VIA_PROXY] : [];
+  const inputLimits = restricted
+    ? ["-protocol_whitelist", HTTPS_VIA_PROXY, "-format_whitelist", SELF_CONTAINED_FORMATS]
+    : [];
   return [
     "-tls_verify",
     "1",
@@ -69,7 +73,7 @@ export function urlInputArgs(
     caFile,
     ...RECONNECT_ARGS,
     ...networkRetry,
-    ...inputProtocols,
+    ...inputLimits,
   ];
 }
 

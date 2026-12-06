@@ -123,7 +123,7 @@ console.log(render.bucket.bucketName, render.stateMachine.stateMachineArn);
 
 ## Render networking
 
-Lambda enables restricted render networking by default. Chromium and HTTPS media processes connect through a proxy that checks DNS and connects only to a public IPv4 address. Project assets remain available locally, and the service can still use its configured S3 resources. Operators who intentionally need private render destinations can set `PRODUCER_RESTRICT_PAGE_NETWORK=false` in the function environment.
+Lambda enables restricted render networking by default. Chromium and HTTPS media processes connect through a proxy that checks DNS and connects only to a public IPv4 address. Direct HTTPS media input is limited to self-contained formats. The distributed audio probe reads a checked local download. Project assets remain available locally, and the service can still use its configured S3 resources. Operators who intentionally need private render destinations can set `PRODUCER_RESTRICT_PAGE_NETWORK=false` in the function environment.
 
 ## Building the Handler ZIP
 

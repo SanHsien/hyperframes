@@ -806,9 +806,19 @@ export function resolvePageNavigationTimeout(): number {
   return Number.isFinite(parsed) ? parsed : DEFAULT_CONFIG.pageNavigationTimeout;
 }
 
+let warnedInvalidNetworkSwitch = false;
+
 /** Host policy for all render browsers, independent of individual render jobs. */
 export function resolveRestrictPageNetwork(): boolean {
-  return process.env.PRODUCER_RESTRICT_PAGE_NETWORK === "true";
+  const value = process.env.PRODUCER_RESTRICT_PAGE_NETWORK?.trim().toLowerCase() ?? "";
+  if (["", "false", "0", "no", "off"].includes(value)) return false;
+  if (!["true", "1", "yes", "on"].includes(value) && !warnedInvalidNetworkSwitch) {
+    warnedInvalidNetworkSwitch = true;
+    console.warn(
+      "[hyperframes] Invalid PRODUCER_RESTRICT_PAGE_NETWORK value; keeping access restricted.",
+    );
+  }
+  return true;
 }
 
 export function resolveConfig(overrides?: Partial<EngineConfig>): EngineConfig {

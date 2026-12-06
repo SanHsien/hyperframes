@@ -43,7 +43,12 @@ describe("urlInputArgs", () => {
     (tool) => {
       vi.stubEnv("PRODUCER_RESTRICT_PAGE_NETWORK", "true");
       const args = urlInputArgs(signed, { tool, caBundles });
-      expect(args.slice(-2)).toEqual(["-protocol_whitelist", "https,tls,tcp,httpproxy"]);
+      expect(args.slice(-4, -2)).toEqual(["-protocol_whitelist", "https,tls,tcp,httpproxy"]);
+      expect(args.at(-2)).toBe("-format_whitelist");
+      const formats = args.at(-1)!.split(",");
+      expect(formats).toContain("mov");
+      expect(formats).not.toContain("hls");
+      expect(formats).not.toContain("concat");
       expect(urlInputArgs("/plan/compiled/bg.mp4", { tool, caBundles: [] })).toEqual([
         "-protocol_whitelist",
         "file,crypto,data",

@@ -43,6 +43,7 @@ import {
   classifyVideoExtractionError,
   createFrameLookupTable,
   detectTransfer,
+  downloadToTemp,
   extractAllVideoFrames,
   extractMediaMetadata,
   isVideoPastTimelineEnd,
@@ -52,10 +53,13 @@ import {
   resolveVideoExtractionWindow,
   isHttpUrl,
   resolveProjectRelativeSrc,
+  resolveRestrictPageNetwork,
   runVideoExtractionWithRetry,
   safeVideoExtractionSourceIdentity,
   type ShownBox,
+  UrlNotPermittedError,
   videoAudioId,
+  writeUrlDownloadTelemetry,
 } from "@hyperframes/engine";
 import {
   collectVideoMetadataHints,
@@ -612,35 +616,71 @@ export function appendAutoDetectedVideoAudio(
   }
 }
 
-/**
- * The audio-only form of the extract stage: which videos carry sound takes a probe per source, not their frames.
- * Each video is moved to its extraction window first, as extraction does, so its sound lands where its picture does.
- */
-export async function appendVideoAudioFromProbe(input: {
+interface VideoAudioProbeInput {
   projectDir: string;
   compiledDir: string;
   composition: CompositionMetadata;
   urlByAbsentLocalPath?: ReadonlyMap<string, string>;
-}): Promise<void> {
-  const { projectDir, compiledDir, composition, urlByAbsentLocalPath } = input;
+  downloadDir?: string;
+  signal?: AbortSignal;
+  log?: ProducerLogger;
+}
+
+async function videoAudioProbePath(
+  input: VideoAudioProbeInput,
+  video: CompositionMetadata["videos"][number],
+): Promise<string | null> {
+  const path = isHttpUrl(video.src)
+    ? video.src
+    : resolveProjectRelativeSrc(video.src, input.projectDir, input.compiledDir);
+  const source = input.urlByAbsentLocalPath?.get(path) ?? path;
+  return isHttpUrl(source)
+    ? remoteVideoAudioProbePath(source, input, video)
+    : existsSync(source)
+      ? source
+      : null;
+}
+
+async function remoteVideoAudioProbePath(
+  source: string,
+  input: VideoAudioProbeInput,
+  video: CompositionMetadata["videos"][number],
+): Promise<string | null> {
+  try {
+    assertPublicHttpsUrl(source);
+  } catch {
+    return null;
+  }
+  if (!resolveRestrictPageNetwork()) return source;
+  if (!video.hasAudio || video.hidden) return null;
+  try {
+    return await downloadToTemp(
+      source,
+      input.downloadDir ?? join(input.compiledDir, REMOTE_MEDIA_SUBDIR),
+      undefined,
+      input.signal,
+      undefined,
+      { onTelemetry: writeUrlDownloadTelemetry },
+    );
+  } catch (error) {
+    if (!(error instanceof UrlNotPermittedError)) throw error;
+    input.log?.warn("Video sound skipped: its URL is outside the download address rules", {
+      videoId: video.id,
+    });
+    return null;
+  }
+}
+
+/** Probe sound without extracting frames and align it to the video's extraction window. */
+export async function appendVideoAudioFromProbe(input: VideoAudioProbeInput): Promise<void> {
+  const { composition } = input;
   const videos = composition.videos.filter(
     (video) => !isVideoPastTimelineEnd(video, composition.duration),
   );
   const probed = await Promise.all(
     videos.map(async (video) => {
-      const path = isHttpUrl(video.src)
-        ? video.src
-        : resolveProjectRelativeSrc(video.src, projectDir, compiledDir);
-      const readFrom = urlByAbsentLocalPath?.get(path) ?? path;
-      if (isHttpUrl(readFrom)) {
-        try {
-          assertPublicHttpsUrl(readFrom);
-        } catch {
-          return null;
-        }
-      } else if (!existsSync(readFrom)) {
-        return null;
-      }
+      const readFrom = await videoAudioProbePath(input, video);
+      if (readFrom === null) return null;
       const metadata = await extractMediaMetadata(readFrom);
       const window = await resolveFinalFrameExtractionWindow(
         readFrom,

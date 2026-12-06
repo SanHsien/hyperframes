@@ -148,6 +148,13 @@ export class UrlDownloadError extends Error {
   }
 }
 
+export class UrlNotPermittedError extends UrlDownloadError {
+  constructor(message: string) {
+    super("http_rejected", false, message);
+    this.name = "UrlNotPermittedError";
+  }
+}
+
 function classifyHttpFailure(status: number): UrlDownloadError {
   // Response.statusText is remote-controlled and some CDNs/proxies echo the
   // signed request URL into it. The numeric status is sufficient and bounded.
@@ -164,11 +171,7 @@ function classifyHttpFailure(status: number): UrlDownloadError {
 function classifyDownloadFailure(error: unknown): UrlDownloadError {
   if (error instanceof UrlDownloadError) return error;
   if (error instanceof NonPublicHostError) {
-    return new UrlDownloadError(
-      "http_rejected",
-      false,
-      `Non-public download address (${error.hostClass})`,
-    );
+    return new UrlNotPermittedError(`Non-public download address (${error.hostClass})`);
   }
   let current: unknown = error;
   // Undici often wraps a mid-body socket failure as `TypeError: terminated`
@@ -496,9 +499,7 @@ function assertAllowedDownloadUrl(url: string, redirect: boolean): void {
   try {
     assertPublicHttpsUrl(url);
   } catch {
-    throw new UrlDownloadError(
-      "http_rejected",
-      false,
+    throw new UrlNotPermittedError(
       redirect ? "Download redirect target is not permitted" : "Download URL is not permitted",
     );
   }

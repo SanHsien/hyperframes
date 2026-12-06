@@ -50,6 +50,7 @@ export type {
 export {
   resolveConfig,
   resolvePageNavigationTimeout,
+  resolveRestrictPageNetwork,
   validateEngineConfigSnapshot,
   DEFAULT_CONFIG,
   scaleProtocolTimeoutForComposition,
@@ -384,6 +385,7 @@ export {
   assertPublicHttpsUrl,
   isBlockedNetworkHost,
   downloadToTemp,
+  UrlNotPermittedError,
   fetchPublicHttpsText,
   fetchPublicHttpsBytes,
   readBoundedDownloadBody,

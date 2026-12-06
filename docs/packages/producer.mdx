@@ -169,13 +169,15 @@ orchestrator remains responsible for dispatch, retries, storage, and networking.
 
 Set `PRODUCER_RESTRICT_PAGE_NETWORK=true` in the render service environment to restrict every render browser to public IPv4 addresses. The local asset server for that render remains accessible on its exact HTTP origin. The browser proxy checks DNS answers before connecting, retries DNS on a later request after a temporary failure, and logs the class of denied addresses without recording the URL.
 
+The setting accepts `true`, `1`, `yes` and `on` to enable restrictions and `false`, `0`, `no` and `off` to disable them. Case and surrounding whitespace are ignored. An unrecognized value enables restrictions and logs a warning. Managed Cloud Run and Lambda entry points enable restrictions when the setting is blank or unset.
+
 Import `onRenderRefusal` from `@hyperframes/producer` to receive those refusal categories in your service. Each event contains the category only. Call the returned function to unsubscribe.
 
 Set `PRODUCER_NON_PUBLIC_CIDRS` to a comma-separated list of additional IP ranges to deny. Restricted renders check every resolved IPv4 address against this list. Remote media downloads also check IP literals. Invalid ranges cause these IP checks to reject public destinations until corrected.
 
 New remote media downloads accept identity encoding and are limited to 20 GiB by default. Transfers below 32 KiB/s over a full 60-second window stop and follow the usual retry policy. Set `HYPERFRAMES_MAX_DOWNLOAD_BYTES` or `HYPERFRAMES_MIN_DOWNLOAD_BYTES_PER_SEC` to override these limits. A rate of `0` disables the speed check.
 
-The option controls Chromium network requests. The compiler separately restricts external scripts to public HTTPS and 16 MiB per script. The operator’s GSAP mirror may serve script files from its distribution folder. For a restricted render, FFmpeg and FFprobe open HTTPS through the same public IPv4 policy, including nested HTTPS inputs. Local inputs keep file-only protocols, and local media playlists are checked against their own folder before probing or download-cache publication. Leave the Chromium option unset for local renders that require other private network resources.
+The compiler separately restricts external scripts to public HTTPS and 16 MiB per script. The operator’s GSAP mirror may serve script files from its distribution folder. In restricted renders, FFmpeg and FFprobe open HTTPS through the public IPv4 proxy and accept only self-contained formats for direct HTTPS input. The distributed audio probe uses the checked download and shares that local copy with the mixer. Local inputs use local protocols, and local media playlists are checked against their own folder before probing or download-cache publication.
 
 ## Related topics
 

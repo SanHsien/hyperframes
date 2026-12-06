@@ -54,6 +54,10 @@ export interface CompositionMetadata {
   height: number;
 }
 
+export function audioWorkDir(workDir: string): string {
+  return join(workDir, "audio-work");
+}
+
 /**
  * Floating-point tolerance for reconciling browser-discovered media timing
  * against statically-parsed metadata. Used when the browser reports a
