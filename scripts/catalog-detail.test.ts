@@ -29,33 +29,86 @@ function snippetHelpers(file: string, section: string, exports: string): unknown
   return new Function(`${code}\nreturn ${exports};`)();
 }
 
-test("catalog preview encodes page markup as JSON and keeps declared primitive values", () => {
+test("catalog preview encodes authored markup and checks linked values against their controls", () => {
   const { scriptJson, declaredValues } = snippetHelpers(
     "catalog-detail.jsx",
     "preview values",
     "{ scriptJson, declaredValues }",
   ) as {
     scriptJson: (value: unknown) => string;
-    declaredValues: (value: unknown, ids: Set<string>) => object;
+    declaredValues: (value: unknown, variables: object[]) => object;
   };
   const title = "Tom's <span> & caption";
   const selected = declaredValues(
-    { title, enabled: true, position: 12, list: [1], invalid: Infinity, stray: "ignored" },
-    new Set(["title", "enabled", "position", "list", "invalid"]),
+    {
+      title,
+      enabled: true,
+      position: 12,
+      theme: "other",
+      image: "assets/photo.png",
+      stray: "ignored",
+    },
+    [
+      { id: "title", type: "string" },
+      { id: "enabled", type: "boolean" },
+      { id: "position", type: "number" },
+      { id: "theme", type: "enum", options: [{ value: "dark" }] },
+      { id: "image", type: "image" },
+    ],
   );
-  const encoded = scriptJson(selected);
+  assert.deepEqual(selected, { enabled: true, position: 12, image: "assets/photo.png" });
+  const encoded = scriptJson({ title });
   assert.doesNotMatch(encoded, /[<>&]/);
-  assert.deepEqual(JSON.parse(encoded), { title, enabled: true, position: 12 });
+  assert.deepEqual(JSON.parse(encoded), { title });
 });
 
 test("catalog install command keeps the variables in one quoted JSON argument", () => {
   const varsArgument = snippetHelpers("install-command.jsx", "vars argument", "varsArgument") as (
     raw: string,
+    edited?: Record<string, unknown>,
   ) => string;
   const title = "It's a caption";
-  const args = varsArgument(JSON.stringify({ title, speed: 2, "bad key": "ignored", object: {} }));
+  const raw = JSON.stringify({ title, speed: 2, "bad key": "ignored", object: {} });
+  assert.equal(varsArgument(raw), " --vars '{\"speed\":2}'");
+  assert.equal(varsArgument(raw, { title: "Another title" }), varsArgument(raw));
+  const args = varsArgument(raw, { title });
   assert.match(args, /^ --vars '[^']+'$/);
   assert.deepEqual(JSON.parse(args.slice(" --vars '".length, -1)), { title, speed: 2 });
+});
+
+test("catalog copy keeps edited text and filters incoming values independently", () => {
+  const { commandJson, copiedValues, plainLinkValue } = snippetHelpers(
+    "catalog-detail.jsx",
+    "copied values",
+    "{ commandJson, copiedValues, plainLinkValue }",
+  ) as {
+    commandJson: (values: object) => string;
+    copiedValues: (
+      values: object,
+      edited: string[],
+      keepFromLink: (id: string, value: unknown) => boolean,
+    ) => object;
+    plainLinkValue: (value: unknown) => boolean;
+  };
+  const title = "Tea & snacks (50%)";
+  const values = { title, subtitle: "Morning break", speed: 2 };
+  assert.deepEqual(
+    copiedValues(values, [], (_id, value) => plainLinkValue(value)),
+    {
+      subtitle: "Morning break",
+      speed: 2,
+    },
+  );
+  assert.deepEqual(
+    copiedValues(values, ["title"], (_id, value) => typeof value !== "string"),
+    {
+      title,
+      speed: 2,
+    },
+  );
+  const json = commandJson(values);
+  assert.doesNotMatch(json, /[&()%]/);
+  assert.deepEqual(JSON.parse(json), values);
 });
 
 /**
