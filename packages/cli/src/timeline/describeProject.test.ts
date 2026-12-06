@@ -210,10 +210,14 @@ describe("describeProject", () => {
     const index = project();
     const outside = tempDir("hf-outside-");
     writeFileSync(join(outside, "secret.html"), TITLE);
-    symlinkSync(join(outside, "secret.html"), join(dir, "compositions", "link.html"));
+    symlinkSync(
+      outside,
+      join(dir, "compositions", "linked"),
+      process.platform === "win32" ? "junction" : "dir",
+    );
     writeFileSync(
       index,
-      `<div data-composition-id="m"><div id="l" data-composition-src="compositions/link.html" data-start="0" data-duration="1"></div></div>`,
+      `<div data-composition-id="m"><div id="l" data-composition-src="compositions/linked/secret.html" data-start="0" data-duration="1"></div></div>`,
     );
     const [row] = (await describeProject(index)).tracks.flatMap((t) => t.rows);
     expect(row!.children).toEqual([]);
@@ -273,9 +277,14 @@ describe("describeProject", () => {
     const outside = tempDir("hf-outside-");
     copyFileSync(REAL_AUDIO, join(outside, "secret.mp3"));
     const { rows } = await rowsOf(
-      `<div data-composition-id="m"><audio id="a" src="link.mp3" data-start="0"></audio></div>`,
+      `<div data-composition-id="m"><audio id="a" src="linked/secret.mp3" data-start="0"></audio></div>`,
       false,
-      (root) => symlinkSync(join(outside, "secret.mp3"), join(root, "link.mp3")),
+      (root) =>
+        symlinkSync(
+          outside,
+          join(root, "linked"),
+          process.platform === "win32" ? "junction" : "dir",
+        ),
     );
     expect(rows[0]).toMatchObject({
       durationSource: "pending",
@@ -407,7 +416,7 @@ describe("describeProject", () => {
     expect(rows[0]).toMatchObject({ durationSource: "media", pendingReason: null });
   });
 
-  it.each(["../outside.mp3?cache=1", "%2e%2e%2foutside.mp3", "link%20out.mp3?cache=1"])(
+  it.each(["../outside.mp3?cache=1", "%2e%2e%2foutside.mp3", "link%20out/outside.mp3?cache=1"])(
     "keeps URL %s from probing outside the project",
     async (src) => {
       const probed: string[] = [];
@@ -415,9 +424,14 @@ describe("describeProject", () => {
         `<div data-composition-id="m"><audio id="sting" src="${src}" data-start="0"></audio></div>`,
         false,
         (root) => {
-          const outside = join(dirname(root), "outside.mp3");
-          copyFileSync(REAL_AUDIO, outside);
-          symlinkSync(outside, join(root, "link out.mp3"));
+          const outside = tempDir("hf-outside-");
+          copyFileSync(REAL_AUDIO, join(dirname(root), "outside.mp3"));
+          copyFileSync(REAL_AUDIO, join(outside, "outside.mp3"));
+          symlinkSync(
+            outside,
+            join(root, "link out"),
+            process.platform === "win32" ? "junction" : "dir",
+          );
         },
         async (file) => {
           probed.push(file);
