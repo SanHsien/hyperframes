@@ -11,6 +11,7 @@ import {
 import { dirname, join } from "node:path";
 import { findFfBinary } from "@hyperframes/parsers/ff-binaries";
 import { probeAudioTrack } from "./mediaMetadata.js";
+import { MEDIA_INPUT_ARGS } from "./mediaExtensions.js";
 import { createStagingDir } from "@hyperframes/core/atomic-file";
 
 const SAMPLE_RATE = 4000;
@@ -66,6 +67,7 @@ export async function decodeAudioPeaks(audioPath: string): Promise<number[]> {
     const proc = spawn(
       findFfBinary("ffmpeg") ?? "ffmpeg",
       [
+        ...MEDIA_INPUT_ARGS,
         "-i",
         audioPath,
         "-map",

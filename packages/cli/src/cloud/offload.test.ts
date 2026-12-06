@@ -75,6 +75,32 @@ const staged = (name: string) =>
 const html = (body: string) => `<!doctype html><html><head></head><body>${body}</body></html>`;
 
 describe("offloadHeavyMedia", () => {
+  it("keeps a playlist with a video extension out of the media upload and encoder", async () => {
+    const marker = Buffer.alloc(OFFLOAD_MIN_BYTES, 32);
+    marker.write("#EXTM3U\n");
+    const dir = project({
+      "index.html": html('<video src="clip.avi"></video>'),
+      "clip.avi": marker,
+    });
+    const fileMap = buildPublishFileMap(dir);
+    const upload = fakeUpload();
+    const choose = vi.fn(async () => null);
+    const run = vi.fn();
+
+    await expect(
+      offloadHeavyMedia(dir, fileMap, {
+        apiBaseUrl: "https://api.example",
+        cachePath: cachePath(),
+        upload,
+        reencoder: { choose, run },
+      }),
+    ).resolves.toEqual([]);
+    expect(fileMap.has("clip.avi")).toBe(true);
+    expect(upload).not.toHaveBeenCalled();
+    expect(choose).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it("rewrites every reference in the staged copy and drops the file from the zip", async () => {
     const indexHtml = html(
       `<style>.bg { background: url("media/bg.png"); }</style>` +

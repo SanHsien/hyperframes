@@ -1,7 +1,29 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { classifyMediaColor, probeMediaMetadata } from "./mediaMetadata.js";
+import { classifyMediaColor, probeAudioTrack, probeMediaMetadata } from "./mediaMetadata.js";
+import { NOT_MEDIA } from "./mediaExtensions.js";
 
 afterEach(() => vi.unstubAllEnvs());
+
+it("rejects a playlist with a video extension before calling the media probes", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hf-metadata-"));
+  try {
+    const filePath = join(dir, "clip.mp4");
+    writeFileSync(filePath, "#EXTM3U\n");
+    const runner = vi.fn();
+
+    await expect(probeMediaMetadata(filePath, runner)).resolves.toMatchObject({
+      kind: "video",
+      probeError: NOT_MEDIA,
+    });
+    await expect(probeAudioTrack(filePath, runner)).resolves.toBeNull();
+    expect(runner).not.toHaveBeenCalled();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 describe("classifyMediaColor", () => {
   it("detects HDR PQ from BT.2020 + smpte2084 metadata", () => {

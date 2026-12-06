@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { open } from "node:fs/promises";
 import { extname } from "node:path";
 import {
   firstFrameColourArgs,
@@ -12,6 +13,7 @@ import {
 import { findFfBinary } from "@hyperframes/parsers/ff-binaries";
 import { videoStreamHasAlpha } from "@hyperframes/parsers/media-alpha";
 import { decodableAudioStream, type FfprobeStreamCodec } from "@hyperframes/parsers/media-streams";
+import { MEDIA_INPUT_ARGS, NOT_MEDIA, startsAsMediaPlaylist } from "./mediaExtensions.js";
 
 export interface FfprobeRunResult {
   status: number | null;
@@ -198,16 +200,24 @@ export async function probeFirstFrameColour(
     findFfBinary("ffmpeg", { configuredMustExist: true }) ??
     (runner === execFileRunner ? undefined : "ffmpeg");
   if (!ffmpegPath) return {};
-  const result = await runner(ffmpegPath, firstFrameColourArgs(filePath), {
-    timeout: 15_000,
-    maxBuffer: 1024 * 1024,
-  });
+  const result = await runner(
+    ffmpegPath,
+    [...MEDIA_INPUT_ARGS, ...firstFrameColourArgs(filePath)],
+    {
+      timeout: 15_000,
+      maxBuffer: 1024 * 1024,
+    },
+  );
   const first = result.status === 0 ? parseFirstFrameColour(String(result.stderr)) : {};
   if (result.status !== 0 || !readsKeyframeTransfers(first)) return first;
-  const keyframes = await runner(ffmpegPath, keyframeTransferArgs(filePath, codec), {
-    timeout: 30_000,
-    maxBuffer: 8 * 1024 * 1024,
-  });
+  const keyframes = await runner(
+    ffmpegPath,
+    [...MEDIA_INPUT_ARGS, ...keyframeTransferArgs(filePath, codec)],
+    {
+      timeout: 30_000,
+      maxBuffer: 8 * 1024 * 1024,
+    },
+  );
   const keyframeTransfers =
     keyframes.status === 0 ? parseKeyframeTransfers(String(keyframes.stderr)) : [];
   return { ...first, keyframeTransfers };
@@ -273,16 +283,35 @@ function metadataFromProbe(kind: MediaMetadata["kind"], parsed: ProbeOutput): Me
   return metadata;
 }
 
+async function readsAsMediaPlaylist(filePath: string): Promise<boolean> {
+  try {
+    const file = await open(filePath, "r");
+    try {
+      const head = Buffer.alloc(64);
+      const { bytesRead } = await file.read(head, 0, head.length, 0);
+      return startsAsMediaPlaylist(head.subarray(0, bytesRead));
+    } finally {
+      await file.close();
+    }
+  } catch {
+    return false;
+  }
+}
+
 /** The audio track ffmpeg can decode in a file, with its channel count; null when it has none. */
 export async function probeAudioTrack(
   filePath: string,
   runner: FfprobeRunner = execFileRunner,
 ): Promise<{ stream: number; channels: number } | null> {
+  if (await readsAsMediaPlaylist(filePath)) return null;
   const result = await runner(
     findFfBinary("ffprobe") ?? "ffprobe",
     [
       ...["-v", "error", "-select_streams", "a"],
-      ...["-show_entries", "stream=codec_type,codec_name,channels", "-of", "json", "--", filePath],
+      ...["-show_entries", "stream=codec_type,codec_name,channels", "-of", "json"],
+      ...MEDIA_INPUT_ARGS,
+      "--",
+      filePath,
     ],
     { timeout: 30_000 },
   );
@@ -300,6 +329,9 @@ export async function probeMediaMetadata(
   const kind = inferKindFromPath(filePath);
   if (kind === "audio" || kind === "unknown") {
     return { kind, color: classifyMediaColor(null) };
+  }
+  if (await readsAsMediaPlaylist(filePath)) {
+    return { kind, color: classifyMediaColor(null), probeError: NOT_MEDIA };
   }
 
   // The default runner degrades a missing ffprobe to "unavailable" without
@@ -320,6 +352,7 @@ export async function probeMediaMetadata(
       "stream=codec_type,codec_name,profile,pix_fmt,color_space,color_transfer,color_primaries,bits_per_raw_sample,width,height,bit_rate:stream_disposition:stream_tags=alpha_mode:format=duration,bit_rate",
       "-of",
       "json",
+      ...MEDIA_INPUT_ARGS,
       "--",
       filePath,
     ],

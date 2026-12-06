@@ -6,11 +6,14 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  closeSync,
   copyFileSync,
   createReadStream,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
+  readSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -42,7 +45,13 @@ import {
   TEXT_FILE_EXTS,
 } from "../utils/publishProject.js";
 
-import { AUDIO_EXTS, CONVERTIBLE_IMAGE_EXTS, VIDEO_EXTS } from "./mediaExtensions.js";
+import {
+  AUDIO_EXTS,
+  CONVERTIBLE_IMAGE_EXTS,
+  MEDIA_INPUT_ARGS,
+  startsAsMediaPlaylist,
+  VIDEO_EXTS,
+} from "./mediaExtensions.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -225,6 +234,7 @@ async function probeVideo(path: string): Promise<VideoProbe> {
     "stream=codec_name,pix_fmt,color_primaries,color_transfer,color_space:stream_tags",
     "-of",
     "json",
+    ...MEDIA_INPUT_ARGS,
     "--",
     path,
   ]);
@@ -273,10 +283,16 @@ async function segmentArgs(
   segments: PlayedSegment[] | undefined,
   media: "audio" | "image" | "video",
 ): Promise<string[]> {
-  if (media === "image") return [...decoder, "-i", sourcePath];
+  if (media === "image") return [...decoder, ...MEDIA_INPUT_ARGS, "-i", sourcePath];
   const audio = await keptAudio(sourcePath, media);
   const cuts = segments?.length ? segments : [undefined];
-  const inputs = cuts.flatMap((s) => [...decoder, ...seekArgs(s), "-i", sourcePath]);
+  const inputs = cuts.flatMap((s) => [
+    ...decoder,
+    ...seekArgs(s),
+    ...MEDIA_INPUT_ARGS,
+    "-i",
+    sourcePath,
+  ]);
   const video = media === "video";
   return [
     ...inputs,
@@ -285,7 +301,7 @@ async function segmentArgs(
 }
 
 async function keptAudio(sourcePath: string, media: "audio" | "video"): Promise<number | null> {
-  const audio = (await probeAudio(sourcePath))?.audioStream ?? null;
+  const audio = (await probeAudio(sourcePath, MEDIA_INPUT_ARGS))?.audioStream ?? null;
   if (media === "audio" && audio === null) {
     throw new Error("the file has no audio track ffmpeg can decode");
   }
@@ -340,7 +356,15 @@ async function durationSeconds(sourcePath: string): Promise<number | null> {
   const ffprobe = findFFprobe();
   if (!ffprobe) return null;
   const { stdout } = await execFileAsync(ffprobe, [
-    ...["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", "--", sourcePath],
+    "-v",
+    "error",
+    "-show_entries",
+    "format=duration",
+    "-of",
+    "csv=p=0",
+    ...MEDIA_INPUT_ARGS,
+    "--",
+    sourcePath,
   ]);
   const value = Number(stdout.trim());
   return Number.isFinite(value) && value > 0 ? value : null;
@@ -430,6 +454,7 @@ async function isAnimatedImage(path: string): Promise<boolean> {
       "stream=nb_frames",
       "-of",
       "csv=p=0",
+      ...MEDIA_INPUT_ARGS,
       "--",
       path,
     ]);
@@ -454,6 +479,7 @@ async function trimGrid(sourcePath: string, kind: MediaKind): Promise<number | n
     "stream=r_frame_rate,avg_frame_rate",
     "-of",
     "csv=p=0",
+    ...MEDIA_INPUT_ARGS,
     "--",
     sourcePath,
   ]);
@@ -556,14 +582,35 @@ function mayBeCached(ctx: OffloadContext, size: number, asIs: boolean): boolean 
   return asIs ? ctx.cachedSizes.has(size) : ctx.cachedSizes.size > 0;
 }
 
+function readStagedHead(file: StagedFile): Buffer {
+  const bytes = 64;
+  if (Buffer.isBuffer(file)) return file.subarray(0, bytes);
+  assertUnchanged(file);
+  const fd = openSync(file.absPath, "r");
+  try {
+    const head = Buffer.alloc(bytes);
+    const count = readSync(fd, head, 0, bytes, 0);
+    assertUnchanged(file);
+    return head.subarray(0, count);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function offloadKind(path: string, file: StagedFile): MediaKind | null {
+  const kind = mediaKind(path);
+  if (!kind || stagedSize(file) < OFFLOAD_MIN_BYTES) return null;
+  return startsAsMediaPlaylist(readStagedHead(file)) ? null : kind;
+}
+
 async function planFile(
   ctx: OffloadContext,
   path: string,
   file: StagedFile,
 ): Promise<FilePlan | null> {
-  const kind = mediaKind(path);
+  const kind = offloadKind(path, file);
+  if (!kind) return null;
   const size = stagedSize(file);
-  if (!kind || size < OFFLOAD_MIN_BYTES) return null;
   const accepted = ACCEPTED[extname(path).toLowerCase()];
   const asIs = accepted !== undefined && size <= accepted.maxBytes;
   const sha256 = mayBeCached(ctx, size, asIs) ? await stagedSha256(file) : undefined;

@@ -81,4 +81,10 @@ const hasCopiedType = (path: string) => OUTSIDE_FILE_EXTENSIONS.has(extname(path
 export const isCopiedOutsideFileType = (absPath: string): boolean =>
   hasCopiedType(absPath) && hasCopiedType(realFilePath(absPath));
 
-export { VIDEO_EXTS, AUDIO_EXTS, CONVERTIBLE_IMAGE_EXTS } from "./mediaExtensions.js";
+export {
+  VIDEO_EXTS,
+  AUDIO_EXTS,
+  CONVERTIBLE_IMAGE_EXTS,
+  MEDIA_INPUT_ARGS,
+  startsAsMediaPlaylist,
+} from "./mediaExtensions.js";

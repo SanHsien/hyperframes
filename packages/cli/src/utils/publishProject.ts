@@ -778,6 +778,10 @@ export function stagePublishFiles(
   const received = receivedFiles(absProjectDir);
   for (const filePath of filePaths) {
     const absPath = join(absProjectDir, filePath);
+    if (isPrivateCompositionFile(absProjectDir, absPath)) {
+      onLeftOut(`${filePath} holds private project data; it was left out of the upload.`);
+      continue;
+    }
     if (linkBlockReason(absProjectDir, absPath, received(filePath))) {
       onLeftOut?.(`${filePath} links outside the project; it was left out of the upload.`);
       continue;
