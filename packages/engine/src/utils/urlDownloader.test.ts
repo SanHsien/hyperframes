@@ -168,6 +168,23 @@ afterEach(() => {
 });
 
 describe("assertPublicHttpsUrl — SSRF guard", () => {
+  it("checks literal URLs against the capture policy in a restricted render", () => {
+    const previous = process.env.PRODUCER_RESTRICT_PAGE_NETWORK;
+    process.env.PRODUCER_RESTRICT_PAGE_NETWORK = "true";
+    try {
+      expect(() => assertPublicHttpsUrl("https://cdn.jsdelivr.net/asset.mp4")).not.toThrow();
+      expect(() => assertPublicHttpsUrl("https://[2606:4700::1111]/asset.mp4")).toThrow(
+        "requires a public hostname",
+      );
+      expect(() => assertPublicHttpsUrl("https://user@cdn.jsdelivr.net/asset.mp4")).toThrow(
+        "URLs with credentials are not permitted",
+      );
+    } finally {
+      if (previous === undefined) delete process.env.PRODUCER_RESTRICT_PAGE_NETWORK;
+      else process.env.PRODUCER_RESTRICT_PAGE_NETWORK = previous;
+    }
+  });
+
   it("accepts public HTTPS URLs", () => {
     expect(() =>
       assertPublicHttpsUrl("https://gen-os-static.s3.us-east-2.amazonaws.com/fonts/font.ttf"),

@@ -24,6 +24,7 @@ import { cannotHardLink, createStagingDir } from "@hyperframes/core/atomic-file"
 import { renameWithRetry } from "@hyperframes/core/rename-retry";
 import { playlistLeavesItsFolder } from "./notMediaPayload.js";
 import {
+  assertPublicHostname,
   isOperatorDeniedAddress,
   NonPublicHostError,
   publicRequest,
@@ -289,6 +290,14 @@ export function assertPublicHttpsUrl(url: string): void {
   }
   if (isBlockedNetworkHost(parsed.hostname)) {
     throw new Error("[URLDownloader] URL targets a private/reserved address and is not permitted");
+  }
+  if (resolveRestrictPageNetwork()) {
+    if (parsed.username || parsed.password) {
+      throw new Error(
+        "[URLDownloader] URLs with credentials are not permitted in restricted renders",
+      );
+    }
+    assertPublicHostname(parsed.hostname);
   }
 }
 
@@ -1515,7 +1524,9 @@ export async function downloadToTemp(
   // The physical request may be shared only by callers with the same
   // cancellation scope and deadline. Otherwise the first caller's abort or
   // timeout would incorrectly own every waiter.
-  const validationScope = expectedSha256 ?? "";
+  // A restricted render must not reuse bytes acquired by the unrestricted transport.
+  const mode = resolveRestrictPageNetwork() ? "restricted" : "";
+  const validationScope = [mode, expectedSha256].filter(Boolean).join(":");
   const inFlightKey = `${cacheKey}\0${timeoutMs}\0${signalScopeKey(signal)}\0${validationScope}`;
   const inFlight = inFlightDownloads.get(inFlightKey);
   if (inFlight) {

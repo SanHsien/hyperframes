@@ -951,6 +951,12 @@ export function createApp(deps?: HandlerDeps): Hono {
 
   // fallow-ignore-next-line complexity
   app.post("/", async (c) => {
+    if (c.req.header("origin") !== undefined) {
+      return c.json(
+        { error: "FORBIDDEN", message: "requests from a browser page are refused" },
+        403,
+      );
+    }
     let body: CloudRunEvent;
     try {
       body = (await c.req.json()) as CloudRunEvent;
@@ -975,6 +981,9 @@ export function createApp(deps?: HandlerDeps): Hono {
 
 /** Start the HTTP server. Cloud Run injects `PORT` (default 8080). */
 export function startServer(): void {
+  if (!process.env.PRODUCER_RESTRICT_PAGE_NETWORK?.trim()) {
+    process.env.PRODUCER_RESTRICT_PAGE_NETWORK = "true";
+  }
   const port = Number(process.env.PORT ?? 8080);
   const app = createApp();
   serve({ fetch: app.fetch, port }, (info) => {

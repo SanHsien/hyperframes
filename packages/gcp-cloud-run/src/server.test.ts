@@ -717,6 +717,17 @@ describe("createApp HTTP mapping", () => {
     expect(res.status).toBe(400);
   });
 
+  it("rejects a browser-originated render request before reading its body", async () => {
+    const app = createApp(depsWith(new FakeGcs()));
+    const res = await app.request("/", {
+      method: "POST",
+      headers: { origin: "https://browser.example", "content-type": "text/plain" },
+      body: "unused",
+    });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ error: "FORBIDDEN" });
+  });
+
   it("healthz returns ok", async () => {
     const app = createApp(depsWith(new FakeGcs()));
     const res = await app.request("/healthz");
