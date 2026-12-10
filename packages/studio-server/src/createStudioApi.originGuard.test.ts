@@ -47,6 +47,22 @@ describe("thumbnail request origin", () => {
   });
 });
 
+describe.each(["waveform", "peaks"])("%s request origin", (route) => {
+  it.each([
+    ["cross-site", 403],
+    ["same-site", 403],
+    ["same-origin", 404],
+    [undefined, 404],
+  ])("varies the response for %s", async (site, status) => {
+    const { app } = createApp();
+    const response = await app.request(`/projects/demo/${route}/missing.wav`, {
+      headers: site ? { "Sec-Fetch-Site": site } : {},
+    });
+    expect(response.status).toBe(status);
+    expect(response.headers.get("vary")).toContain("Sec-Fetch-Site");
+  });
+});
+
 function createFile(
   app: ReturnType<typeof createStudioApi>,
   headers: Record<string, string>,

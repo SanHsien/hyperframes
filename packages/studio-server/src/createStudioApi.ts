@@ -53,14 +53,14 @@ const sandboxPreview = (sandboxCaptures: boolean) => async (c: Context, next: Ne
   }
 };
 
-async function refuseThumbnailForAnotherSite(c: Context, next: Next) {
+const refuseMediaForAnotherSite = (media: string) => async (c: Context, next: Next) => {
   if (fromAnotherSite(c)) {
     c.header("Vary", "Sec-Fetch-Site", { append: true });
-    return c.json({ error: "forbidden: thumbnail requested by another site" }, 403);
+    return c.json({ error: `forbidden: ${media} requested by another site` }, 403);
   }
   await next();
   c.header("Vary", "Sec-Fetch-Site", { append: true });
-}
+};
 
 function urlHost(url: string): string | undefined {
   try {
@@ -86,7 +86,9 @@ export function createStudioApi(adapter: StudioApiAdapter, options: StudioApiOpt
   const api = new Hono();
   const sandboxThumbnailCaptures = options.sandboxThumbnailCaptures ?? false;
   api.use("/projects/:id/preview/*", sandboxPreview(sandboxThumbnailCaptures));
-  api.use("/projects/:id/thumbnail/*", refuseThumbnailForAnotherSite);
+  api.use("/projects/:id/thumbnail/*", refuseMediaForAnotherSite("thumbnail"));
+  api.use("/projects/:id/waveform/*", refuseMediaForAnotherSite("waveform"));
+  api.use("/projects/:id/peaks/*", refuseMediaForAnotherSite("peaks"));
   // This API is unauthenticated and simple cross-origin POSTs need no
   // preflight, so the guard rejects writes the shared predicate refuses.
   api.use(async function rejectCrossOriginWrites(c, next) {
