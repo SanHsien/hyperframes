@@ -15,6 +15,19 @@ beforeEach(() => {
 
 afterEach(() => rmSync(project, { recursive: true, force: true }));
 
+it("checks local video contents before returning a decoder input", async () => {
+  writeFileSync(join(project, "missing-video.mp4"), "<!doctype html><title>Missing video</title>");
+  const warn = vi.fn();
+  const inputs = createSnapshotVideoInputs(project, preview, warn);
+  try {
+    const url = `${preview}missing-video.mp4`;
+    expect(await Promise.all([inputs.resolve(url), inputs.resolve(url)])).toEqual([null, null]);
+    expect(warn).toHaveBeenCalledTimes(1);
+  } finally {
+    await inputs.close();
+  }
+});
+
 it("uses a project file only for the preview origin and reuses a staged remote clip", async () => {
   const download = vi.fn(async (_url: string, dir: string) => {
     const file = join(dir, "download.mp4");
