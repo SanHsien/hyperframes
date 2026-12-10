@@ -1814,3 +1814,26 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 - #7814（`f667111d1`）採用公開渲染服務的存取防護。渲染監聽預設為 loopback，其他位址必須設定 bearer token。專案、入口和輸出依設定目錄核對實體路徑，debug 由操作員開放。可信任的內嵌 handlers 仍可自行選用限制。相對輸出路徑以輸出根目錄解析，Windows 預設使用系統暫存目錄。
 - #7826（`eaf33bc65`）採用 Windows 音訊分析的網路根目錄檢查，同樣套用在讀取時間軸時的媒體長度探測。兩處在檔案查詢前核對原始及解碼路徑，允許專案自身所在的網路共享。
 - #7807（`be740d021`）採用受限渲染開關、直接 HTTPS 輸入的格式清單和分散式音訊的下載後探測。保留 fork 的 DNS 檢查與直連代理。分散式音訊探測和混音共用受限下載快取，受限位址拒絕與一般下載失敗維持不同處理。fork 目前沒有上游略過影格擷取的入口。
+
+- #7777（`55b514709`）、#7839（`125a9446b`）及 #7821（`0248ea033`）的採用與驗收已記於 `REVIEW.md`，分別見 `096c62c97` 及 `66fb6bdd3`。
+- #7810（`797a622be`）採用 snapshot 的本機媒體預檢。`snapshotVideoInputs.ts::createSnapshotVideoInputs` 在交付解碼路徑前沿用 Engine 的文件與播放清單檢查，同一檔案共用判讀結果，逾時略過。完整 HLS 位元組解析延後，待驗證 FFmpeg 語意並保留 fork 的 Windows 實體路徑與走訪上限。
+- #7779（`c4d60c347`）採用 Studio 的 waveform、peaks 來源防護，沿用 `createStudioApi.ts` 的縮圖判斷及快取區分。其餘延後，待在 fork 的預覽權杖下驗證編輯通道與取消行為，並分別驗證 `batchRender.ts::prepareBatchRender` 的輸出限制和 CLI 診斷文字轉義。
+- #7808（`80b09cc94`）延後。`privateProjectFile.ts::receivedFiles` 與 `auth/resolver.ts::resolveCredential` 分別處理來源紀錄和憑證優先序。待 CLI 及 media-use 共用可驗證的 `.env` 來源規則，覆蓋父子專案與既有登入，再分開審查字型提示變更。
+- #7820（`6a7b4df7c`）延後。`add.ts::installAll` 透過 `registry/installer.ts::publishItem` 發佈，上游加入來源紀錄與回復，需先對齊 #7808 的父子紀錄規則，並驗證 Windows 鎖檔造成的部分發佈。
+- #7792（`ac0247410`）延後。`play.ts`／`present.ts` 的 `defineCommand` 與 `render.ts::executeLocalRender` 分屬 HTTP 入口與渲染入口。待以 fork 的 `requestIdentity.ts::hostHeaderAllowed` 及既有渲染網路限制驗證兩種入口，再接入收到專案的外部素材規則。
+- #7818（`04202e8a4`）延後。`publishProject.ts::archiveTargetOf` 與 `outsideFile.ts::isCopiedOutsideFileType` 涉及分享封裝與預覽素材的不同契約。待分別驗證外部腳本排除、合法 MPEG-TS／M2TS 以及連結實體路徑後再採用。
+- #7831（`e426ce4eb`）延後。`publishProject.ts::stagePublishFiles` 和 `cloud/render.ts::stageProjectFiles` 已有略過回報，待 #7818 明確定義可攜帶檔案後，再驗證 publish、cloud render、feedback 三處清單與 JSON 輸出。
+- #7837（`a7266e4c8`）延後。`auth/resolver.ts::resolveCredential` 尚未區分收到專案的 `.env`，`benchmark.ts` 仍直接載入 Producer。依序等 #7808 憑證來源規則及 #7792 本機渲染規則落地，再驗收到期登入的備援與 benchmark 一致性。
+- #7836（`2ceb682f9`）延後。`createStudioApi.ts::fromAnotherSite` 依 Fetch Metadata 判斷，`requestIdentity.ts` 已有 fork 的 Host 與代理檢查。待 #7792 的 play／present Host 限制就緒，再以 LAN 位址、可信代理和缺少 Fetch Metadata 的同源 iframe 驗證來源政策。
+- #7769（`a07d4cf73`）延後。`desktopApp.ts::previewStopCommandFor` 和 `init.ts::changeDirectoryCommand` 仍各自組命令。待以 PowerShell、cmd.exe、Git Bash 驗證同一段輸出，以及 `realpathSync.native` 比對長短路徑後再合併。
+- #7813（`b7c26ff84`）延後。`verify-catalog-payloads.ts::remainingFailures` 已過濾 WebGPU 與媒體中止訊息。待用 Chrome 驗證只豁免可選字幕覆寫的 404，並保留同一路徑的 500、解析錯誤與其他檔案的 404。
+- #7822（`a75e61f31`）採用。`mountedCompositions.ts::projectCompositionFiles` 改用既有 `collectSubCompositionSrcs`，掃描巢狀 `<template>`，維持遞迴去重與專案範圍檢查。驗收涵蓋迴圈、重複掛載及註解或 script 中的偽標記。
+- #7823（`6a8f4b5b4`）延後。`deterministicFonts.ts::fetchGoogleFont` 透過既有 CSS 快取與重試取字型。待測試 CJK 及補充平面字元分批、分片失敗時的既有備援，及輸出 `unicode-range` 不遺漏字元。
+- #7812（`45cc331e5`）延後。`publishProject.ts::localizeExternalAssets` 目前掃描整份封裝，`cloud/render.ts::stageProjectFiles` 回報缺檔。待驗證入口、巢狀掛載、獨立 CSS 和實際使用的缺檔，才縮小雲端渲染拒絕的範圍。
+- #7843（`2ea78c0ab`）不採用上游測試改法。`upload.test.ts::drain` 仍以實際時間斷線，上游同時延長測試 timeout。待可控制時鐘與斷線事件，且在原 timeout 內驗證首輪啟動慢與重試終止時重訪。
+- #7840（`fb1a383bd`）延後。`renderOrchestrator.ts::executeRenderPipeline` 依旗標與已編譯轉場決定頁內合成。待用無頁面合成器的固定場景驗證 Node 備援、額外 Chrome 工作階段清理及慢啟動，並以測試生成影片。
+- #7809（`ded5e3eec`）延後。`htmlBundler.ts::inlineCssFile` 與 `publishProject.ts::rewriteCssUrls` 均自行掃描，上游改用共用 parser。待對照註解與字串、逃逸字元及無效 CSS 的輸出一致性，並驗證長輸入的成長率。
+- #7829（`bcf3d177d`）延後。`lint/src/rules/composition.ts::extractCssUrlReferences` 仍以正規表示式讀取，依賴 #7809 的 `rawCssUrlMatches`。待共用掃描器進入 fork，對照 inline style 與 style block 的診斷一致性後重訪。
+- #7835（`ef42bef9c`）不採用現階段的模組搬移。`studioCombo.ts` 與 `playbackShortcuts.ts::shouldIgnorePlaybackShortcutTarget` 目前由 Studio 使用。待 Core 或 Player 出現第二個實際呼叫端，且可維持 Studio 的輸入欄位與播放快捷鍵契約時重訪。
+
+- 第 10 批範圍 `55b514709..ef42bef9c` 共 25 筆，已裁決 25/25。

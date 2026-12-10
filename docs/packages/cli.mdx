@@ -584,6 +584,8 @@ npx hyperframes media-treatment --selector '#hero' --clear
 | `--dry-run`            | Validate and report without writing                                   |
 | `--json`               | Agent-readable JSON                                                   |
 
+Without `--file`, the selector search includes mounted scenes nested inside a scene's `<template>`.
+
 `--dry-run` accepts `--grading` without `--apply` and writes nothing. JSON includes `count`, `attribute`, the exact normalized `value` that apply would write (or `null` to remove it), and `lint`, the color-grading lint verdict and findings for the proposed HTML. When the selector matches several elements, each gets the patch merged into its own current grading, and JSON lists them under `targets` (each with its own `value`) instead of a single `value`; run `--clear` first for an identical look. Matches come from the main document or, when it has none, from the first `<template>` that has any, the same scope rule as Studio's source edits.
 
 The command writes `data-color-grading` — the same contract Studio, preview, and
@@ -957,6 +959,7 @@ npx hyperframes normalize-audio --reference target-audio --target user-audio --j
 ```
 
 `--reference` and `--target` are `<audio>` element ids, with or without `#`.
+The search includes mounted scenes nested inside a scene's `<template>`.
 The reference stays unchanged; the command accounts for both clips' current
 `data-volume` and writes the target's absolute matched gain. It measures
 `data-media-start` and `data-duration` and rejects remote or out-of-project sources.
@@ -1461,6 +1464,9 @@ npx hyperframes snapshot my-project --review --json
 Each snapshot is a 1920×1080 PNG taken by bundling the project, serving it,
 launching headless Chrome, and seeking. Useful for visual verification while
 an agent builds, for example a [product or website video](/guides/product-launch-video).
+
+Before fallback frame extraction, snapshot checks local project video inputs.
+It skips inputs that fail the media check and reports a warning.
 
 ### `keyframes`
 
