@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
-import { parseHTML } from "linkedom";
 import { isPathInside } from "@hyperframes/core";
+import { collectSubCompositionSrcs } from "@hyperframes/parsers/asset-resolution";
 
 /** The entry file plus every sub-composition file it mounts, nested ones included, as project-relative paths. */
 export function projectCompositionFiles(projectDir: string, entry = "index.html"): string[] {
@@ -11,10 +11,8 @@ export function projectCompositionFiles(projectDir: string, entry = "index.html"
     const path = resolve(projectDir, file);
     if (!isPathInside(path, projectDir) || !existsSync(path)) return;
     files.push(file);
-    const { document } = parseHTML(readFileSync(path, "utf8"));
-    for (const host of document.querySelectorAll("[data-composition-src]")) {
-      const src = host.getAttribute("data-composition-src");
-      if (src) visit(relative(projectDir, resolve(projectDir, src)).split("\\").join("/"));
+    for (const src of collectSubCompositionSrcs(readFileSync(path, "utf8"))) {
+      visit(relative(projectDir, resolve(projectDir, src)).split("\\").join("/"));
     }
   };
   visit(entry);
