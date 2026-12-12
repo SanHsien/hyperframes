@@ -1940,7 +1940,7 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 - #7935（`49e9424baa`）延後。`captureCompositionFrame.ts` 與 layout、validate、motion-shot 的瀏覽器生命週期與 Engine `browserManager.ts` 的渲染入口各自管理。待驗證各入口與慢啟動只放行本次頁面伺服器，且沿用 fork 代理及清理後重訪。
 - #7941（`707e20f185`）延後。`studioServer.ts::getThumbnailBrowser` 的 lease 與 `launch.ts::registerBrowserSessionCleanup` 各自管理，變更依賴 #7935 的共用啟動入口。待接入 #7935 後驗證不同縮圖來源的隔離及 Ctrl-C 發生在 profile 建立前後都能清理後重訪。
 - #7922（`dac0468f70`）不採用。`.github/workflows/publish.yml` 的 repository 閘門限制上游發版，上游新增封包形狀、registry 與 prerelease 標籤檢查。待 fork 明確啟用獨立封包發佈契約後重訪。
-- #7919（`4729099148`）採用。`hfIdAssignment.ts::mintHfId` 對加長後的候選 ID 也檢查是否已使用，並保留原有短 ID 順序。回歸測試覆蓋短 ID 無可用候選的分支。
+- #7919（`4729099148`）採用測試。加長後候選 ID 的查重已由第 13 批 #7916 的 `mintAvailableId` 落地，本批只移植回歸測試（短 ID 無可用候選的分支），在現行原始碼上直接通過。
 - #7907（`1e040f6fef`）採用。`NLEPreview.tsx::NLEPreview` 按未變形的版面尺寸，在 ResizeObserver 回呼內更新預覽。回歸測試涵蓋原尺寸與四分之一 CSS 縮放。
 - #7756（`889143eac9`）延後。`colorGrading.ts::hideSourceElement`、`screenshotService.ts::syncVideoFrameVisibility` 與 Studio 的 GSAP 讀取器共用來源可見性契約。待用本機生成素材驗證漸溶、擦除及靜態分層在預覽與輸出像素都一致後重訪。
 - #7939（`e8f1fff5fd`）延後。`preview.ts::registerPreviewRoutes` 仍直接建置，fork 尚無 `subCompositionBuild` worker。待採 #7857 時以子程序驗證有工作時等待、閒置時可退出及 worker 替換後正常收尾。
