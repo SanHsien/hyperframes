@@ -20,6 +20,10 @@ its cut, using available source frames before its in-point. Hidden playback can
 speed up or slow down to meet the cut; visible playback keeps gentle drift
 correction. Paused playback and render-driven frame seeks do not pre-roll.
 
+In capture pages, later clips without an authored duration wait until they are
+due to load. Once their metadata is available, subsequent seeks preserve the
+loaded duration.
+
 ## Main surfaces
 
 | Need                                    | Import                                   |

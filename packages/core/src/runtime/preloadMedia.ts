@@ -2,6 +2,7 @@ import { parseStrictFiniteTimingNumber, readMediaStart } from "./playbackRate";
 import { createRuntimeStartTimeResolver } from "./startResolver";
 import { readMediaRenderId } from "./renderFrameSibling";
 import { defersMedia } from "./timedClipHide";
+import { capturePageIn } from "../studioPreviewMark";
 import { swallow } from "./diagnostics";
 import { mediaElementTime } from "./mediaClock";
 
@@ -93,9 +94,10 @@ export function deferMediaUntilDue(): void {
   win.__hfMediaDeferral?.disconnect();
   win.__hfMediaDeferral = undefined;
   if (!defersMedia()) return;
+  const capture = capturePageIn(document);
   const defer = (el: Element, startInFilm: (el: Element) => number) => {
     const start = parseStrictFiniteTimingNumber(el.getAttribute("data-start"));
-    if (start != null && lengthIsAuthored(el) && startInFilm(el) > 0)
+    if (start != null && (lengthIsAuthored(el) || capture) && startInFilm(el) > 0)
       (el as HTMLMediaElement).preload = "none";
   };
   win.__hfMediaDeferral = new MutationObserver((records) => {
