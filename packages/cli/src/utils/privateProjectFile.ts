@@ -6,6 +6,36 @@ import { isPrivateOutsideFile, linksOutside } from "@hyperframes/studio-server/o
 export { isPrivateOutsideFile, linksOutside } from "@hyperframes/studio-server/outside-file";
 
 const ENV_FILE = /^\.env([._-].*|rc)?$/;
+const CREDENTIAL_FILES = new Set([
+  ".npmrc",
+  ".yarnrc",
+  ".yarnrc.yml",
+  ".pypirc",
+  "pip.conf",
+  "pip.ini",
+  ".netrc",
+  "_netrc",
+  ".git-credentials",
+  ".gitconfig",
+  ".mcp.json",
+]);
+const PRIVATE_FOLDERS = new Set([
+  ".ssh",
+  ".aws",
+  ".gnupg",
+  ".docker",
+  ".kube",
+  ".azure",
+  ".claude",
+  ".codex",
+  ".cursor",
+  ".agents",
+  ".gemini",
+  ".vscode",
+  ".idea",
+]);
+const PRIVATE_CONFIG_FOLDERS = new Set(["gcloud", "gh"]);
+const KEY_FILE = /^(?:id_(?:rsa|dsa|ecdsa|ed25519)|.*\.(?:pem|key|p12|pfx)$)/;
 
 export function isEnvOrGitPath(path: string): boolean {
   const segments = path.toLowerCase().split(/[\\/]/);
@@ -84,11 +114,48 @@ export function receivedFiles(projectDir: string): (path: string) => boolean {
   };
 }
 
-/** Project files no composition loads, so none is served or uploaded for one: env files, Git data, tool records. */
-export function isPrivateCompositionFile(projectDir: string, filePath: string): boolean {
+function fileSegment(segment: string): string {
+  const name = (segment.split(":", 1)[0] ?? "").toLowerCase();
+  let end = name.length;
+  while (end > 0 && (name[end - 1] === "." || name[end - 1] === " ")) end--;
+  return name.slice(0, end);
+}
+
+function isCredentialOrToolStatePath(path: string): boolean {
+  const segments = path.split(/[\\/]/).map(fileSegment);
+  const name = segments.at(-1) ?? "";
   return (
-    isEnvOrGitPath(relative(projectDir, filePath)) ||
-    isEnvOrGitPath(relative(realFilePath(projectDir), realFilePath(filePath))) ||
+    CREDENTIAL_FILES.has(name) ||
+    KEY_FILE.test(name) ||
+    segments.some(
+      (segment, index) =>
+        PRIVATE_FOLDERS.has(segment) ||
+        (segment === ".config" && PRIVATE_CONFIG_FOLDERS.has(segments[index + 1] ?? "")),
+    )
+  );
+}
+
+function isPrivateFile(
+  projectDir: string,
+  filePath: string,
+  isPrivatePath: (path: string) => boolean,
+): boolean {
+  return (
+    isPrivatePath(relative(projectDir, filePath)) ||
+    isPrivatePath(relative(realFilePath(projectDir), realFilePath(filePath))) ||
     isPrivateProjectFile(projectDir, filePath)
+  );
+}
+
+export function isPrivateCompositionFile(projectDir: string, filePath: string): boolean {
+  return isPrivateFile(projectDir, filePath, isEnvOrGitPath);
+}
+
+/** Exclude credentials and tool state by both the requested spelling and the resolved path. */
+export function isPrivateArchiveFile(projectDir: string, filePath: string): boolean {
+  return isPrivateFile(
+    projectDir,
+    filePath,
+    (path) => isEnvOrGitPath(path) || isCredentialOrToolStatePath(path),
   );
 }

@@ -24,7 +24,7 @@ import { refreshIfNeeded } from "../cloud/auth.js";
 import { writeProjectLink } from "./projectLink.js";
 import {
   isEnvOrGitPath,
-  isPrivateCompositionFile,
+  isPrivateArchiveFile,
   isPrivateOutsideFile,
   linksOutside,
   linksToPrivateOutsideFile,
@@ -315,7 +315,7 @@ function shouldIgnoreSegment(segment: string): boolean {
 }
 
 function isPublishableFile(projectDir: string, path: string): boolean {
-  return !isPrivateCompositionFile(projectDir, path) && statSync(path).isFile();
+  return !isPrivateArchiveFile(projectDir, path) && statSync(path).isFile();
 }
 
 function collectProjectFiles(
@@ -459,7 +459,7 @@ function linkBlockReason(
 function staysOut(ctx: ExternalAssetContext, rel: string, absPath: string): boolean {
   if (!rel || ctx.fileContents.has(rel) || rel.split("/").some(shouldIgnoreSegment)) return true;
   return (
-    isPrivateCompositionFile(ctx.absProjectDir, absPath) ||
+    isPrivateArchiveFile(ctx.absProjectDir, absPath) ||
     (existsSync(absPath) && linksToPrivateOutsideFile(ctx.absProjectDir, absPath))
   );
 }
@@ -778,7 +778,7 @@ export function stagePublishFiles(
   const received = receivedFiles(absProjectDir);
   for (const filePath of filePaths) {
     const absPath = join(absProjectDir, filePath);
-    if (isPrivateCompositionFile(absProjectDir, absPath)) {
+    if (isPrivateArchiveFile(absProjectDir, absPath)) {
       onLeftOut(`${filePath} holds private project data; it was left out of the upload.`);
       continue;
     }
