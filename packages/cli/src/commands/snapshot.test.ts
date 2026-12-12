@@ -1344,6 +1344,28 @@ it("addresses colliding scene videos by the capture page's render identity", asy
   }
 });
 
+it("keeps a capture failure on a single terminal line", async () => {
+  const project = mkdtempSync(join(tmpdir(), "hf-snapshot-output-"));
+  writeFileSync(
+    join(project, "index.html"),
+    '<html><body><div data-composition-id="main" data-width="320" data-height="180" data-duration="10"></div></body></html>',
+  );
+  snapshotState.openSettledPage.mockRejectedValueOnce(new Error("scene\nmissing"));
+  const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  try {
+    await expect(
+      snapshotCommand.run?.({
+        args: { dir: project, at: "1", end: false, output: join(project, "out") },
+      } as never),
+    ).rejects.toMatchObject({ name: "CliRuntimeError" });
+
+    expect(error.mock.calls.flat().join(" ")).toContain("scene\\nmissing");
+  } finally {
+    error.mockRestore();
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
 describe("renderNotReadyError", () => {
   it("names the buildReady keys still pending and the time waited", async () => {
     const page = {
