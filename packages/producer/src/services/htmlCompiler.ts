@@ -12,6 +12,7 @@ import { decodedUrlPath } from "@hyperframes/parsers/asset-paths";
  */
 
 import { createHash } from "node:crypto";
+import { channel } from "node:diagnostics_channel";
 import { createReadStream, existsSync, mkdirSync, readFileSync } from "fs";
 import { join, dirname, resolve, basename, relative, sep } from "path";
 import { parseHTML } from "linkedom";
@@ -1531,6 +1532,7 @@ async function downloadAndRewriteUrls(
   warnLabel: string,
   logLabel: string,
   extraRewrite?: (html: string, url: string, relPath: string) => string,
+  onResolved?: (url: string, path: string) => void,
 ): Promise<{ html: string; remoteMediaAssets: Map<string, string> }> {
   if (urlSet.size === 0) return { html, remoteMediaAssets: new Map() };
   if (!existsSync(remoteDir)) mkdirSync(remoteDir, { recursive: true });
@@ -1559,6 +1561,7 @@ async function downloadAndRewriteUrls(
   const remoteMediaAssets = new Map<string, string>();
   const urlToRelPath = new Map<string, string>();
   for (const [url, absPath] of urlToLocal) {
+    onResolved?.(url, absPath);
     const relPath = `${REMOTE_MEDIA_SUBDIR}/${basename(absPath)}`;
     remoteMediaAssets.set(relPath, absPath);
     urlToRelPath.set(url, relPath);
@@ -1938,6 +1941,8 @@ export async function localizeRemoteFontFaces(
   return localizeFontFaceUrls(await inlineExternalFontStylesheets(html), downloadDir);
 }
 
+const resolvedRemoteFont = channel("hyperframes:resolved-remote-font");
+
 /** Download the remote font files of the page's inline @font-face rules and point the rules at them. */
 function localizeFontFaceUrls(
   html: string,
@@ -1950,6 +1955,9 @@ function localizeFontFaceUrls(
     "Remote font download failed",
     "Localized remote font face(s)",
     (h, url, relPath) => h.replaceAll(`url(${url})`, `url("${relPath}")`),
+    resolvedRemoteFont.hasSubscribers
+      ? (url, path) => resolvedRemoteFont.publish({ url, path, source: "localized" })
+      : undefined,
   );
 }
 

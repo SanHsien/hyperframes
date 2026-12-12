@@ -25,6 +25,10 @@ on:
         description: "Run required checks for a generated catalog publication."
         type: boolean
         default: false
+      style7_diagnostics:
+        description: "Run only style-7-prod and upload package and font diagnostics on pass or failure."
+        type: boolean
+        default: false
   pull_request:
     # Re-run when Graphite changes only the PR base for the same head SHA.
     types: [opened, synchronize, reopened, edited]
@@ -44,7 +48,7 @@ jobs:
       actions: read
       contents: read
     outputs:
-      code: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.catalog_publish)) && 'true' || steps.edit.outputs.passed == 'true' && 'false' || steps.release.outputs.release_only == 'true' && 'false' || steps.filter.outputs.code }}
+      code: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.catalog_publish || inputs.style7_diagnostics))) && 'true' || steps.edit.outputs.passed == 'true' && 'false' || steps.release.outputs.release_only == 'true' && 'false' || steps.filter.outputs.code }}
       matrix: ${{ steps.shards.outputs.matrix }}
     steps:
       # Force git-based change detection instead of the pull_request REST API.
@@ -90,7 +94,12 @@ jobs:
         id: shards
         env:
           NIGHTLY: ${{ github.event_name == 'schedule' && '--nightly' || '' }}
+          STYLE7_DIAGNOSTICS: ${{ github.event_name == 'workflow_dispatch' && inputs.style7_diagnostics && !inputs.catalog_publish && 'true' || 'false' }}
         run: |
+          if [[ "$STYLE7_DIAGNOSTICS" == true ]]; then
+            echo 'matrix={"include":[{"shard":"style-7-prod","mode":"in-process","args":"style-7-prod"}]}' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           echo "matrix=$(node packages/producer/scripts/plan-regression-shards.mjs $NIGHTLY)" >> "$GITHUB_OUTPUT"
           node packages/producer/scripts/plan-regression-shards.mjs $NIGHTLY --pretty
 
@@ -162,12 +171,15 @@ jobs:
           cache-to: ${{ github.event_name == 'push' && 'type=gha,mode=max,scope=regression-test-image' || '' }}
 
       - name: "Run regression shard: ${{ matrix.shard }} (${{ matrix.mode }})"
+        env:
+          HYPERFRAMES_REGRESSION_FONT_DIAGNOSTICS: ${{ github.event_name == 'workflow_dispatch' && inputs.style7_diagnostics && !inputs.catalog_publish && 'always' || '' }}
         run: |
           echo "Shard: ${{ matrix.shard }}"
           echo "Mode:  ${{ matrix.mode }}"
           echo "Args:  ${{ matrix.args }}"
           docker run --rm \
             -e HYPERFRAMES_NO_TELEMETRY=1 \
+            -e HYPERFRAMES_REGRESSION_FONT_DIAGNOSTICS \
             --security-opt seccomp=unconfined \
             --shm-size=4g \
             -v ${{ github.workspace }}/packages/producer/tests:/app/packages/producer/tests \
@@ -175,8 +187,8 @@ jobs:
             --mode=${{ matrix.mode }} \
             ${{ matrix.args }}
 
-      - name: Upload failure artifacts
-        if: failure()
+      - name: Upload failure or requested diagnostic artifacts
+        if: failure() || (success() && github.event_name == 'workflow_dispatch' && inputs.style7_diagnostics && !inputs.catalog_publish)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: regression-failures-${{ matrix.shard }}

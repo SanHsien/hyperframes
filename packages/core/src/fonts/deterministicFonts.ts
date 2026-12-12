@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { channel } from "node:diagnostics_channel";
 import {
   existsSync,
   mkdirSync,
@@ -1476,6 +1477,12 @@ async function fetchFontResource<T>(
   throw fontFetchError(familyName, url, what, lastCause, true);
 }
 
+const resolvedRemoteFont = channel("hyperframes:resolved-remote-font");
+
+function publishResolvedFont(url: string, path: string, source: string): void {
+  if (resolvedRemoteFont.hasSubscribers) resolvedRemoteFont.publish({ url, path, source });
+}
+
 /**
  * Ensure one subset's woff2 is cached on disk (downloading if absent) and
  * return it as a `data:` URI. Returns `null` when the woff2 isn't served
@@ -1495,12 +1502,14 @@ async function ensureWoff2DataUri(
   try {
     const cached = `data:font/woff2;base64,${readFileSync(cachePath).toString("base64")}`;
     tally.diskCacheHit += 1;
+    publishResolvedFont(woff2Url, cachePath, "disk-cache");
     return cached;
   } catch {
     // Not cached yet — fall through to fetch.
   }
 
   const woff2What = `Google Fonts woff2 (${weight}/${style})` as const;
+  let source = "download";
   try {
     const fontResult = await fetchFontResource(
       woff2Url,
@@ -1525,13 +1534,16 @@ async function ensureWoff2DataUri(
     if ((err as NodeJS.ErrnoException).code === "EEXIST") {
       // Concurrent call wrote it — read their result below.
       tally.diskCacheHit += 1;
+      source = "disk-cache";
     } else if (options.failClosedFontFetch) {
       throw fontFetchError(familyName, woff2Url, woff2What, { error: err });
     } else {
       return null;
     }
   }
-  return `data:font/woff2;base64,${readFileSync(cachePath).toString("base64")}`;
+  const font = readFileSync(cachePath);
+  publishResolvedFont(woff2Url, cachePath, source);
+  return `data:font/woff2;base64,${font.toString("base64")}`;
 }
 
 // Per-process cache for Google Fonts CSS lookups, keyed by request URL —

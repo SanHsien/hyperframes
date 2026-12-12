@@ -27,6 +27,10 @@ import {
 } from "./utils/audioRegression.js";
 import { type DistributedFps, parseFps, fpsToNumber } from "@hyperframes/core";
 import {
+  withRegressionFontDiagnostics,
+  writeRegressionFontDiagnostics,
+} from "./regression-font-diagnostics.js";
+import {
   checkDistributedSupport,
   type HarnessMode,
   parseHarnessModeFlag,
@@ -977,14 +981,20 @@ export function createRegressionTempRoot(suiteId: string, parent: string = tmpdi
   return mkdtempSync(join(parent, `hyperframes-test-${suiteId}-`));
 }
 
-export async function runTestSuite(
-  suite: TestSuite,
-  options: {
-    update: boolean;
-    keepTemp: boolean;
-    mode: HarnessMode;
-  },
-): Promise<TestResult> {
+type RunTestSuiteOptions = {
+  update: boolean;
+  keepTemp: boolean;
+  mode: HarnessMode;
+};
+
+export function runTestSuite(suite: TestSuite, options: RunTestSuiteOptions): Promise<TestResult> {
+  if (process.platform === "linux" && suite.id === "style-7-prod" && !options.update) {
+    return withRegressionFontDiagnostics(() => runSuite(suite, options));
+  }
+  return runSuite(suite, options);
+}
+
+async function runSuite(suite: TestSuite, options: RunTestSuiteOptions): Promise<TestResult> {
   const tempRoot = createRegressionTempRoot(suite.id);
 
   const tempDownloadDir = join(tempRoot, "downloads");
@@ -1478,6 +1488,14 @@ export async function runTestSuite(
 
     return result;
   } finally {
+    if (!result.passed || process.env.HYPERFRAMES_REGRESSION_FONT_DIAGNOSTICS === "always") {
+      try {
+        writeRegressionFontDiagnostics(join(suite.dir, "failures"));
+      } catch (error) {
+        console.warn(`Could not save regression font diagnostics: ${String(error)}`);
+      }
+    }
+
     // Save failure details before cleanup
     if (!result.passed && !options.update) {
       try {
