@@ -1955,3 +1955,33 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 - #7929（`9f85cf0a25`）不採用。`.github/workflows/publish.yml::jobs.publish` 受上游 repository 閘門限制，現行工作流無上游的歷史 bundle／receipt 查找。待 fork 採用具備首次執行及重試合約的發佈流程時重訪。
 - #7921（`1b29623f18`）不採用。`packages/cli/package.json::version` 與其他工作區 manifest 各自維持 fork 的整體版本，該提交只有發版版號及說明。待整批產品同步並決定版本對齊時重訪。
 - 第 14 批範圍 `25c6035212..707e20f185` 共 25 筆，已裁決 25/25。
+
+### 第 15 批接續（batch 15）
+
+- #7942（`78648113db`）部分採用。`projectMedia.ts::mediaPath` 在 HDR、音訊與 `info` 的探測入口略過 HTTP(S)，保留遠端音訊的既有時間範圍。待 HDR 報告能可靠區分本機結論及遠端未知狀態，再引入上游的來源清單。
+- #7950（`061ff5bbb0`）延後。`projectRecords.ts::writeRecord` 已逐層核對目錄並原子替換，其他寫入入口需統一。待用 Windows junction、硬連結及同目錄正常寫入驗證 `projectLink`、`checkSnapshotDirectory` 與 HeyGen 紀錄的相容性。
+- #7951（`071a2da0b5`）延後。`renderLockClaim.ts::ensureLockDir` 與 `core/src/cacheDir.ts::hyperframesCacheDir` 共用機器快取配置。上游主要檢查 POSIX owner／mode，待同時驗證 UNIX sticky 目錄、Windows ACL／junction、既有鎖回收及舊快取遷移。
+- #7945（`dbc9c18262`）延後。`captureProxy.ts::restrictedRenderServerOrigin` 已要求明確 loopback 埠，`studioServer.ts::getThumbnailBrowser` 仍按 GPU 模式重用。待驗證 Studio 自有來源、慢啟動時不同埠不得重用，以及停止時清理 profile。
+- #7946（`994fbbde2a`）不採用上游代理實作。`urlInput.ts::withMediaProxy` 已用 HTTPS-only 直連代理，並清除各種大小寫的 proxy 環境變數。需要新增受限輸入類型時，先驗證 DNS、重新導向及獨立快取邊界，再重訪。
+- #7965（`a9b0371c83`）延後。`launchCaptureBrowser.ts::launchCaptureBrowser` 尚未接入 #7935 的受限頁面網路啟動。待接入後驗證實際頁面伺服器埠的放行範圍及 Chrome 清理。
+- #7943（`8959deb00f`）延後。`snapshotVideoInputs.ts::createSnapshotVideoInputs` 已做本機媒體預檢，`urlInput.ts::urlInputArgs` 依輸入套用格式限制，`registry/resolver.ts::defaultWarn` 另處理終端警告。待分別驗證 Windows 實體路徑、文字圖過濾與合法媒體、JSON 和終端轉義契約。
+- #7961（`c77cd301c8`）延後。`useRenderClipContent.ts::renderAudioClip` 會在沒有專案 waveform 路徑時使用瀏覽器音訊來源，上游依賴 #7944 的解碼門檻。待驗證未知長度、長錄音和短剪段，以及伺服器 peaks 失敗時的備援。
+- #7923（`5d5e2c062a`）不採用。`.github/workflows/sync-skills-to-clawhub.yml` 的發布 job 已鎖定 `heygen-com/hyperframes`。待 fork 獲准發布技能，並可驗證 main-only environment 與 secret 設定後重訪。
+- #7959（`5f46379775`）不採用。`.github/workflows/publish.yml::jobs.publish` 已受上游 repository 閘門限制。待 fork 獲准發佈 npm，並可驗證 dry-run 與正式封包一致及 tag 可達分支後重訪。
+- #7937（`a2e7306b2f`）部分採用。`desktopApp.ts::launchApp` 以使用者家目錄啟動 Windows／Linux 程序，專案路徑仍作為引數。`dotEnv.ts::applyDotEnv` 尚無變數來源紀錄，待可區分使用者設定與專案載入值後再處理環境繼承。
+- #7954（`5e0c3db128`）採用。`validate.ts::auditClipDurations` 由媒體元素與替身探測器讀取載入錯誤，對已失敗和仍等待的來源輸出不同訊息。
+- #7752（`ec5a4e2a10`）採用。`check.ts::printContrastSection` 依嚴重程度顯示圖示並加引號呈現取樣文字，和 snapshot 共用終端控制字元轉義。
+- #7944（`87955b890e`）延後。`useMusicBeatAnalysis.ts::loadBeatAnalysis` 和 `timelineInspector.ts::resolveBeatSourceTrack` 尚未共用來源檔案的解碼預算。待驗證未知長度、長來源短剪段、已存節拍及載入較慢時的切換。
+- #7957（`2623ded136`）延後。`cli.ts::finalizeCli` 與 `emitCliErrorEvent` 目前有各自的生命週期。待驗證提前退出、JSON 只輸出一筆、堆疊診斷去敏與 stdout 尚未 flush 的路徑後重訪。
+- #7842（`47d007e5b0`）延後。`browser/preflight.ts::runEnvironmentChecks` 與 `commandResult.ts::failCommand` 使用既有錯誤型別。待定義多工具同時缺失的優先序，並以舊 Node、Chrome 啟動失敗及鎖占用驗證各碼。
+- #7953（`d7f8d77fb4`）延後。`check.ts::createCheckCommand` 等命令的旗標描述有部分手寫預設值。待以實際 CLI help 驗證 citty 是否重複呈現，保留動態預設與否定旗標的說明。
+- #7805（`c7876f3330`）延後。`sdk-playground/vite.config.ts` 從 `@hyperframes/sdk/adapters/fs` 匯入，現有 Node 26 建置通過。待在 Node 22.17 實測 Vite 載入前後差異，再決定是否改用工作區原始碼。
+- #7938（`9e50487720`）採用。Core capture 頁把未知長度的晚播素材延後至需要時載入。回歸涵蓋延後載入及已取得的長度在 seek 後保留。
+- #7795（`42508c1ef1`）延後。`preloadMedia.ts::releaseMedia` 和 `iframe-dom.ts::createCompositionIframe` 尚無上游的 WebKit 專用策略與 iframe 名稱辨識。待在 Safari 核對長錄音重用、密封 iframe 的載入及跳轉畫面後重訪。
+- #7952（`df698a0290`）延後。`audioStage.ts::runAudioStage` 與 `renderOrchestrator.ts` 的音訊流程受 fork 代理與中止規則約束。待可測到畫面先完成、混音仍有 FFmpeg 進度、停滯不誤報及取消會收尾，再接入通知。
+- #7936（`51ae925105`）延後。`runtime/picker.ts::createPickerModule` 與 `editingHandles.ts` 各自供應描述，Studio 公開匯出沿用第 13 批 #7918 的條件。待外部呼叫端可驗證標籤一致、描述長度上限及代理 handle 行為後重訪。
+- #7726（`5be6c1580f`）延後。`player/src/controls.ts::createControls` 目前無全螢幕按鈕。待以瀏覽器驗證跨來源 iframe 權限、Esc 恢復、Safari 相容及控制列重建後的事件清理。
+- #7816（`77e675574f`）不採用。`publish-catalog.mjs::assertCurrentMain` 位於受上游 repository 閘門限制的 catalog 發布流程。待 fork 啟用發布，並驗證被後續 main 取代與真正發布失敗能區分。
+- #7932（`725d13bb1d`）不採用。`packages/cli/package.json::version` 等 manifest 的差異只有上游發版版號與說明。待 fork 做整體版本對齊時重訪。
+
+- 第 15 批範圍 `a2e7306b2f..5e0c3db128` 共 25 筆，已裁決 25/25。

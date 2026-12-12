@@ -1104,6 +1104,8 @@ ownership.
 
 ### `open` and `catch-up`
 
+On Windows and Linux, a new desktop app process starts in your home directory and receives the project path as an argument.
+
 `open` opens a project in the HyperFrames desktop app and adds it to Home.
 
 ```bash
@@ -1189,6 +1191,8 @@ Three.js), and structural problems. [Troubleshooting](/help)
 explains each rule.
 
 ### `check`
+
+Contrast findings in the terminal show the severity and quote the evaluated text when available. Native HDR and audio diagnostics use local sources. The browser check still observes the composition as it loads.
 
 The browser gate. Everything the old `validate` → `inspect` → `snapshot` loop
 did, in one command and one browser session. Layout findings identify the authored video when color grading uses a canvas for display. The browser's WebGL ReadPixels stall notices are omitted from runtime findings.
@@ -1535,6 +1539,8 @@ npx hyperframes grade-compare --for frame.png --luts warm.cube,cool.cube
 | `--json`                       | Machine-readable results                                 |
 
 ### Deprecated: `validate`, `inspect`, and `layout`
+
+The `validate` media-fit diagnostic reports load errors separately from sources that have not finished loading before the timeout.
 
 All three still run, and all three print a deprecation line on stderr and set
 `_meta.deprecated: true` in `--json` output. `validate` was the runtime-only
@@ -2060,6 +2066,8 @@ It looks in the current project (not its subfolders) and every project the Studi
 files, the browser download and models are never touched.
 
 ### `info` and `compositions`
+
+For remote audio, `info` keeps the authored timing without probing the source file.
 
 `npx hyperframes info [dir]` prints project metadata: name, resolution,
 duration, element counts by type, track count, and total size.
