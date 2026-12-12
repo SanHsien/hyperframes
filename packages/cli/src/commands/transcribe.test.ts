@@ -4,6 +4,7 @@ import childProcess from "node:child_process";
 import fs from "node:fs";
 import {
   chmodSync,
+  linkSync,
   mkdirSync,
   existsSync,
   writeFileSync,
@@ -648,12 +649,16 @@ Render video. Built for agents.
 `;
     writeFileSync(input, sample);
 
-    await transcribeCmd.run!({ args: { input, dir, json: true } } as never);
     const transcriptPath = join(dir, "transcript.json");
-
-    await transcribeCmd.run!({ args: { input: transcriptPath, to: "srt", json: true } } as never);
     const outputPath = join(dir, "transcript.srt");
+    const retainedTranscript = join(dir, "retained-transcript.json");
+    writeFileSync(retainedTranscript, "previous transcript");
+    linkSync(retainedTranscript, transcriptPath);
 
+    await transcribeCmd.run!({ args: { input, dir, json: true } } as never);
+    await transcribeCmd.run!({ args: { input: transcriptPath, to: "srt", json: true } } as never);
+
+    expect(readFileSync(retainedTranscript, "utf-8")).toBe("previous transcript");
     expect(readFileSync(outputPath, "utf-8")).toBe(sample);
     const log = vi.mocked(console.log).mock.calls.at(-1)?.[0];
     expect(typeof log).toBe("string");
