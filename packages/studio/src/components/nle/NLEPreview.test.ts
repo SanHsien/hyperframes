@@ -54,16 +54,16 @@ class MockResizeObserver {
     this.cb = cb;
   }
   observe() {
-    const fire = () => this.cb([], this as unknown as ResizeObserver);
-    resizeCallbacks.push(fire);
-    fire();
+    resizeCallbacks.push(() => this.cb([], this as unknown as ResizeObserver));
   }
   disconnect() {}
 }
 
 const originalResizeObserver = globalThis.ResizeObserver;
 
-function setRect(node: Element, rect: { width: number; height: number }) {
+function setRect(node: Element, rect: { width: number; height: number }, scale = 1) {
+  Object.defineProperty(node, "clientWidth", { configurable: true, value: rect.width });
+  Object.defineProperty(node, "clientHeight", { configurable: true, value: rect.height });
   Object.defineProperty(node, "getBoundingClientRect", {
     configurable: true,
     value: () => ({
@@ -71,10 +71,10 @@ function setRect(node: Element, rect: { width: number; height: number }) {
       y: 0,
       left: 0,
       top: 0,
-      right: rect.width,
-      bottom: rect.height,
-      width: rect.width,
-      height: rect.height,
+      right: rect.width * scale,
+      bottom: rect.height * scale,
+      width: rect.width * scale,
+      height: rect.height * scale,
       toJSON: () => ({}),
     }),
   });
@@ -213,6 +213,18 @@ describe("NLEPreview", () => {
 
   afterEach(() => {
     globalThis.ResizeObserver = originalResizeObserver;
+  });
+
+  it.each([1, 0.25])("fits the stage before paint at host scale %s", (scale) => {
+    const view = renderPreview(undefined, { box: { width: 640, height: 360 }, fillBox: true });
+    try {
+      setRect(view.viewport, { width: 1920, height: 1080 }, scale);
+      // Outside act: ResizeObserver must commit the new dimensions before returning.
+      for (const fire of resizeCallbacks) fire();
+      expect([view.stage.style.width, view.stage.style.height]).toEqual(["1920px", "1080px"]);
+    } finally {
+      view.cleanup();
+    }
   });
 
   it("draws the canvas boundary on the preview stage", () => {
