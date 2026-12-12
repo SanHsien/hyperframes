@@ -1,3 +1,5 @@
+import { ChildProcess, spawn } from "node:child_process";
+import { homedir } from "node:os";
 import {
   chmodSync,
   existsSync,
@@ -21,6 +23,11 @@ import {
   openInDesktop,
   previewStopCommandFor,
 } from "./desktopApp.js";
+
+vi.mock("node:child_process", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:child_process")>();
+  return { ...actual, spawn: vi.fn(actual.spawn) };
+});
 
 const LIVE = { ready: true, platform: "darwin" as const, env: {}, installed: () => true };
 const MAC_DOWNLOAD = "https://hyperframes.studio/studio/download?src=cli";
@@ -51,6 +58,24 @@ describe("openInDesktop", () => {
     expect(launched).toEqual([
       `C:\\Users\\a\\AppData\\Local\\Programs\\HyperFrames\\HyperFrames.exe ${FILM}`,
     ]);
+  });
+
+  it("starts the Windows desktop app in the home folder", () => {
+    const spawnMock = vi.mocked(spawn);
+    spawnMock.mockImplementationOnce(() => new ChildProcess());
+
+    expect(
+      openInDesktop(FILM, {
+        platform: "win32",
+        env: { LOCALAPPDATA: "C:\\Users\\a\\AppData\\Local" },
+        exists: () => true,
+      }),
+    ).toMatchObject({ opened: true });
+    expect(spawnMock).toHaveBeenLastCalledWith(
+      expect.stringContaining("HyperFrames.exe"),
+      [FILM],
+      expect.objectContaining({ cwd: homedir() }),
+    );
   });
 
   it("hands the folder to the Linux AppImage on its command line, with no override", () => {
