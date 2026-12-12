@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { ensureHfIds, mintHfId, stampHfIdsInPlace, walkCompositionDescendants } from "./hfIds.js";
 import { parseHTML } from "linkedom";
 import { assignHfIds } from "./hfIdAssignment.js";
@@ -226,6 +226,42 @@ describe("ensureHfIds", () => {
     expect(a).not.toBe(b);
     expect(a).toMatch(/^hf-[a-z0-9]{4}$/);
     expect(b).toMatch(/^hf-[a-z0-9]{4}$/);
+  });
+
+  it("assigns identical siblings without retrying their occupied slots", () => {
+    const count = 256;
+    const { document } = parseHTML(doc('<p class="x">same</p>'.repeat(count)));
+    const siblings = Array.from(document.body.children);
+    const pinned = mintHfId(siblings[0], new Set<string>());
+    siblings[count - 1].setAttribute("data-hf-id", pinned);
+    const assigned = new Set([pinned]);
+    const expected = siblings.slice(0, -1).map((sibling) => mintHfId(sibling, assigned));
+    const has = vi.spyOn(Set.prototype, "has");
+    try {
+      assignHfIds(document.body);
+      const idProbes = has.mock.calls.filter(([value]) => String(value).startsWith("hf-")).length;
+      expect(idProbes).toBeLessThan(count * 3);
+    } finally {
+      has.mockRestore();
+    }
+    expect(siblings.map((sibling) => sibling.getAttribute("data-hf-id"))).toEqual([
+      ...expected,
+      pinned,
+    ]);
+  });
+
+  it("checks occupied long IDs after exhausting the short-ID probes", () => {
+    const { document } = parseHTML(doc("<p>same</p>"));
+    const sibling = document.body.children[0];
+    const assigned = new Set<string>();
+    const has = assigned.has.bind(assigned);
+    vi.spyOn(assigned, "has").mockImplementation((id) => /^hf-[a-z0-9]{4}$/.test(id) || has(id));
+
+    const first = mintHfId(sibling, assigned);
+    const second = mintHfId(sibling, assigned);
+    expect(first).toMatch(/-10001$/);
+    expect(second).toMatch(/-10002$/);
+    expect(assigned.size).toBe(2);
   });
 
   // Post-persist stability: once data-hf-id is written back to source, edits

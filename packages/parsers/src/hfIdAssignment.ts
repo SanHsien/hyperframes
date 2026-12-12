@@ -77,23 +77,29 @@ function contentKey(el: Element): string {
 // makes hf- ids diverge between disk and served HTML, silently corrupting
 // drag-to-edit targeting.
 export function mintHfId(el: Element, assigned: Set<string>): string {
+  return mintAvailableId(el, assigned);
+}
+
+function mintAvailableId(
+  el: Element,
+  assigned: Set<string>,
+  nextProbe?: Map<string, number>,
+): string {
   const key = contentKey(el);
-  let id = toHfId(fnv1a(key));
-  let dup = 0;
-  while (assigned.has(id)) {
-    dup += 1;
-    // Graceful fallback instead of a hard throw: rehashing only fails to find a
-    // free 4-char slot in a pathological document (~1.6M identical elements).
-    // Rather than crash the whole parse, widen the id with the dup counter —
-    // still deterministic and unique, just longer than the 4-char norm.
-    if (dup > 10000) {
-      id = `hf-${(fnv1a(key) >>> 0).toString(36)}-${dup}`;
-      break;
+  let dup = nextProbe?.get(key) ?? 0;
+  for (;;) {
+    // Widen the ID after the short probes, still checking pinned and minted IDs.
+    const id =
+      dup > 10000
+        ? `hf-${fnv1a(key).toString(36)}-${dup}`
+        : toHfId(fnv1a(dup === 0 ? key : `${key}#${dup}`));
+    if (!assigned.has(id)) {
+      assigned.add(id);
+      nextProbe?.set(key, dup + 1);
+      return id;
     }
-    id = toHfId(fnv1a(`${key}#${dup}`));
+    dup += 1;
   }
-  assigned.add(id);
-  return id;
 }
 
 /**
@@ -154,6 +160,8 @@ export function walkCompositionDescendants(
 // Internal DOM-only assignment: callers retain their parser and document identity.
 export function assignHfIds(body: Element): void {
   const assigned = new Set<string>();
+  // This traversal only adds IDs, so earlier probes for a key remain occupied.
+  const nextProbe = new Map<string, number>();
   walkCompositionDescendants(body, (el) => {
     const existing = getContractAttribute(el, "data-hf-id");
     if (existing) assigned.add(existing);
@@ -161,6 +169,6 @@ export function assignHfIds(body: Element): void {
   walkCompositionDescendants(body, (el) => {
     if (EXCLUDED_TAGS.has(el.tagName.toLowerCase())) return;
     if (getContractAttribute(el, "data-hf-id")) return;
-    el.setAttribute("data-hf-id", mintHfId(el, assigned));
+    el.setAttribute("data-hf-id", mintAvailableId(el, assigned, nextProbe));
   });
 }
