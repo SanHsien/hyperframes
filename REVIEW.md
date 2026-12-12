@@ -1,5 +1,9 @@
 # Repository review（Windows-only）
 
+## 2026-12-12 `style-7-prod` 視覺迴歸
+
+- 修復提交 `FIX_COMMIT_SHA`（待定）。同一個 `3e3ce08bb7` 在 12-10 通過、12-11 有 10 張失敗，12-12 的推送再次重現。失敗影格集中在 1.33–2.83 秒的片頭標題，空格兩側的字各向外移約 2–3 px。在 2.00 秒，標題所在水平帶占全圖平方 RGB 誤差的 99.98%，底線邊界一致。兩個排程 run 使用相同的基底映像、Chrome headless shell 與 FFmpeg，下載的 MP4 SHA-256 也一致。兩份日誌的 apt 層均為 `CACHED`，未列安裝版本，尚無法確認哪個相依套件造成文字排版差異。[12-10 通過](https://github.com/SanHsien/hyperframes/actions/runs/48667217896/job/149584169766) · [12-11 失敗](https://github.com/SanHsien/hyperframes/actions/runs/48899545933/job/150387350898) · [12-12 重現](https://github.com/SanHsien/hyperframes/actions/runs/48961377620/job/150591480347)
+
 ## 2026-12-12 第 11 批接續
 
 - `ad53e94289`（2026-12-12，#7830）發佈與渲染封裝共用的檔案篩選排除憑證與代理狀態。最小封裝測試在基線包含測試用的私有檔，修正後排除並保留一般樣式。
