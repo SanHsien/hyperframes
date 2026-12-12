@@ -1867,3 +1867,33 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 - #7855 (`c46143dd79`) 不採用。`docs/changelog.mdx` 的 Core 快捷鍵搬移在第 10 批 #7835 已略過，fork 使用 `playbackShortcuts.ts::shouldIgnorePlaybackShortcutTarget`。待快捷鍵搬移實際採用後，再補 fork 發佈說明。
 
 - 第 11 批 `ce18c3a102..52d43f33a3`，已裁決 25/25。
+
+### 第 12 批接續
+
+- #7894（`bbac8900ea`）採用來源限制。`createStudioApi.ts::refuseMediaForAnotherSite` 涵蓋 lint、metadata 與圖片縮圖，保留同源與命令列請求。四項基準失敗的回歸均通過。工作去重與取消延後，待測試內容變更、慢速排隊及中止。
+- #7876（`5dc3b336aa`）採用。`auth/store.test.ts` 改以假值組裝舊格式憑證，`check-committed-keys.mjs` 只回報路徑及行號，由 Windows CI 與提交 hook 掃描 Git 暫存區。基準掃出兩處，修正後通過。
+- #7877（`4067efc454`）延後。`present.ts::registerPresentCompositionRoute` 與 `previewMessageRouter.ts::isForeignSource` 分別涉及回應標頭和 iframe 訊息。待以 fork 的 Host／權杖規則驗證同源觀眾視窗、sandboxed 預覽與正確的來源綁定；兩處可分開移植。
+- #7886（`b650d0d198`）延後。`Player.tsx::enableInteractiveIframe` 所在的 fork Player 仍採不同 iframe 初始化流程。待實測宿主設置 `sandbox-origin` 後的首次 ref、重載及互動行為，再接入封存規則。
+- #7815（`1e542956d9`）延後。fork 仍由 `previewMessageRouter.ts::acceptedPreviewMessage` 接訊息，尚無上游 `bridgePlayback.ts::frameOrigins`。待 #7877 的來源政策落地並驗證由伺服器 CSP 產生的 opaque origin。
+- #7884（`7801e3ff34`）延後。`checkCache.ts::storePass` 仍直接寫檔，`projectRecords.ts::writeRecord` 已提供原子替換。待驗證巢狀狀態目錄的 junction、Windows 鎖檔與既有快取命中，再移植共用安全寫入。
+- #7883（`6efa6b6353`）延後。`historyOwner.ts::readTurn` 及 `previewOwner` 仍需補 ID 驗證與路徑段編碼。待以 fork 現有歷史鎖和記錄讀取規則驗證舊格式、缺省 parts 及合法 ID，再移植。
+- #7882（`ace8a78dcc`）延後。`previewLifecycle.ts::stopBackgroundPreview` 尚未把 `pidSource` 作為送信號的閘門；`managedStatusLogPath` 已核對 OS 來源。待 Windows 進程查詢不可用及 wrapper 身分重用案例通過，再採用。
+- #7865（`56a2d0c53f`）延後。`browserManager.ts::resolveHeadlessShellPath` 仍接受現有受管理快取。待核對 Windows 套件與各架構摘要，驗證損毀快取重新下載且明確覆寫仍可用。
+- #7801（`e2430edecf`）延後。`windowsExeSearch.ts::withOnlyTrustedPathFolders` 與 `ffBinaries.ts::scanPath` 各自實作搜尋。待以 `realpathSync.native` 核對大小寫、8.3 與 junction，並驗證 FFmpeg 安裝器備援後再合併。
+- #7872（`d9488119be`）延後。`.github/workflows/lambda-arm64-image.yml` 的媒體套件目前由建置 job 產出並列印摘要，上游釘選的是預製套件。待取得 fork 實際採用的媒體套件及可信摘要，並驗證替換或毀損套件時在封裝前中止，再移植。
+- #7869（`af0560c859`）不採用。`.github/workflows/publish.yml::publish` 屬上游的發佈流程，fork 不發佈 npm。若建立 fork 的發行管道，再以唯讀建置及隔離的發佈工作重新審查。
+- #7870（`a54de748ee`）不採用。`.github/workflows/publish.yml::publish` 已宣告 npm-publish 環境。若 fork 開放發佈，再核對 environment 的 reviewers 及所有具寫入權限的工作。
+- #7875（`7bd6b9daf8`）不採用。`catalog-publish.yml` 及 `sync-skills-to-clawhub.yml` 已限制上游 repository。若 fork 增設對外發佈工作，再用分支與 repository 雙閘門涵蓋手動入口。
+- #7888（`756c2c6c1b`）延後。`python.mjs::pythonInvocation` 已隔離 PYTHONPATH 與隱含工作目錄，但 `bgm.mjs::generateBgmDetached` 仍繼承目前目錄。待驗證中立工作目錄及 Windows 相對執行檔、輸出路徑與模型覆寫的相容性。
+- #7890（`5d8605eb8e`）延後。`dockerRunArgs.ts::buildDockerRunArgs` 尚未向容器傳遞渲染網路設定。待驗證實際容器繼承限制、空值及額外 CIDR，且受限下載與本機直連規則仍生效。
+- #7873（`b856a1d63f`）延後。`canvasScaffoldPatterns.ts` 的尺寸正規表示式由 Init、Lint 與 Producer 共用。待重寫掃描器能保留重複尺寸、大小寫、原始單位與不完整標記的行為，並跨四套件驗證。
+- #7866（`ceb969dbac`）延後。`subComposition.ts::rootHeadContent` 與 `tagRootCompositionFile` 仍用正規表示式；fork 已另用 `findStartTags` 判讀 `<base>`。待用現有掃描器或向前搜尋保留片段與根屬性，並加入無牆鐘依賴的掃描成本測試。
+- #7885（`f5a74a5678`）延後。`frameCapture.ts::computeTimelineAtRiskFrames` 和 `computeStaticFrameSet` 的結果供影格擷取使用。待用短片、負時間、非有限值及末影格證明裁切不影響慢速取樣與靜態畫格判定。
+- #7874（`0f23f40f8b`）延後。`appHistory.ts::readAppTurns` 與 `readSeen` 仍以既有紀錄判斷；fork 的 `projectRecords.ts::readPlainFile` 未採上游 tail 契約。待驗證舊手交紀錄、截斷日誌及兩筆同時間，避免漏列新回合。
+- #7859（`9bc2b231d3`）延後。`offload.ts::offloadHeavyMedia` 仍按個別素材計畫上傳。待驗證壓縮後的封裝門檻、慢速素材結果、傳輸中止與 Lambda 批次共用上傳。
+- #7878（`082d63683f`）延後。`htmlDocument.ts::findStartTags` 與 `stripEmbeddedRuntimeScripts` 已被 fork 的 Studio 掃描呼叫；待比對註解、raw text、Unicode 及多次小寫化的配置成本，再移植。
+- #7867（`4c09c8b793`）不採用原文。`urlDownloader.ts::downloadLimit` 在 fork 的檔案預設為 20 GiB，亦無上游宣告的 30 分鐘與程序配額設定。等相同下載限額設定進入 fork 再重訪。
+- #7864（`894f0808b3`）不採用。`packages/cli/package.json` 的 version 與 `docs/changelog.mdx` 隨 fork 自身採用進度調整。待整批同步與發行內容對齊後重訪版號。
+- #7879（`3fc3050bc3`）延後。`plugin-cli.mjs::invocation` 仍按外掛版本選擇 CLI；待 Windows 驗證獨立安裝的 launcher 發現、離線模式與 fork 技能清單同步，再修改入口。
+
+- 第 12 批範圍 `9bc2b231d3..bbac8900ea` 共 25 筆，已裁決 25/25。
