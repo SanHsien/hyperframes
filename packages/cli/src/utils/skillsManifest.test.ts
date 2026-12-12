@@ -734,6 +734,15 @@ describe("checkSkills remote HEAD lookup", () => {
       })) as unknown as typeof execFile;
     vi.mocked(execFile).mockImplementationOnce(lsRemote);
     await checkSkills({ source: "owner/repo", cwd: root, home: root });
+    const options = vi.mocked(execFile).mock.lastCall?.[2];
+    const cwd = typeof options === "object" ? options?.cwd : undefined;
+    expect(typeof cwd).toBe("string");
+    if (typeof cwd !== "string" || typeof options !== "object" || !options) {
+      throw new Error("Missing Git working directory");
+    }
+    expect(cwd).not.toBe(root);
+    expect(options.env?.GIT_DIR === cwd).toBe(true);
+    expect(existsSync(cwd)).toBe(false);
     expect(vi.mocked(fetch)).toHaveBeenCalledWith(
       `https://raw.githubusercontent.com/owner/repo/${sha}/${MANIFEST_FILE}`,
       expect.anything(),
