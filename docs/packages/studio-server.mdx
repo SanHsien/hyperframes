@@ -113,6 +113,12 @@ The server retains ten snapshots per file by default, including snapshots
 with the older backup names. The source path must still fit your filesystem's
 own limits.
 
+## Browser requests to Studio
+
+Studio returns HTTP 403 for lint, media metadata, and image thumbnail requests
+that the browser marks as coming from another origin. Same-origin Studio
+requests and local tools that omit Fetch Metadata can still use these routes.
+
 ## Where Studio loads GSAP from
 
 Studio adds GSAP scripts to previews when a composition needs them: the GSAP

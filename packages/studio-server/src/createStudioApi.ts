@@ -89,6 +89,9 @@ export function createStudioApi(adapter: StudioApiAdapter, options: StudioApiOpt
   api.use("/projects/:id/thumbnail/*", refuseMediaForAnotherSite("thumbnail"));
   api.use("/projects/:id/waveform/*", refuseMediaForAnotherSite("waveform"));
   api.use("/projects/:id/peaks/*", refuseMediaForAnotherSite("peaks"));
+  api.use("/projects/:id/image-thumbnail/*", refuseMediaForAnotherSite("image thumbnail"));
+  api.use("/projects/:id/media/metadata", refuseMediaForAnotherSite("media metadata"));
+  api.use("/projects/:id/lint", refuseMediaForAnotherSite("lint"));
   // This API is unauthenticated and simple cross-origin POSTs need no
   // preflight, so the guard rejects writes the shared predicate refuses.
   api.use(async function rejectCrossOriginWrites(c, next) {
