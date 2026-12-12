@@ -19,9 +19,11 @@ export async function inspectHdrAutoPromotion(
   }> = [];
   for (const { src } of [...media.videos, ...media.images]) {
     try {
+      const path = mediaPath(src, project.dir);
+      if (path === null) continue;
       assets.push({
         asset: src,
-        colorSpace: (await extractMetadata(mediaPath(src, project.dir))).colorSpace,
+        colorSpace: (await extractMetadata(path)).colorSpace,
       });
     } catch {
       continue;

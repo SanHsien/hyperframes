@@ -7,6 +7,25 @@ import { findFfBinary } from "@hyperframes/parsers/ff-binaries";
 import { inspectAudio } from "./checkAudio.js";
 import type { ProjectMedia } from "./projectMedia.js";
 
+it("treats remote video audio as unknown without probing the source", async () => {
+  const probes: string[] = [];
+  const findings = await inspectAudio(
+    dir,
+    "index.html",
+    media([], [{ src: "https://media.example/video.mp4", hasAudio: true }]),
+    {
+      renderAccepts: async () => null,
+      probeAudio: async () => {
+        throw new Error("No audio clip");
+      },
+      isSilent: async () => false,
+      videoHasAudio: async (path) => (probes.push(path), false),
+    },
+  );
+  expect(probes).toEqual([]);
+  expect(findings).toEqual([]);
+});
+
 const RATE = 48_000;
 const dir = mkdtempSync(join(tmpdir(), "hf-check-audio-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));

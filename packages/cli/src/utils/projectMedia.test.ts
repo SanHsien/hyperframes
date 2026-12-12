@@ -30,6 +30,19 @@ ${scene}
 const probe = { seconds: async () => 6 };
 
 describe("heardClips", () => {
+  it("keeps authored remote audio timing without probing its source", async () => {
+    const src = "https://media.example/voice.wav";
+    const probed: string[] = [];
+    const clips = await heardClips(
+      project(`<audio id="voice" src="${src}" data-start="0" data-duration="4"></audio>`),
+      { seconds: async (path) => (probed.push(path), 2) },
+    );
+    expect(probed).toEqual([]);
+    expect(clips.map(({ src, start, end }) => ({ src, start, end }))).toEqual([
+      { src, start: 10, end: 14 },
+    ]);
+  });
+
   it("hears a speaking video inside a timed wrapper in a scene, where the render plays it", async () => {
     const clips = await heardClips(
       project(`<div id="wrap" class="clip" data-start="1" data-duration="8">

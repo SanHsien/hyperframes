@@ -56,21 +56,22 @@ describe("inspectHdrAutoPromotion", () => {
     expect(extractMetadata).toHaveBeenCalledWith(assetPath);
   });
 
-  it("reports an active remote HDR video from the bundled render media", async () => {
+  it("only probes local assets for HDR promotion", async () => {
     const remote = "https://media.example/remote-hdr.mp4?token=secret";
     const extractMetadata = vi.fn(async () => metadata(HDR));
 
     await expect(
-      inspectHdrAutoPromotion(PROJECT, bundledMedia([remote], []), extractMetadata),
-    ).resolves.toEqual({
-      triggeringAsset: "https://media.example/remote-hdr.mp4",
-      output: { colorSpace: "BT.2020", codec: "HEVC Main10" },
-    });
-    expect(extractMetadata).toHaveBeenCalledWith(remote);
+      inspectHdrAutoPromotion(
+        PROJECT,
+        bundledMedia([remote], ["HTTPS://media.example/still.png"]),
+        extractMetadata,
+      ),
+    ).resolves.toBeNull();
+    expect(extractMetadata).not.toHaveBeenCalled();
   });
 
   it("uses the first HDR video before an HDR image and still inspects images", async () => {
-    const firstVideo = "https://media.example/first-hdr-video.mp4?token=secret";
+    const firstVideo = "assets/first-hdr-video.mp4";
     const image = "assets/fallback-hdr-image.png";
     const extractMetadata = vi.fn(async (src: string) =>
       metadata(src.replaceAll("\\", "/").endsWith("/assets/sdr.mp4") ? SDR : HDR),
@@ -82,11 +83,13 @@ describe("inspectHdrAutoPromotion", () => {
         bundledMedia(["assets/sdr.mp4", firstVideo], [image]),
         extractMetadata,
       ),
-    ).resolves.toMatchObject({ triggeringAsset: "https://media.example/first-hdr-video.mp4" });
+    ).resolves.toMatchObject({ triggeringAsset: firstVideo });
     expect(extractMetadata).toHaveBeenCalledWith(
       resolveProjectRelativeSrc("assets/sdr.mp4", PROJECT.dir, PROJECT.dir),
     );
-    expect(extractMetadata).toHaveBeenCalledWith(firstVideo);
+    expect(extractMetadata).toHaveBeenCalledWith(
+      resolveProjectRelativeSrc(firstVideo, PROJECT.dir, PROJECT.dir),
+    );
     expect(extractMetadata).toHaveBeenCalledWith(
       resolveProjectRelativeSrc("assets/fallback-hdr-image.png", PROJECT.dir, PROJECT.dir),
     );
