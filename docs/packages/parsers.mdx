@@ -21,7 +21,8 @@ npm install @hyperframes/parsers
 **Use `@hyperframes/parsers` when you need to:**
 - Parse HTML compositions into structured TypeScript objects
 - Parse, edit, and re-serialize GSAP timeline scripts (AST round-trip)
-- Stamp deterministic `hf-id` attributes onto a document
+- Stamp deterministic `hf-id` attributes onto a document. IDs widen when the short candidates
+  are occupied, so repeated elements still get distinct IDs.
 - Build tooling that touches the parsing layer but doesn't need core's runtime, compiler, or generators
 
 ## Package Exports

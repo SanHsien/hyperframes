@@ -18,6 +18,20 @@ function idOf(html: string, selector: string): string | null {
 
 const doc = (body: string) => `<!doctype html><html><body>${body}</body></html>`;
 
+it("keeps widened IDs unique when the short IDs are occupied", () => {
+  const { document } = parseHTML(`<p class="x">same</p>`);
+  const element = document.querySelector("p")!;
+  class OccupiedShortIds extends Set<string> {
+    override has(id: string): boolean {
+      return /^hf-[a-z0-9]{4}$/.test(id) || super.has(id);
+    }
+  }
+  const assigned = new OccupiedShortIds();
+
+  expect(mintHfId(element, assigned)).not.toBe(mintHfId(element, assigned));
+  expect(assigned.size).toBe(2);
+});
+
 describe("ensureHfIds fragment detection", () => {
   it.each([
     `<!-- Example: <html lang="en"> --><div id="stage"><p id="title">Hello</p></div>`,
