@@ -1897,3 +1897,32 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 - #7879（`3fc3050bc3`）延後。`plugin-cli.mjs::invocation` 仍按外掛版本選擇 CLI；待 Windows 驗證獨立安裝的 launcher 發現、離線模式與 fork 技能清單同步，再修改入口。
 
 - 第 12 批範圍 `9bc2b231d3..bbac8900ea` 共 25 筆，已裁決 25/25。
+### 第 13 批接續（batch 13）
+
+- #7892（`97d8f26e71`）延後。`core/src/runtime/bridge.ts::dispatchControl` 有 fork 的固定分支及 runtime-data 路徑。待沿用分支驗證欄位型別、有限值與換算後的時間，並覆蓋舊版 Player 傳入的預設值。
+- #7895（`ed93a13125`）延後。`local-media-search.mjs::mediaVectorRows` 與 `resolve.mjs::run` 使用本機向量目錄。待分離可更新的搜尋索引與內建 SFX 檔案授權，驗證 Windows 實體路徑與離線安裝。
+- #7889（`014326b40b`）延後。`core/src/safePath.ts::refusesPrivateServedFile` 已檢查 Git／環境檔及連結實體路徑，`capture/localPage.ts::servedFile` 尚未共用。待以同一套私有檔案規則驗證各靜態入口及既有雲端清單。
+- #7902（`478313ba0e`）延後。`history/blobStore.ts::readBlob` 尚未核對摘要，`cloneOrCopy` 有 fork 的替換重試。待驗證損壞副本、父目錄替換及 Windows 大小寫、短路徑和檔案鎖。
+- #7914（`9b5a3ce74a`）延後。`compositions.ts::parseCompositions`、`describeProject.ts::realFileInside` 和 `artifactCleanup.ts::managedPath` 各自處理路徑。待用 Windows 檔案系統替身證明拒絕前沒有查詢，並確認同一共享與長短路徑仍可用。
+- #7912（`053653c4b4`）延後剩餘差異。`animatedGifPrep.ts::resolveLocalImageSourcePath` 與 `htmlCompiler.ts::collectExternalAssets` 已在存在性檢查前拒絕其他網路根。待維持映射與私有檔案檢查，驗證拒絕原因進入既有略過訊息。
+- #7903（`3485b815e8`）延後。`inspector/src/service.ts::Inspector` 自行啟動頁面。待接上 fork 的擷取代理和逐一驗證 DNS 答案，覆蓋本機頁面、公開 HTTPS 和瀏覽器背景請求。
+- #7911（`756b2fcae1`）延後。`historyOwner.ts::writeTurn`、`projectConfig.ts::writeProjectConfig` 與 `batchRender.ts::writeManifest` 有不同的寫入邊界。待分別驗證連結與硬連結、Windows 鎖檔及 FFmpeg 中途失敗的清理。
+- #7899（`846cce4891`）延後。`portUtils.ts::detectHyperframesServer` 與 `studioSelectionClient.ts::findPreviewServerForProject` 的辨識須與生命週期同步調整。待驗證 CLI／Vite 共用證明、舊預覽程序及 Windows 所有權與停止行為。
+- #7917（`758ad7f585`）延後。`alphaBlit.ts::decodePngRaw` 與 `captureHdrResources.ts::decodeHdrImageBuffers` 的配置各有限制點。待用邊界尺寸驗證解壓、RGB48 輸出及重採樣的總配置量，並覆蓋 16-bit HDR。
+- #7897（`c2c6d8c599`）延後。`audio/scripts/lib/media-record.mjs::agentWritePath` 及兩份 `manifest.mjs::appendRecord` 由不同封裝入口使用。待覆蓋專案外路徑、Windows junction、專案別名及 fork 既有 FFmpeg 輸入限制。
+- #7904（`2be03408db`）延後。`externalConflictStorage.ts::createIndexedDbExternalConflictStorage` 仍把草稿留在瀏覽器。待新路由沿用 `createStudioApi.ts` 的來源限制，並驗證舊草稿復原與同名專案隔離。
+- #7863（`d42bbd67f4`）延後。fork 尚無上游的 `terminalText`，`core/src/compiler/htmlBundler.ts` 的略過警告和 `producer/src/logger.ts::createConsoleLogger` 都有文字輸出。待用共用跳脫驗證人讀警告、JSON 與既有彩色診斷。
+- #7900（`1c159c550d`）延後。`privateProjectFile.ts::receivedFiles` 已比對實體身分和上層紀錄，由 `publishProject.ts::stagePublishFiles` 使用，fork 尚無上游的 `receivedRender.ts`。待接入渲染預檢，並驗證子層掃描預算耗盡時的保守結果及交錯父子紀錄。
+- #7908（`c06e98e460`）延後。fork `cli.ts` 的 `init` 路由使用 `templates/remote.ts::fetchRemoteTemplate`，尚無 `templates pull` 和已安裝 kit 的重拉流程。待引入該命令時驗證逐檔核對、Windows 大小寫／短路徑及移置失敗回復。
+- #7901（`a4139e9ead`）部分採用。Engine 的合併擷取使用各自的暫存目錄，同程序兩個渲染的慢路徑回歸通過。快取項目隔離與發布前影格數核對，待驗證同內容並行寫入及重試後再移植。
+- #7868（`cf44c60cda`）延後。`batchRender.ts::prepareBatchRender` 解析模板並核對輸出碰撞，尚無上游的固定前綴資料夾檢查。待同步兩種模板的資料夾政策，驗證明示 `{path}`、既有輸出及 Windows 長短路徑。
+- #7905（`dab8dc8070`）延後。`useShadowPreviewReload.ts::useShadowPreviewReload` 已有多時段就緒等待。待驗證 still host 的單 iframe 切換、慢啟動、快速連續重載及播放狀態恢復。
+- #7896（`82fdf406c4`）延後。`htmlCompiler.ts::detectRenderModeHints` 與 `renderOrchestrator.ts::scanElementTags` 的掃描各有特定用途。待新掃描器對照註解、raw-text、掛載啟動腳本及不完整標記，並量測長輸入成長率。
+- #7916（`5892788cb3`）採用。批次配發沿用同內容的下一個探測位置，保留既有短 ID 順序，長 ID 備援也查重。兩項回歸由失敗轉為通過。
+- #7775（`98208241e7`）延後。`lint/src/rules/composition.ts::compositionRules` 目前按軌計算時間軸密度。待對照沿用同規則代碼的下游，驗證場景、字幕、重疊音效及同步 skill 文案。
+- #7918（`a0848ad353`）延後。`studio/src/index.ts` 目前輸出 `previewEditingClient` 與 `previewFrameOpaque`。待 fork 有外部呼叫端，並驗證密封 iframe 的選擇、幾何讀取及代理元素行為後再擴大公開介面。
+- #7915（`79990aed9a`）不採用。`packages/cli/package.json` 與 `.codex-plugin/plugin.json` 的差異都是上游版號，另附發布紀錄。待 fork 整體對齊版本時一起評估。
+- #7880（`11a7d2749d`）不採用。`.github/workflows/publish.yml` 的發布工作有原作者儲存庫閘門。待 fork 獲准維護自己的 Lambda release 資產，再驗證 npm pin 對應及保留既有閘門。
+- #7920（`8e8eeb2059`）不採用。`.github/workflows/publish.yml` 的發布工作有原作者儲存庫閘門。待 fork 獲准建置自己的 Lambda release 資產，再驗證重跑時使用同一份不可變產物。
+
+- 第 13 批範圍 `97d8f26e71..dab8dc8070` 共 25 筆，已裁決 25/25。
