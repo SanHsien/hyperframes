@@ -1837,3 +1837,33 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 - #7835（`ef42bef9c`）不採用現階段的模組搬移。`studioCombo.ts` 與 `playbackShortcuts.ts::shouldIgnorePlaybackShortcutTarget` 目前由 Studio 使用。待 Core 或 Player 出現第二個實際呼叫端，且可維持 Studio 的輸入欄位與播放快捷鍵契約時重訪。
 
 - 第 10 批範圍 `55b514709..ef42bef9c` 共 25 筆，已裁決 25/25。
+
+### 第 11 批
+
+- #7828 (`962ddb7c54`) 延後。`safePath.ts::refusesPrivateServedFile` 只套用 Git／環境檔規則，Studio 的 `isPrivateProjectPath` 另外區分紀錄及可用素材。待把兩套規則接到靜態伺服器與編譯器，驗證正常的 Studio 素材、手動編輯與 runtime 注入。
+- #7830 (`52d43f33a3`) 部分採用。`privateProjectFile.ts::isPrivateArchiveFile` 讓封裝排除憑證與代理狀態，核對原始與實體路徑，保留 `.hyperframesignore` 對一般素材的行為。上游的隱藏參照重整待驗證合法素材與省略提示後重訪。
+- #7825 (`9701f0639c`) 延後。`commands/audio.ts` 指定 `.hyperframes/read-audio`，`audio/read/read.ts::readAudio` 直接建立目錄，`writeAtomic` 只處理末端檔案。待共用原子寫入及大小檢查，驗證正常快取、損毀快取及 Windows 目錄連結。
+- #7845 (`96cc8cb852`) 延後。fork 尚無 `trustedExecutable.ts`，`windowsExeSearch.ts::withOnlyTrustedPathFolders` 以實體工作目錄為界。和 #7854 一起驗證巢狀專案、實體路徑與 PATH 中的合法安裝位置。
+- #7854 (`7184b6694e`) 延後。`ffBinaries.ts::scanPath` 與 `windowsExeSearch.ts::trustedPathFolders` 各自掃描 PATH，祖先排除規則須保留合法安裝路徑。待測試子目錄、8.3 路徑、大小寫及同磁碟上的合法系統安裝。
+- #7853 (`f891a30581`) 延後。`staticProjectServer.ts` 的程序內轉送及 Engine／Producer `fileServer.ts::createFileServer` 的監聽型態不同。待統一 Host 驗證且保留程序內來源、代理與明確設定的非 loopback Engine 監聽。
+- #7852 (`490199cef8`) 延後。Engine `fileServer.ts::createFileServer` 可自訂監聽位址，CLI `staticProjectServer.ts` 還有程序內來源。待 #7853 建立共用 Host 規則後，再用明確綁定位址及 Studio runtime 編輯能力驗證頁面標記。
+- #7848 (`de1ce68988`) 延後。`auth/resolver.ts::resolveCredential` 先讀旗標和 process env，再讀已保存登入，fork 尚無 `media-environment.ts` 的專案環境整合。待以模擬帳號驗證已儲存登入、明確旗標、process env 和父子專案 `.env` 的優先序，並同步 media-use。
+- #7849 (`70d60ce037`) 延後。`privateProjectFile.ts::receivedFiles` 辨識接收來源，`publishProject.ts::leaveOut` 直接組字串；fork 尚無上游的兩個診斷模組。待共用可測的診斷文字格式與 Windows 查詢前檢查，保留同共享專案及結構化輸出。
+- #7858 (`c030e3193d`) 延後。`publishProject.ts` 的外部參照分支已有 `srcOnAnotherNetworkRoot`，`collectProjectFiles` 與 `includeReferencedProjectFile` 仍有各自的磁碟查詢入口。待用 Windows 替身證明所有非專案共享在查詢前被排除，同共享專案與雲端渲染仍能封裝。
+- #7851 (`d8e36aa9dc`) 延後。`assetMediaType.ts::refusedMediaReferences`、`audioStage.ts` 及 `extractVideosStage.ts` 分別進行預檢和消費來源。待集中 URI／Windows 磁碟字母的分類，證明映射後來源也沿用 fork 的實體路徑和受限網路規則。
+- #7838 (`f0fb7aa5a8`) 延後。`videoFrameExtractor.ts::extractAllVideoFrames` 的下載和 `urlInput.ts` 的直接輸入有不同錯誤路徑。待覆蓋下載快取命中、非媒體資料、封裝格式與暫存回收，保留 fork 的受限快取及錯誤分類。
+- #7832 (`a2f9267089`) 部分採用。`snapshot.ts::printReview` 和擷取錯誤的終端文字會跳脫控制字元，JSON 保留原值。`proxyTranscoder.ts` 尚無 `resolveStill`，待導入 still 快取後驗證回收會保留使用中的條目。
+- #7847 (`fe21bee3cf`) 不採用上游實作。`privateProjectFile.ts::receivedFiles` 已沿實體父路徑讀取紀錄，透過 Windows 大小寫正規化及檔案身分匹配；`readReceivedRecord` 拒絕連結紀錄。若長短路徑測試證實仍有遺漏，保留 fork 的連結防護後單獨修補。
+- #7827 (`e1043659d4`) 延後。`urlDownloader.ts::downloadWithRetry` 已有速度與大小限制，並另有受限 DNS 與快取；上游新增絕對期限及磁碟保留額。待以同磁碟並行及未知長度下載驗證保留額，涵蓋逾時上限與重試後資源釋放。
+- #7833 (`39dc1e232d`) 延後。`gsapLivePreview.ts::createGsapLivePreview` 與 `gsapParsedTween.ts::findParsedTween` 直接存取預覽視窗。待 #7817 進入 fork 後，用密封與一般 iframe 驗證 GSAP、3D 與 keyframe fallback。
+- #7862 (`1f17b3dfeb`) 延後。`Player.tsx::Player` 尚未使用上游 `frameToken.ts` 的 token 更新機制。待 #7817 進入 fork 後，驗證延遲請求遇重載或切換專案時只採用當前 token。
+- #7856 (`ae5829db7e`) 延後。`opaqueFrameLoads.ts::serveTokenPreviewPaths` 處理預覽回應，fork 的 `proxyTranscoder.ts::waitForProxy` 另有等待期限。待 Chrome 驗證慢代理工作、預檢及短路回應，確保本地 API 的動詞與來源限制維持有效。
+- #7806 (`88ffe087ca`) 延後。`opaqueFrameLoads.ts::opaqueFrameLoadGranted` 與 `serveTokenPreviewPaths` 已區分帶 token 的預覽素材，擴大類型會改變其讀取範圍。待以密封 Chrome iframe 驗證圖片、媒體和 fetch，並檢查無 token、失效 token 及私有路徑。
+- #7824 (`5341d7255c`) 延後。`useConsoleErrorCapture.ts::useConsoleErrorCapture` 使用現有預覽通道，fork 沒有上游 `editingPort.ts`。待編輯通道進入 fork 後，驗證切頁清除、同頁晚到錯誤與跨框架訊息來源。
+- #7817 (`a73ecff2be`) 延後。`NLEPreview.tsx::NLEPreview` 與 `Player.tsx::Player` 的 host 介面沒有上游的 frame-token 生命週期。待一併驗證編輯權限、原生媒體載入、三個預覽畫面與一般預覽相容性。
+- #7811 (`3a4f572523`) 延後。`packages/studio/src/index.ts` 尚無上游 `previewChannel.ts` 的可共用編輯 client。待該通道落地且 fork 有第二個 host 呼叫端時評估公開匯出。
+- #7841 (`ce18c3a102`) 不採用。根目錄 `plugin.json` 與工作區 `package.json` 的版本屬發佈批次，這批只逐筆移植。待 fork 獨立發佈時才統一調整版本。
+- #7850 (`064c436557`) 不採用。`docs/changelog.mdx` 與 `packages/cli/package.json` 的版本跳升代表上游整版發佈。待 fork 選定發佈基線並驗證工作區與各外掛版本時重訪。
+- #7855 (`c46143dd79`) 不採用。`docs/changelog.mdx` 的 Core 快捷鍵搬移在第 10 批 #7835 已略過，fork 使用 `playbackShortcuts.ts::shouldIgnorePlaybackShortcutTarget`。待快捷鍵搬移實際採用後，再補 fork 發佈說明。
+
+- 第 11 批 `ce18c3a102..52d43f33a3`，已裁決 25/25。

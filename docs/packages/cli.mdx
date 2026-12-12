@@ -1084,6 +1084,8 @@ npx hyperframes publish --space <space-id>
 | `--space <space-id>`     | Publish into a shared team space. Requires sign-in.                |
 | `--proxy` / `--no-proxy` | Bake H.264 proxies for browser-hostile codecs, or skip them        |
 
+Project archives used by `publish`, cloud rendering, and feedback exclude credential files and agent or editor state, even when `.hyperframesignore` rules would include them.
+
 `publish` zips the project, uploads it, and prints a URL that resolves to stored
 content — so it keeps working after the CLI exits. No local server stays alive,
 and no tunnel is opened.
@@ -1415,6 +1417,9 @@ nothing reports `motion_selector_missing` rather than quietly passing.
 ### `snapshot`
 
 Capture specific frames as PNGs, without waiting for a full render.
+
+Snapshot review labels and capture errors show control characters as visible escapes
+in terminal output. JSON output keeps the original text.
 
 Snapshot frame extraction downloads remote video clips over public HTTPS. If a download
 fails, the capture reports the affected host and continues with the other frames.
