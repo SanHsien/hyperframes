@@ -1926,3 +1926,32 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 - #7920（`8e8eeb2059`）不採用。`.github/workflows/publish.yml` 的發布工作有原作者儲存庫閘門。待 fork 獲准建置自己的 Lambda release 資產，再驗證重跑時使用同一份不可變產物。
 
 - 第 13 批範圍 `97d8f26e71..dab8dc8070` 共 25 筆，已裁決 25/25。
+
+### 第 14 批接續
+
+- #7926（`25c6035212`）延後。`skills/media-use/audio/scripts/carve.mjs::loadCore` 會從專案解析分析程式，上游移除該信任來源並改用隨附 bundle。待合併 #7893 並驗證隨附 bundle 可離線完成實際音訊分析後重訪。
+- #7928（`6411df4e35`）延後。`notMediaPayload.ts::playlistLeavesItsFolder` 及 `assetMediaType.ts::dropMediaOutsideProject` 目前以媒體與根目錄檢查為主，上游增加私人檔案與文字圖判斷。待以 fork 的現有實體路徑規則驗證多重素材根目錄、私有目錄下正常工作產物及 HLS 後重訪。
+- #7925（`209477b658`）延後。`htmlCompiler.ts::embedLocalFontFaces` 有目錄與外部連結檢查，Core 的 `refusesPrivateServedFile` 與 Studio 的私人記錄政策涵蓋範圍不同。待先共用私人檔案政策，再同時驗證本機字型、相容的根目錄素材及 Windows 路徑別名後重訪。
+- #7906（`7aaeb93716`）延後。`plan.ts::compilePlanComposition` 及兩個雲端 transport 的 `untarDirectory` 分屬複製與解封裝邊界，上游同時修改路徑分段及連結處理。待分別驗證合法雙點前綴、Windows junction、一般檔及長檔名硬連結，維持現有 tar 版本後重訪。
+- #7927（`d5f0b1a5bf`）延後。`safePath.ts::isPrivateProjectPath` 只特判根目錄的應用記錄，`localPage.ts::startLocalPageServer` 未採 Studio 的 `hostHeaderAllowed`，`plugin-cli.mjs::pluginVersion` 另有 manifest 信任規則。待分開驗證巢狀記錄與根目錄可用素材、合法 loopback Host、既有外掛版本及安裝目錄識別後重訪。
+- #7930（`aed28486f3`）延後。`gsapInline.ts::inlineComputedTimelines` 的既有深度及迭代上限與上游新增的全腳本預算是不同層級。待以正常大型場景驗證開銷，並驗證超限回復、深 AST 安全邊界及預設參數的計數後重訪。
+- #7860（`04b690361a`）不採用。`urlDownloader.ts::fetchWithValidatedRedirects` 的受限下載走 `directPublicRequest`，不經上游的 Undici dispatcher。待受限下載改用可注入 dispatcher 且須跨 Bun／Node 驗證後重訪。
+- #7931（`ead110aab9`）延後。`urlInput.ts::urlInputArgs` 與 `notMediaPayload.ts::playlistLeavesItsFolder` 保有 fork 的 HTTPS 代理及本機清單規則，上游另限制 FFmpeg demuxer。待驗證 Windows 既有 FFmpeg、自包含媒體、受支援 HLS 與分散式音效 sidecar 的相容性後重訪。
+- #7935（`49e9424baa`）延後。`captureCompositionFrame.ts` 與 layout、validate、motion-shot 的瀏覽器生命週期與 Engine `browserManager.ts` 的渲染入口各自管理。待驗證各入口與慢啟動只放行本次頁面伺服器，且沿用 fork 代理及清理後重訪。
+- #7941（`707e20f185`）延後。`studioServer.ts::getThumbnailBrowser` 的 lease 與 `launch.ts::registerBrowserSessionCleanup` 各自管理，變更依賴 #7935 的共用啟動入口。待接入 #7935 後驗證不同縮圖來源的隔離及 Ctrl-C 發生在 profile 建立前後都能清理後重訪。
+- #7922（`dac0468f70`）不採用。`.github/workflows/publish.yml` 的 repository 閘門限制上游發版，上游新增封包形狀、registry 與 prerelease 標籤檢查。待 fork 明確啟用獨立封包發佈契約後重訪。
+- #7919（`4729099148`）採用。`hfIdAssignment.ts::mintHfId` 對加長後的候選 ID 也檢查是否已使用，並保留原有短 ID 順序。回歸測試覆蓋短 ID 無可用候選的分支。
+- #7907（`1e040f6fef`）採用。`NLEPreview.tsx::NLEPreview` 按未變形的版面尺寸，在 ResizeObserver 回呼內更新預覽。回歸測試涵蓋原尺寸與四分之一 CSS 縮放。
+- #7756（`889143eac9`）延後。`colorGrading.ts::hideSourceElement`、`screenshotService.ts::syncVideoFrameVisibility` 與 Studio 的 GSAP 讀取器共用來源可見性契約。待用本機生成素材驗證漸溶、擦除及靜態分層在預覽與輸出像素都一致後重訪。
+- #7939（`e8f1fff5fd`）延後。`preview.ts::registerPreviewRoutes` 仍直接建置，fork 尚無 `subCompositionBuild` worker。待採 #7857 時以子程序驗證有工作時等待、閒置時可退出及 worker 替換後正常收尾。
+- #7759（`cadcdb9555`）延後。`browserManager.ts::createBrowserLaunchFingerprint` 會解析主機快取，但 Vulkan／WSL 測試的 `acquireBrowser` 用 Puppeteer 替身。待確認哪個 fork 測試路徑仍會執行真實 Chrome，再以替身驗證啟動及探測都隔離後重訪。
+- #7857（`d159ec51c0`）延後。`preview.ts::registerPreviewRoutes` 在請求內呼叫 `buildSubCompositionHtml`。待同時接入 #7939，驗證開發／打包入口、慢建置時平行請求仍回應、逾時後重試及 fork 私有路徑規則後重訪。
+- #7893（`94e499d8cf`）延後。`skills/media-use/audio/scripts/carve.mjs::main` 已呼叫 `analyseCarveDynamics`，目前由 `loadCore` 匯入，尚無上游生成器。待導入 #7926 時一併驗證 bundle 匯出與實際 carve 後重訪。
+- #7844（`b741ecf132`）延後。`usePlaybackKeyboard.ts::attachIframeShortcutListeners` 直接監聽 iframe 文件。待驗證封閉 iframe 的連接埠綁定、輸入欄隔離、按鍵釋放和重載後的訂閱清理再移植。
+- #7685（`916bcc83a6`）不採用。`playbench/run.ts::playOnce` 是 fork 現有量測入口，沒有上游 `webkit-stops.ts` 的十段驗收。待 WebKit 基準納入本線並取得乾淨與失敗樣本後重訪。
+- #7784（`b2e6076b7e`）延後。`auth/status.ts::billingRows` 僅呈現帳戶資訊，fork 尚無 billing 子命令或上游 plan 模組。待確立付費管理入口及網址信任契約，驗證顯示、開啟及未登入路徑後重訪。
+- #7933（`8ec98be29a`）不採用。`packages/studio-server/vitest.config.ts::test` 維持預設逾時。本批禁止放寬逾時；若 CI 確認 CPU 競爭，先隔離真實 bundler 測試並量測有界的慢路徑。
+- #7924（`d796fd59ec`）不採用。`skills-manifest.json::skills` 未列 style-sampling，fork 無該技能的 Pull 流程。待引入該技能且確認 CLI 能核驗既有範本後重訪。
+- #7929（`9f85cf0a25`）不採用。`.github/workflows/publish.yml::jobs.publish` 受上游 repository 閘門限制，現行工作流無上游的歷史 bundle／receipt 查找。待 fork 採用具備首次執行及重試合約的發佈流程時重訪。
+- #7921（`1b29623f18`）不採用。`packages/cli/package.json::version` 與其他工作區 manifest 各自維持 fork 的整體版本，該提交只有發版版號及說明。待整批產品同步並決定版本對齊時重訪。
+- 第 14 批範圍 `25c6035212..707e20f185` 共 25 筆，已裁決 25/25。
