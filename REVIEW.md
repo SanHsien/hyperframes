@@ -1,5 +1,13 @@
 # Repository review（Windows-only）
 
+## 2026-12-12 第 16 批接續
+
+- `FIX_COMMIT_SHA`（2026-12-12，#7975）Skills 的 Git 查詢使用獨立目錄與明確的 Git 目錄，避免讀取目前專案的 Git 設定。基線缺少隔離，修正後相關焦點 71 項通過。
+- `FIX_COMMIT_SHA`（2026-12-12，#8000）Studio 外層 HTML 只允許同源頁面嵌入。根頁、編輯器路由及 bundle 缺失三項回歸在基線缺標頭，修正後皆通過。
+- `FIX_COMMIT_SHA`（2026-12-12，#7958）驗證及關鍵影格人讀輸出跳脫控制字元。tab 回歸在基線失敗，修正後文字顯示可見跳脫，JSON 可還原原字元。
+- `FIX_COMMIT_SHA`（2026-12-12，#7962）Inspector 在程序內驗證瀏覽器不存在時的 HTTP 503。基線 2 項逾時，修正後合約 4 項通過。
+- `FIX_COMMIT_SHA`（2026-12-12，#7982）匯入字幕時原子替換固定名稱的 `transcript.json`。硬連結回歸在基線改寫原檔，修正後保留；既有 14 項失敗名稱一致。
+
 ## 2026-12-12 `style-7-prod` 視覺迴歸
 
 - 修復提交 `FIX_COMMIT_SHA`（待定）。同一個 `3e3ce08bb7` 在 12-10 通過、12-11 有 10 張失敗，12-12 的推送再次重現。失敗影格集中在 1.33–2.83 秒的片頭標題，空格兩側的字各向外移約 2–3 px。在 2.00 秒，標題所在水平帶占全圖平方 RGB 誤差的 99.98%，底線邊界一致。兩個排程 run 使用相同的基底映像、Chrome headless shell 與 FFmpeg，下載的 MP4 SHA-256 也一致。兩份日誌的 apt 層均為 `CACHED`，未列安裝版本，尚無法確認哪個相依套件造成文字排版差異。[12-10 通過](https://github.com/SanHsien/hyperframes/actions/runs/48667217896/job/149584169766) · [12-11 失敗](https://github.com/SanHsien/hyperframes/actions/runs/48899545933/job/150387350898) · [12-12 重現](https://github.com/SanHsien/hyperframes/actions/runs/48961377620/job/150591480347)

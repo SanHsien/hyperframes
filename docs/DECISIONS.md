@@ -1985,3 +1985,34 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 - #7932（`725d13bb1d`）不採用。`packages/cli/package.json::version` 等 manifest 的差異只有上游發版版號與說明。待 fork 做整體版本對齊時重訪。
 
 - 第 15 批範圍 `a2e7306b2f..5e0c3db128` 共 25 筆，已裁決 25/25。
+
+### 第 16 批接續（batch 16）
+
+- 凍結清冊第 376–400 筆，`ce8d55d302..02c1fb48e7`。工作樹基底 `c81c9de6db` 的決策記錄到第 14 批，審查期間另核對已落地的第 15 批。
+- `02c1fb48e7`（#8000）採用。`packages/cli/src/server/studioServer.ts` 的 `createStudioServer` 對 SPA 與缺 bundle 頁加同源 framing 標頭。三項回歸在基線失敗，修正後通過。
+- `e368db138f`（#7975）調適採用。`packages/cli/src/utils/skillsManifest.ts` 的 `remoteHeadSha` 使用獨立工作目錄及 Git 目錄，保留背景檢查的專案定位。基線缺隔離，修正後三個焦點測試檔共 71 項通過。
+- `2a28e43685`（#7964）延後。`packages/studio-server/src/helpers/safePath.ts` 的 `resolveWritableWithinProject` 與 `packages/cli/src/registry/installer.ts` 的 `assertContentTarget` 各有既有路徑規則。先用 Windows 短路徑與大小寫案例核對同一實體目標，並確認 registry 既有合法設定檔可安裝。
+- `c68c78445d`（#7979）延後。`packages/core/src/safePath.ts` 的 `refusesPrivateServedFile` 與 `packages/studio-server/src/helpers/safePath.ts` 的 `isPrivateProjectPath` 分別保護檔案服務與 Studio。統一分類前驗證 lint、history 和 Studio 會排除憑證，同時保留合法樣式與 fork 封裝排除規則。
+- `32fe10a8b3`（#7988）延後。`packages/studio-server/src/history/projectHistory.ts` 的 `openProjectHistory` 與 `helpers/safePath.ts` 的 `pinWritableWithinProject` 分屬歷史和一般寫入邊界。和 #7964 一起驗證歷史復原與 claim 全數走同一個 Windows 實體路徑判定。
+- `ce8d55d302`（#7958）調適採用。`packages/cli/src/commands/validate.ts` 與 `keyframes.ts` 的文字輸出沿用從 `snapshot.ts` 抽出的跳脫規則。基線直接輸出 tab，修正後文字可見，JSON 保留原字元。
+- `6f88be3941`（#7913）延後。`packages/cli/src/cli.ts` 的 `printNotices` 與 `commands/add.ts` 的 `installOne` 需區分專案字串和框架格式。先以輸出測試覆蓋頁面、registry 與錯誤文字，並確認格式控制仍可用。
+- `5979991d5f`（#7987）延後。`packages/cli/src/commands/check.ts` 的 `reportCheckFailure` 及 `capture/video.ts` 的 `runVideoMode` 各自輸出錯誤。與 #7913 共用文字跳脫，驗證錯誤內容的換行可見並保留排版及 JSON 格式。
+- `c4d607c7f8`（#7980）延後。`packages/core/src/runtime/bridge.ts` 的 `installRuntimeControlBridge` 核對訊息來源視窗，fork 的 `studioPreviewMark.ts` 缺 `servedToAnotherSite`。先證明 fork 預覽路由會產生可信的跨站標記，再驗證只傳送及接收播放訊息。
+- `1463158a4b`（#7983）延後。`packages/aws-lambda/src/sdk/deploySite.ts` 的 `deploySite` 涉及站點輸出，需和啟動渲染的 bucket 檢查一致。在 AWS SDK 替身驗證帳戶不符會在任何上傳之前停止，並核對文件中的跨帳戶行為。
+- `ca25558083`（#7981）延後。`packages/cli/src/browser/manager.ts` 的瀏覽器查找與 `commands/lambda/prebuiltHandler.ts` 的快取安裝跨越多種平台安裝器。以 Windows ACL、junction、既有使用者快取及 POSIX 權限測試確認安全邊界。
+- `7623f4fa12`（#7970）延後。`packages/cli/src/heygen/v3.ts` 與 `media-use/lib/credit-limit.mjs` 處理工作紀錄及額度，`commands/publish.ts` 另處理發布目標。先驗證外來專案紀錄無法改變本機額度，且既有本機紀錄升級後仍能去重，再獨立審查發布提示。
+- `a694ae477d`（#7982）部分採用。`packages/cli/src/api/transcribe.ts` 的 `importTranscript` 原子替換固定名稱的 JSON。基線會改寫硬連結原檔，修正後保留。`writeCaptionSidecar` 與 `whisper/transcribe.ts` 的 `transcribe` 待驗證長輸出名稱、既有別名拒絕及外部程序暫存。
+- `d53b6059bd`（#7992）延後。`packages/producer/src/services/render/stages/probeStage.ts` 的 `hasRuntimeMediaChanges` 及 `htmlCompiler.ts` 的 `compileForRender` 分屬掃描與編譯。分開驗證線性掃描語意，以及上限內、正好上限、超限與巢狀組合在讀檔和編譯各階段的一致性。
+- `95e4e7f880`（#7550）延後。`packages/core/src/runtime/compositionLoader.ts` 的 `mountCompositionContent` 與 `packages/producer/src/services/htmlCompiler.ts` 的 `compileForRender` 各自處理子組合。確認預設與覆寫媒體在瀏覽器與 Producer 結果一致，並以慢速探測測試驗證探測順序及受限下載。
+- `33e1a36a39`（#7978）略過。第 15 批延後 #7795，fork 的 `packages/core/src/runtime/preloadMedia.ts` 的 `releaseMedia` 與 `packages/player/src/iframe-dom.ts` 的 `createCompositionIframe` 缺該 WebKit 策略。若未來調適 #7795，將嵌入頁腳本編輯、Safari pending seek 和媒體釋放納入同一組驗證。
+- `602956a662`（#7962）調適採用。`packages/inspector/tests/httpContract.test.ts` 直接在程序內啟動無瀏覽器案例，保留 Windows 使用者目錄隔離。基線 2 項逾時，修正後 4 項通過。
+- `6f81d5481d`（#7984）略過。`packages/inspector/tests/httpContract.test.ts` 的 `start` 在基線有 2 項逾時，採用 #7962 後該輪 4 項通過。若啟動逾時重現，先檢查子程序退出與 ready 事件。
+- `778a005641`（#7974）延後。`packages/cli/src/server/studioServer.ts` 的 `createStudioServer` 與 `renderSetupWorker.ts` 是 Studio lint 及工作程序入口。用可控制的慢速 lint 驗證主程序可回應、取消能回收子程序，且 Producer 建置產物包含 worker。
+- `e6d5c699b1`（#7972）延後。`packages/cli/src/commands/diff.ts` 與 `measure/diff.ts` 的 `diffVideos` 負責既有差異輸出。需求確認後，以固定遮罩、渲染失敗和可重現分數驗證新 `--hide` 旗標。
+- `a707e47379`（#7960）略過。`.github/workflows/publish.yml` 的發布工作與 `docs/contributing/release-channels.mdx` 描述上游 npm 發布。上游發布政策變動若影響 fork 文件的實際操作時再調整。
+- `45ff3526c0`（#7966）略過。fork `.github/workflows/` 缺 `publish-mcp-registry.yml`，現有 npm `publish.yml` 有上游 repository 閘門。只有維護者新增 fork 自有 MCP Registry 發布流程時再審。
+- `af873924db`（#7969）略過。`docs/weekly-updates.mdx` 對照 `docs/changelog.mdx` 列上游產品能力，該週摘要含尚未驗收的項目。整批功能版本對齊後再補摘要。
+- `028ab75535`（#7973）略過。`packages/cli/package.json` 的 `version` 與 `docs/changelog.mdx` 屬成組發版資料。fork 決定整體對齊 v0.9.59 時重訪。
+- `a6dd840eb1`（#7994）略過。`packages/cli/package.json` 的 `version` 與 `docs/changelog.mdx` 屬成組發版資料。fork 決定整體對齊 v0.9.60 時重訪。
+
+- 第 16 批已裁決 25/25，上游水位維持原值。
