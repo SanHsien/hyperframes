@@ -239,22 +239,29 @@ describe("Studio bundle file reads", () => {
     expectClosed();
   });
 
-  it("preserves the unavailable-bundle diagnostic", async () => {
+  it("restricts framing of the unavailable-bundle diagnostic", async () => {
     fs.unlinkSync(path.join(hooks.studioDir, "index.html"));
     const response = await server.app.request("/");
     expect(response.status).toBe(500);
+    expect(response.headers.get("Content-Security-Policy")).toBe("frame-ancestors 'self'");
+    expect(response.headers.get("X-Frame-Options")).toBe("SAMEORIGIN");
     expect(await response.text()).toContain("HyperFrames Studio unavailable");
   });
 
-  it("still injects runtime environment into the SPA fallback", async () => {
-    vi.stubEnv("VITE_STUDIO_STATIC_TEST", "runtime-value");
-    const response = await server.app.request("/editor");
-    expect(response.status).toBe(200);
-    const text = await response.text();
-    expect(text).toContain("Studio");
-    expect(text).toContain('"VITE_STUDIO_STATIC_TEST":"runtime-value"');
-    expectClosed();
-  });
+  it.each(["/", "/editor"])(
+    "restricts framing and injects runtime environment on %s",
+    async (route) => {
+      vi.stubEnv("VITE_STUDIO_STATIC_TEST", "runtime-value");
+      const response = await server.app.request(route);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Content-Security-Policy")).toBe("frame-ancestors 'self'");
+      expect(response.headers.get("X-Frame-Options")).toBe("SAMEORIGIN");
+      const text = await response.text();
+      expect(text).toContain("Studio");
+      expect(text).toContain('"VITE_STUDIO_STATIC_TEST":"runtime-value"');
+      expectClosed();
+    },
+  );
 
   it.each(["stat", "read"])("closes a file when %s fails", async (step) => {
     fs.writeFileSync(path.join(hooks.studioDir, "assets", "file.js"), "bytes");

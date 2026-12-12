@@ -1179,6 +1179,8 @@ export function createStudioServer(options: StudioServerOptions): StudioServer {
 
   // SPA fallback
   app.get("*", (c) => {
+    c.header("Content-Security-Policy", "frame-ancestors 'self'");
+    c.header("X-Frame-Options", "SAMEORIGIN");
     const indexPath = resolve(studioDir, "index.html");
     const indexContent = readBundleFile(indexPath);
     if (indexContent === null) {
