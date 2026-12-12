@@ -12,6 +12,7 @@ import { basename, join } from "path";
 import { cpus } from "os";
 import { createConcurrencyLimit } from "../utils/concurrencyLimit.js";
 import { parseHTML } from "linkedom";
+import { createStagingDir } from "@hyperframes/core/atomic-file";
 import { isPathInside } from "@hyperframes/parsers/asset-paths";
 import { resolveProjectRelativeSrc } from "@hyperframes/parsers/asset-resolution";
 import { alphaDecoderFor } from "@hyperframes/parsers/media-alpha";
@@ -2574,12 +2575,11 @@ export async function extractAllVideoFrames(
     // fallback would silently multiply disk usage per member). The
     // `.partial-` name puts crashed leftovers under the GC's aged-partial
     // sweep.
-    const tempDir = cacheRootDir
-      ? join(cacheRootDir, `${group.groupId}.partial-${process.pid}`)
-      : join(options.outputDir, group.groupId);
-
+    let tempDir: string | undefined;
     try {
-      rmSync(tempDir, { recursive: true, force: true });
+      const parent = cacheRootDir ?? options.outputDir;
+      if (!cacheRootDir) mkdirSync(parent, { recursive: true });
+      tempDir = createStagingDir(parent, `${group.groupId}.partial-`);
       // A long union can fail even when each shorter
       // member range succeeds. Do not retry the optimization itself; preserve
       // the established grouped→direct fallback and apply bounded retries only
@@ -2623,7 +2623,7 @@ export async function extractAllVideoFrames(
       );
       return fallback;
     } finally {
-      rmSync(tempDir, { recursive: true, force: true });
+      if (tempDir) rmSync(tempDir, { recursive: true, force: true });
     }
   }
 
