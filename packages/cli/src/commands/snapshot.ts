@@ -1,3 +1,4 @@
+import { terminalText } from "../ui/format.js";
 import {
   DEFAULT_CONFIG,
   buildZeroDurationDiagnostic,
@@ -1338,15 +1339,6 @@ function snapshotEnvelope(
 function timeFromName(path: string): number | null {
   const match = /at-([\d.]+)s\.png$/.exec(path);
   return match ? Number(match[1]) : null;
-}
-
-function terminalText(text: string): string {
-  return text.replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, (character) => {
-    if (character === "\n") return "\\n";
-    if (character === "\r") return "\\r";
-    if (character === "\t") return "\\t";
-    return `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`;
-  });
 }
 
 function printReview(
