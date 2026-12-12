@@ -482,3 +482,28 @@ describe("keyframes project compositions", () => {
     expect(collectCompositions(join(dir, "index.html"))).toHaveLength(1);
   });
 });
+
+it("escapes tabs in the human report and retains them in JSON", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hf-keyframes-text-"));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  const source = join(dir, "index.html");
+  writeFileSync(
+    source,
+    wrap(`
+      const tl = gsap.timeline({ paused: true });
+      tl.to("#dot	label", { x: 10, duration: 1 });
+      window.__timelines = [tl];
+    `),
+  );
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  onTestFinished(() => log.mockRestore());
+
+  await runCommand(keyframesCommand, { rawArgs: [source] });
+  expect(log.mock.calls.flat().join("\n")).toContain("#dot\\tlabel");
+  log.mockClear();
+
+  await runCommand(keyframesCommand, { rawArgs: [source, "--json"] });
+  expect(JSON.parse(log.mock.calls.flat().join("\n"))).toMatchObject({
+    compositions: [{ tweens: [{ target: "#dot\tlabel" }] }],
+  });
+});

@@ -1,3 +1,4 @@
+import { terminalText } from "../ui/format.js";
 import { launchManagedBrowser, resolveManagedGpuMode } from "../browser/launch.js";
 // The media-metadata wait exists twice on purpose: once Node-side and once
 // inside a page.evaluate() body, which is serialized into the browser and
@@ -565,7 +566,7 @@ function printContrastFailures(failures: ContrastEntry[]) {
   for (const cf of failures) {
     const threshold = cf.large ? "3" : "4.5";
     console.log(
-      `    ${c.warn("·")} ${cf.selector} ${c.dim(`"${cf.text}"`)} — ${c.warn(cf.ratio + ":1")} ${c.dim(`(need ${threshold}:1, t=${cf.time}s)`)}`,
+      `    ${c.warn("·")} ${terminalText(cf.selector)} ${c.dim(`"${terminalText(cf.text)}"`)} — ${c.warn(cf.ratio + ":1")} ${c.dim(`(need ${threshold}:1, t=${cf.time}s)`)}`,
     );
   }
 }
@@ -595,7 +596,7 @@ function emitJsonReport(
 }
 
 function formatConsoleEntry(prefix: string, e: ConsoleEntry): string {
-  return `  ${prefix} ${e.text}${e.line ? c.dim(` (line ${e.line})`) : ""}`;
+  return `  ${prefix} ${terminalText(e.text)}${e.line ? c.dim(` (line ${e.line})`) : ""}`;
 }
 
 function formatTotals(
@@ -642,7 +643,7 @@ function emitFailureReport(message: string, asJson: boolean): void {
     );
     return;
   }
-  console.error(`${c.error("✗")} ${message}`);
+  console.error(`${c.error("✗")} ${terminalText(message)}`);
 }
 
 export default defineCommand({
@@ -680,7 +681,9 @@ Examples:
     const asJson = Boolean(args.json);
 
     if (!asJson) {
-      console.log(`${c.accent("◆")}  Validating ${c.accent(project.name)} in headless Chrome`);
+      console.log(
+        `${c.accent("◆")}  Validating ${c.accent(terminalText(project.name))} in headless Chrome`,
+      );
     }
 
     try {

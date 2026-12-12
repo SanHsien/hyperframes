@@ -1479,6 +1479,9 @@ It skips inputs that fail the media check and reports a warning.
 
 ### `keyframes`
 
+Human-readable `keyframes` output displays control characters as visible
+escapes. JSON output preserves the original values.
+
 Show the GSAP, CSS, and Anime.js keyframes actually detected in a composition —
 or render an onion-skin diagnostic of one element's motion.
 
@@ -1541,6 +1544,9 @@ npx hyperframes grade-compare --for frame.png --luts warm.cube,cool.cube
 ### Deprecated: `validate`, `inspect`, and `layout`
 
 The `validate` media-fit diagnostic reports load errors separately from sources that have not finished loading before the timeout.
+
+Human-readable `validate` output displays control characters in project text
+as visible escapes. JSON output preserves the original values.
 
 All three still run, and all three print a deprecation line on stderr and set
 `_meta.deprecated: true` in `--json` output. `validate` was the runtime-only
