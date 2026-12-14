@@ -425,3 +425,8 @@ CLI 的 `colorGradingShaderStages.browser` 與 `chromeOrphans.process` 在這台
 
 - #7894（fork `30cc4e9321`，上游 `bbac8900ea`，2026-12-12）。Studio 對其他來源瀏覽器請求的 lint、媒體 metadata 與圖片縮圖回 403。四個基準失敗案例修正後通過。
 - #7876（fork `872b4a31d1`，上游 `5dc3b336aa`，2026-12-12）。舊憑證測試使用明顯假值。提交 hook 與 Windows CI 檢查 Git 暫存區中的 HeyGen key 外形，僅回報位置。
+
+## 2026-12-14 第 18 批接續
+
+- `FIX_COMMIT_SHA`（2026-12-14，#8028）Lint 逐字比對計時容器的結束標籤。自訂元素名稱的回歸在基線失敗，修正後媒體規則 146 項通過。
+- `FIX_COMMIT_SHA`（2026-12-14，#7755）Cloud render 的快取 HEAD 探測最多等待 10 秒，逾時改為重新上傳。回歸在基線得到快取命中，修正後 offload 焦點 33 項通過。

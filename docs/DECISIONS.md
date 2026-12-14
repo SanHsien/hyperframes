@@ -2046,3 +2046,33 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 - `6115945cf4`（#8035）延後。`scripts/lint-skills.ts` 的 `lintDocRefs` 和 `skills/media-use/audio/references/tts.md` 的 TTS 呼叫說明需要同步；上游還改動多個隨附技能。能驗證 Windows PowerShell 與 POSIX 從任意專案目錄啟動、輸出留在指定位置，再同步範例與 lint。
 
 - 第 17 批範圍 `581a43bb6a..5b2990fc10`，對應固定清冊第 401–425 筆，已裁決 25/25。
+
+### 第 18 批接續（batch 18）
+
+- `4807799c4e`（#8062）略過。`.github/workflows/publish.yml` 的 `pack`／`publish` 限上游 repository，fork 無正式 npm 發布入口；fork 發布政策改變且可驗證維護者權限與最終 SHA後重審。
+- `5fcce21a64`（#8040）延後。`urlDownloader.ts::assertAllowedDownloadUrl` 與下載傳輸已有 fork 的 DNS／直連代理邊界，`studioServer.ts::downloadRemoteGifImageSources` 的原始檔隔離仍需獨立調適；確認所有供檔入口拒絕下載快取，並以正常 GIF 驗證轉換仍可讀取後重審。
+- `06b632017c`（#8048）略過。`urlDownloader.ts` 沒有上游 `assertProxiedHostResolvesPublic` 前置檢查，fork 有獨立的下載傳輸；引入等效的獨立 DNS 前置等待並驗證取消與慢路徑後重審。
+- `70820b386f`（#8039）延後。`previewDocumentStore.ts::createPreviewDocumentStore` 的讀取仍直接開檔，`safePath.ts::isLinkFreeWithinProject` 已用於自有目錄；預覽、波形、縮圖、代理索引可共用受限讀取，且可驗證 Windows junction、硬連結及重建後重審。
+- `55291c00c2`（#8057）延後。`editingAgent.ts::installEditingAgent` 與 `studioPreviewMark.ts::capturePageIn` 使用本線預覽流程，上游屬性還原依賴第 17 批已延後的 #8009；Studio、普通播放和隔離預覽的編輯權限，以及 undo 的重新載入回退都能一起驗證後重審。
+- `39347da9de`（#8060）延後。`projectHash.ts::listSiteFiles` 的雲端清冊和 `publishProject.ts::stagePublishFiles` 的封裝是不同入口；上傳與雜湊使用同一清冊，且保留私密檔排除並通過 Windows 大小寫、8.3 與 junction 的目錄身分驗證後重審。
+- `4721739ee7`（#8034）延後。`htmlCompiler.ts::assertSubCompositionsUsable`、`parseSubCompositions` 和 `recompileWithResolutions` 尚無 #7998 的共用專案外腳本准入政策；初次編譯、重新編譯及 Studio 可共用讀取前檢查與清楚的本機處置訊息後重審。
+- `f97e289058`（#8058）延後。`play.ts::registerCompositionRoute` 與 `staticProjectServer.ts::serveStaticProjectHtml` 均能觸發轉檔，本線缺上游 `requestFromAnotherSite` 契約；在 Studio、play 與靜態服務共用來源規則並驗證本地客戶端、同源與無來源標頭行為後重審。
+- `14c4e4c268`（#8041）延後。`dotEnv.ts::applyDotEnv` 與 `heygen.mjs::loadEnvFromDir` 屬不同載入入口，與第 17 批 #8004 共用信任前提；以隔離環境驗證系統憑證優先、一般專案 fallback 與收到專案的拒絕規則後重審。
+- `fe93f9cd47`（#8047）延後。`urlInput.ts::urlInputArgs` 與 `ffBinaries.ts` 的本機 FFmpeg 參數各有呼叫者，上游 URL 判別會將 Windows 磁碟代號視為 scheme；同一檢查覆蓋所有探測、解碼與轉檔呼叫，並確認 Windows 磁碟和檔案 URL 的字面路徑行為後重審。
+- `524ea46bf9`（#8063）延後。`htmlCompiler.ts::inlineSubCompositions` 和 `rebaseDirectEntryAssetPaths` 的存在檢查直接用 `existsSync`，`assetResolution.ts::resolveCompositionSrc` 已有專案路徑邊界；兩個檢查共用路徑政策，並驗證既有外部素材選項、正常相對引用及 Windows 網路根拒絕後重審。
+- `c4439890cf`（#8013）延後。`formatRead`、`download.ts::downloadFile` 與 media-use 輸出跨不同入口，playlist 子項與第 17 批 #8014 重疊；模型釘選來源可離線核驗、下載鎖涵蓋快取校驗，且人讀輸出和 JSON 都有回歸測試後重審。
+- `5ea86450a2`（#8025）延後。`privateProjectFile.ts::receivedFiles` 目前讀專案收到檔案紀錄，尚無上游宿主狀態契約；有宿主整合，並可驗證不可讀狀態保守處置及 Windows 大小寫與 8.3 的真實身分比對後重審。
+- `7b27fbc84a`（#8038）延後。`chromeHostCeiling.ts::shellStarts`、`hdrCapture.ts::buildHdrChromeArgs` 和 GPU 探測與第 17 批 #8018 修改重疊；以第 17 批落地主線為基準，驗證可靠啟動失敗時的回退及強制沙盒不降級後重審。
+- `3e01f691db`（#8028）採用。`media.ts::innermostTimedWrapper` 沿用 `escapeRegExp` 逐字比對結束標籤，避免相近的自訂元素名稱截斷影片的計時容器。焦點測試基線 145 項通過、1 項失敗，修正後 146 項通過。
+- `f91bbf0dac`（#8050）延後。`inspector/src/service.ts::Inspector` 啟動 Chrome，`engine/src/services/chromeSandbox.ts` 已有 fork 的沙盒判斷與重試；共用邏輯可保留 Windows 啟動行為，並在 Linux root、容器和強制沙盒下驗證後重審。
+- `b29e40d707`（#8045）延後。`htmlCompiler.ts::assertSubCompositionsUsable` 走不同的預先驗證與展開路徑；可將總量與單檔上限對齊，並驗證剛好達標、深巢狀及重複掛載均在解析／渲染前妥善處理後重審。
+- `647bdd4d7c`（#8033）延後。`usePersistentEditHistory` 的 claim 和 `studioPendingEdits.ts::trackStudioPendingEdit` 的完成通知需一起改動，上游依賴全域完成通知；可證明慢速、失敗及切換專案的 close claim 都不會吞掉下一次拖曳，且無需新增複雜度豁免後重審。
+- `e21f56dcad`（#8044）延後。`probeStage.ts::hasVariableBoundMedia` 與 `hasRuntimeMediaChanges` 共用瀏覽器探測判斷，上游超過預算時保守走瀏覽器；以大型組合量測變數與 selector 探測工作量，並驗證慢速瀏覽器路徑及無變更頁面的探測結果後重審。
+- `d7d416124f`（#7999）延後。`useColorGradingController.ts::readRuntimeColorGradingStatus` 讀取預覽狀態，上游增加編輯埠的預覽與播放請求；先確立隔離預覽的權限與停止播放契約，再以 Chromium 驗證工作流後重審。
+- `53080581cb`（#8053）延後。本線未有上游 `heygen/reverse.ts::startReverseSession`，`telemetry/events.ts` 亦無對應事件。引入 reverse session 並可驗證讀取拒絕內容的時間與大小上限後重審。
+- `efc91fc877`（#8061）延後。`useGsapTweenCache.ts::getAnimationsForElement` 已供 Studio 內部使用，上游把它和抓取函式加入 `studio/src/index.ts` 公開入口；有 fork SDK 呼叫者，且可驗證公開型別及隔離預覽的資料來源後重審。
+- `c8df284b2e`（#7993）延後。`frameCapture.ts::armStaticDedup` 與 `perfSummary.ts::aggregateDedup` 已記錄停用分類，上游再拆細具體原因；有診斷需求並能驗證多 worker 彙總、原因基數與 CLI telemetry 相容性後重審。
+- `909a9b183c`（#8054）略過。`scripts/package-size-budgets.json` 的 producer 上限是 fork 封裝驗收值，上游調高對應其套件內容；fork 的已採用變更實際超過預算且可解釋增量後重審。
+- `d317abcdba`（#7755）部分採用。`offload.ts::stillServed` 的 HEAD 請求以 10 秒為限，逾時視為快取失效。焦點測試基線 32 項通過、1 項失敗，修正後 33 項通過。以實際 FFmpeg 驗證重編碼進度、節流與 JSON 輸出後，再審進度事件。
+
+- 第 18 批為固定清冊第 426–450 筆（`5fcce21a64` 至 `d317abcdba`），已裁決 25/25。
