@@ -730,6 +730,8 @@ wrapper or an element with a CSS background. The shader runtime only grades real
 
 **Error.** A `<video>` with `data-start` is nested inside another timed element; the frame extractor resolves the video's start without the wrapper's offset while visibility uses the wrapper's window, so the clip shows wrong frames and disappears partway.
 
+Wrapper names are matched literally, including custom element names such as `x.scene`.
+
 **Fix:** Time the wrapper or the video, never both: remove `data-start` from the wrapper, or move the `<video>` up to be a direct child of the stage.
 
 ## Captions

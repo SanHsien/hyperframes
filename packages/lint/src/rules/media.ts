@@ -444,7 +444,7 @@ const VOID_ELEMENTS = new Set([
   "wbr",
 ]);
 
-const closeTag = (name: string) => new RegExp(`</${name}>`, "gi");
+const closeTag = (name: string) => new RegExp(`</${escapeRegExp(name)}>`, "gi");
 
 function innermostTimedWrapper(
   source: string,

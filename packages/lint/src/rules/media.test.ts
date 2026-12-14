@@ -383,6 +383,11 @@ describe("media rules", () => {
     );
     expect(sibling).toContain('id="scene"');
 
+    const customWrapper = await hintFor(
+      `<x.scene id="custom" data-start="0" data-duration="10"><x-scene></x-scene><video id="v" src="a.mp4" muted></video></x.scene>`,
+    );
+    expect(customWrapper).toContain('id="custom"');
+
     const afterClosed = await lintHyperframeHtml(`
 <html><body>
   <div id="root" data-composition-id="c1" data-width="1920" data-height="1080">
