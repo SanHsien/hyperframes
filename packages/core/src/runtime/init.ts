@@ -169,6 +169,7 @@ import {
   captureMotionBlurBusy,
   initCaptureMotionBlur,
   paintCaptureMotionBlur,
+  teardownCaptureMotionBlur,
   releaseCaptureMotionBlurFrame,
 } from "./captureMotionBlur";
 import { TransportClock } from "./clock";
@@ -6334,6 +6335,11 @@ export function initSandboxRuntimeModular(): void {
       state.beforeUnloadHandler = null;
     }
     picker.disablePickMode();
+    try {
+      teardownCaptureMotionBlur();
+    } catch (err) {
+      swallow("runtime.init.motionBlurTeardown", err);
+    }
     for (const adapter of state.deterministicAdapters) {
       if (!adapter || typeof adapter.revert !== "function") continue;
       try {
