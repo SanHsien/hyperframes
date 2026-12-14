@@ -599,6 +599,8 @@ a video needs, saved as files inside the project. Every asset is recorded, so
 asking for the same thing again reuses the file instead of fetching it twice.
 The `media-use` skill drives this command; you can also run it yourself.
 
+When scanning existing assets, `media-use` skips empty files and displays control characters in the reported filenames as visible escapes.
+
 ```bash
 # Find or make one asset and save it in the project
 npx hyperframes media-use resolve --type sfx --intent "whoosh"

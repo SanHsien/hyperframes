@@ -57,7 +57,11 @@ export function scanExistingAssets(projectDir) {
     if (stat.size === 0) {
       // A 0-byte asset would register clean but fail at render — skip it loudly
       // rather than adopt a broken file.
-      console.error(`media-use: skipping 0-byte asset assets/${rel}`);
+      const displayPath = rel.replace(
+        /\p{Cc}/gu,
+        (ch) => `\\x${ch.charCodeAt(0).toString(16).padStart(2, "0")}`,
+      );
+      console.error(`media-use: skipping 0-byte asset assets/${displayPath}`);
       continue;
     }
     const meta = probe(fullPath);

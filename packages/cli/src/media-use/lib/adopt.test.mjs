@@ -2,7 +2,7 @@ import { strict as assert } from "node:assert";
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { findExistingAsset, adoptExistingAssets } from "./adopt.mjs";
+import { findExistingAsset, adoptExistingAssets, scanExistingAssets } from "./adopt.mjs";
 
 let tmp;
 function setup() {
@@ -72,6 +72,23 @@ function runTests() {
     drop("images/a.jpg");
     assert.equal(adoptExistingAssets(tmp).length, 2);
     cleanup();
+  });
+
+  test("escapes control characters in a skipped asset filename", () => {
+    setup();
+    const errors = [];
+    const original = console.error;
+    try {
+      const assetsDir = join(tmp, "assets");
+      mkdirSync(assetsDir);
+      writeFileSync(join(assetsDir, "empty\u009b.mp3"), "");
+      console.error = (message) => errors.push(message);
+      assert.deepEqual(scanExistingAssets(tmp), []);
+      assert.deepEqual(errors, ["media-use: skipping 0-byte asset assets/empty\\x9b.mp3"]);
+    } finally {
+      console.error = original;
+      cleanup();
+    }
   });
 
   let passed = 0;
