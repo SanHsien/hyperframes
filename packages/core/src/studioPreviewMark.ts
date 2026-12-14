@@ -41,3 +41,11 @@ export function applyAuthoredTiming(
   for (const [name, value] of attrs) el.setAttribute(name, value);
   el.removeAttribute(RUNTIME_STAMPED_ATTR);
 }
+
+/** Project assets may run as page scripts, but must not control the serving origin. */
+export function serviceWorkerScriptFetch(headers: {
+  serviceWorker?: string | string[];
+  fetchDest?: string | string[];
+}): boolean {
+  return headers.serviceWorker === "script" || headers.fetchDest === "serviceworker";
+}

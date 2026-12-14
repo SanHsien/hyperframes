@@ -1017,6 +1017,8 @@ Narrow the context with `--context-fields` (`server`, `selection`, `lint`,
 
 Your composition opens in HyperFrames Studio, and edits to `index.html` and its
 sub-compositions refresh live. Preview and render share the same runtime.
+The Studio preview, `play`, and `present` reject requests for service worker
+scripts. Regular page scripts and dedicated workers can still load.
 Opening preview leaves the project HTML unchanged; element IDs are assigned in
 memory and written to a source file only when an edit to that file is saved.
 

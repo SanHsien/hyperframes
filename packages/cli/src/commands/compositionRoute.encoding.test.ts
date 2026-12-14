@@ -51,6 +51,18 @@ describe.each(ROUTES)("%s /composition/*", (_route, register) => {
     expect(result.text).toBe(`ASSET ${name}`);
   });
 
+  it("rejects service-worker script requests for composition assets", async () => {
+    dir = mkdtempSync(join(tmpdir(), "hf-composition-route-"));
+    writeFileSync(join(dir, "fixture.js"), "/* fixture */");
+    const app = new Hono();
+    await register(app, { dir, name: "test-project", indexPath: join(dir, "index.html") });
+    const get = (headers: Record<string, string>) =>
+      app.request("/composition/fixture.js", { headers });
+    expect((await get({ "service-worker": "script" })).status).toBe(403);
+    expect((await get({ "sec-fetch-dest": "serviceworker" })).status).toBe(403);
+    expect((await get({ "sec-fetch-dest": "script" })).status).toBe(200);
+  });
+
   it("does not serve env files, Git data or the tools' own records", async () => {
     dir = mkdtempSync(join(tmpdir(), "hf-composition-route-"));
     mkdirSync(join(dir, ".git"));

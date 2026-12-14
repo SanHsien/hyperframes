@@ -657,3 +657,11 @@ describe("serveStaticProjectHtml when a sandbox refuses listen()", () => {
     });
   });
 });
+
+it("refuses service-worker script requests for a project asset", async () => {
+  const { url } = await serveWith(Buffer.from("/* fixture */"), "fixture.js");
+  const get = (headers: Record<string, string>) => fetch(`${url}fixture.js`, { headers });
+  expect((await get({ "service-worker": "script" })).status).toBe(403);
+  expect((await get({ "sec-fetch-dest": "serviceworker" })).status).toBe(403);
+  expect((await get({ "sec-fetch-dest": "script" })).status).toBe(200);
+});

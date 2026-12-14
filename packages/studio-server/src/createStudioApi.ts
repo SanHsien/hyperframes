@@ -1,3 +1,4 @@
+import { serviceWorkerScriptFetch } from "@hyperframes/core/studio-preview-mark";
 import { Hono, type Context, type Next } from "hono";
 import type { StudioApiAdapter } from "./types.js";
 import { registerProjectRoutes } from "./routes/projects.js";
@@ -84,6 +85,12 @@ export interface StudioApiOptions extends CaptureSandboxOption {
 
 export function createStudioApi(adapter: StudioApiAdapter, options: StudioApiOptions = {}): Hono {
   const api = new Hono();
+  api.use(async (c, next) => {
+    const serviceWorker = c.req.header("service-worker");
+    const fetchDest = c.req.header("sec-fetch-dest");
+    if (serviceWorkerScriptFetch({ serviceWorker, fetchDest })) return c.text("Forbidden", 403);
+    return next();
+  });
   const sandboxThumbnailCaptures = options.sandboxThumbnailCaptures ?? false;
   api.use("/projects/:id/preview/*", sandboxPreview(sandboxThumbnailCaptures));
   api.use("/projects/:id/thumbnail/*", refuseMediaForAnotherSite("thumbnail"));

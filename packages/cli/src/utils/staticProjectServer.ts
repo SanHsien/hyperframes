@@ -1,3 +1,4 @@
+import { serviceWorkerScriptFetch } from "@hyperframes/core/studio-preview-mark";
 import { createServer, request as httpRequest, type Server, type ServerResponse } from "node:http";
 import { Duplex } from "node:stream";
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
@@ -296,6 +297,11 @@ export async function serveStaticProjectHtml(
 
   // fallow-ignore-next-line complexity
   const server = createServer((req, res) => {
+    const { "service-worker": serviceWorker, "sec-fetch-dest": fetchDest } = req.headers;
+    if (serviceWorkerScriptFetch({ serviceWorker, fetchDest })) {
+      res.writeHead(403).end();
+      return;
+    }
     const url = req.url ?? "/";
     if (url === "/" || url === "/index.html") {
       res.writeHead(200, { "Content-Type": getMimeType("index.html") });

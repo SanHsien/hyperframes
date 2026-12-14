@@ -1,3 +1,4 @@
+import { serviceWorkerScriptFetch } from "@hyperframes/core/studio-preview-mark";
 import { setCommandExitCode } from "../utils/commandResult.js";
 import { defineCommand } from "citty";
 import type { Example } from "./_examples.js";
@@ -227,6 +228,9 @@ export async function registerCompositionRoute(
 
   // fallow-ignore-next-line complexity
   app.get("/composition/*", async (ctx) => {
+    const serviceWorker = ctx.req.header("service-worker");
+    const fetchDest = ctx.req.header("sec-fetch-dest");
+    if (serviceWorkerScriptFetch({ serviceWorker, fetchDest })) return ctx.text("Forbidden", 403);
     const reqPath = requestSubPath(ctx.req.url, "composition");
     const filePath = resolve(project.dir, reqPath);
 
