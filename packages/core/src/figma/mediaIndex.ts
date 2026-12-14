@@ -23,8 +23,19 @@ export function indexPath(projectDir: string): string {
   return join(mediaDir(projectDir), "index.md");
 }
 
+const LINE_BREAK = /[\r\n\v\f\u0085\u2028\u2029]/u;
+
+function cell(value: unknown): string {
+  return String(value ?? "")
+    .replace(/[\s\u0085]+/gu, (whitespace) => (LINE_BREAK.test(whitespace) ? " " : whitespace))
+    .replace(/[\p{Cc}]/gu, (character) => {
+      if (character === "\t") return "\\t";
+      return `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`;
+    });
+}
+
 function pad(str: unknown, len: number): string {
-  return String(str ?? "").padEnd(len);
+  return cell(str).padEnd(len);
 }
 
 function formatDur(r: IndexRow): string {
@@ -38,10 +49,6 @@ function formatDims(r: IndexRow): string {
   return "—";
 }
 
-function len(value: unknown): number {
-  return String(value ?? "").length;
-}
-
 export function generateIndexContent(records: IndexRow[]): string {
   const count = records.length;
   const header = `# .media · ${count} asset${count === 1 ? "" : "s"}\n`;
@@ -49,11 +56,11 @@ export function generateIndexContent(records: IndexRow[]): string {
 
   const cols = { id: 4, type: 5, dur: 4, dims: 5, path: 5 };
   for (const r of records) {
-    cols.id = Math.max(cols.id, len(r.id));
-    cols.type = Math.max(cols.type, len(r.type));
-    cols.dur = Math.max(cols.dur, formatDur(r).length);
-    cols.dims = Math.max(cols.dims, formatDims(r).length);
-    cols.path = Math.max(cols.path, len(r.path));
+    cols.id = Math.max(cols.id, cell(r.id).length);
+    cols.type = Math.max(cols.type, cell(r.type).length);
+    cols.dur = Math.max(cols.dur, cell(formatDur(r)).length);
+    cols.dims = Math.max(cols.dims, cell(formatDims(r)).length);
+    cols.path = Math.max(cols.path, cell(r.path).length);
   }
 
   const heading =
@@ -72,7 +79,7 @@ export function generateIndexContent(records: IndexRow[]): string {
         pad(formatDur(r), cols.dur + 2) +
         pad(formatDims(r), cols.dims + 2) +
         pad(r.path, cols.path + 2) +
-        String(r.description ?? ""),
+        cell(r.description),
     );
   }
   return lines.join("\n") + "\n";

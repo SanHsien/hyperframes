@@ -125,3 +125,18 @@ describe("regenerateIndex", () => {
     expect(ours).toBe(theirs);
   });
 });
+it("keeps manifest row fields on one line and makes controls visible", () => {
+  const content = generateIndexContent([
+    {
+      id: "image\u0007",
+      type: "image",
+      path: "one\r\n  two",
+      description: "a\u2028b\u0085c\u009b",
+    },
+    { id: "image2", type: "image", path: "next.png" },
+  ]);
+  expect(content.trimEnd().split(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/u)).toHaveLength(5);
+  expect(content).toContain("image\\u0007");
+  expect(content).toContain("one two");
+  expect(content).toContain("a b c\\u009b");
+});

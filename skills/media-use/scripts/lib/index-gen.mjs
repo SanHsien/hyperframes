@@ -1,9 +1,19 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { currentRecords, indexPath } from "./manifest.mjs";
+import { terminalText } from "./terminal-text.mjs";
+
+const LINE_BREAK = /[\r\n\v\f\u0085\u2028\u2029]/u;
+
+function cell(value) {
+  const singleLine = String(value ?? "").replace(/[\s\u0085]+/gu, (whitespace) =>
+    LINE_BREAK.test(whitespace) ? " " : whitespace,
+  );
+  return terminalText(singleLine);
+}
 
 function pad(str, len) {
-  return String(str ?? "").padEnd(len);
+  return cell(str).padEnd(len);
 }
 
 function formatDur(record) {
@@ -24,11 +34,11 @@ export function generateIndexContent(records) {
 
   const cols = { id: 4, type: 5, dur: 4, dims: 5, path: 5, desc: 11 };
   for (const r of records) {
-    cols.id = Math.max(cols.id, (r.id ?? "").length);
-    cols.type = Math.max(cols.type, (r.type ?? "").length);
-    cols.dur = Math.max(cols.dur, formatDur(r).length);
-    cols.dims = Math.max(cols.dims, formatDims(r).length);
-    cols.path = Math.max(cols.path, (r.path ?? "").length);
+    cols.id = Math.max(cols.id, cell(r.id).length);
+    cols.type = Math.max(cols.type, cell(r.type).length);
+    cols.dur = Math.max(cols.dur, cell(formatDur(r)).length);
+    cols.dims = Math.max(cols.dims, cell(formatDims(r)).length);
+    cols.path = Math.max(cols.path, cell(r.path).length);
   }
 
   const heading =
@@ -47,7 +57,7 @@ export function generateIndexContent(records) {
         pad(formatDur(r), cols.dur + 2) +
         pad(formatDims(r), cols.dims + 2) +
         pad(r.path, cols.path + 2) +
-        (r.description ?? ""),
+        cell(r.description),
     );
   }
   return lines.join("\n") + "\n";
