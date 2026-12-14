@@ -29,19 +29,27 @@ describe("listSiteFiles / hashProjectDir", () => {
     expect(hashProjectDir(link)).toBe(hashProjectDir(real));
   });
 
-  it("lists symlinked files and folders, and hashes their targets' bytes", () => {
+  it("lists a linked directory inside the project and hashes its targets' bytes", () => {
     const dir = project();
-    const outside = tempDir();
-    mkdirSync(join(outside, "media"));
-    writeFileSync(join(outside, "shared.css"), "a{}");
-    writeFileSync(join(outside, "media", "clip.txt"), "v1");
-    symlinkSync(join(outside, "shared.css"), join(dir, "shared.css"));
-    symlinkSync(join(outside, "media"), join(dir, "media"));
-    expect(listSiteFiles(dir)).toEqual(["index.html", "media/clip.txt", "shared.css"]);
+    mkdirSync(join(dir, "assets"));
+    writeFileSync(join(dir, "assets", "clip.txt"), "v1");
+    symlinkSync(
+      join(dir, "assets"),
+      join(dir, "media"),
+      process.platform === "win32" ? "junction" : "dir",
+    );
+    expect(listSiteFiles(dir)).toEqual(["assets/clip.txt", "index.html", "media/clip.txt"]);
 
     const before = hashProjectDir(dir);
-    writeFileSync(join(outside, "media", "clip.txt"), "v2");
+    writeFileSync(join(dir, "assets", "clip.txt"), "v2");
     expect(hashProjectDir(dir)).not.toBe(before);
+  });
+
+  it("omits an outside directory link by default", () => {
+    const dir = project();
+    const outside = project();
+    symlinkSync(outside, join(dir, "outside"), process.platform === "win32" ? "junction" : "dir");
+    expect(listSiteFiles(dir)).toEqual(["index.html"]);
   });
 
   it("skips top-level skip-list folders", () => {

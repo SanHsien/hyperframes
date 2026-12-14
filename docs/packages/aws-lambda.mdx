@@ -103,6 +103,9 @@ omitted. Deprecated v1 compatibility remains available by passing
 
 `renderToLambda()` validates the distributed render config before starting the Step Functions execution, so invalid dimensions, formats, chunk sizes, or payload sizes fail synchronously.
 
+Site uploads omit files and directories linked outside the project root. Put assets
+that the composition needs inside the project before uploading.
+
 ## Using the CDK Construct
 
 ```typescript

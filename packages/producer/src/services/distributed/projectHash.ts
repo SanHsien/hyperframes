@@ -11,7 +11,7 @@
 
 import { closeSync, openSync, readdirSync, readSync, realpathSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { join } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
 import { PLAN_PROJECT_DIR_SKIP_SEGMENTS } from "./plan.js";
 
 // Bump when the hashed set changes so uploads cached under an older scheme are never reused.
@@ -25,10 +25,14 @@ function isPrivateSitePath(path: string): boolean {
   return segments.includes(".git") || ENV_FILE.test(segments.at(-1) ?? "");
 }
 
-function readSiteEntry(path: string, relativePath: string, isLink: boolean) {
+function readSiteEntry(root: string, path: string, relativePath: string, isLink: boolean) {
   try {
-    if (isLink && isPrivateSitePath(realpathSync(path))) return undefined;
-    return statSync(path);
+    const realPath = realpathSync.native(path);
+    const fromRoot = relative(root, realPath);
+    if (isAbsolute(fromRoot) || fromRoot === ".." || fromRoot.startsWith(`..${sep}`))
+      return undefined;
+    if (isLink && isPrivateSitePath(realPath)) return undefined;
+    return { realPath, stat: statSync(path) };
   } catch (err) {
     throw new Error(`[listSiteFiles] cannot read ${relativePath} (dangling symlink?)`, {
       cause: err,
@@ -44,12 +48,14 @@ function skipSiteEntry(name: string, relativeDir: string): boolean {
 
 /**
  * The files a site upload ships, as `/`-separated paths under `projectDir`. Symlinks are followed
- * (root included), top-level {@link PLAN_PROJECT_DIR_SKIP_SEGMENTS} are left out as the plan stage
- * does, env files and Git data are left out at every depth, and a dangling symlink throws.
+ * within the project (a linked root is allowed). Top-level {@link PLAN_PROJECT_DIR_SKIP_SEGMENTS}
+ * are left out as the plan stage does. Env files and Git data are left out at every depth,
+ * and a dangling symlink throws.
  */
 export function listSiteFiles(projectDir: string): string[] {
   const files: string[] = [];
-  const ancestors = new Set([realpathSync(projectDir)]);
+  const root = realpathSync.native(projectDir);
+  const ancestors = new Set([root]);
   function walk(dir: string, rel: string): void {
     const entries = new Map(
       readdirSync(dir, { withFileTypes: true }).map((entry) => [entry.name, entry]),
@@ -58,12 +64,12 @@ export function listSiteFiles(projectDir: string): string[] {
       if (skipSiteEntry(name, rel)) continue;
       const full = join(dir, name);
       const relPath = rel === "" ? name : `${rel}/${name}`;
-      const stat = readSiteEntry(full, relPath, entries.get(name)!.isSymbolicLink());
-      if (!stat) continue;
+      const entry = readSiteEntry(root, full, relPath, entries.get(name)!.isSymbolicLink());
+      if (!entry) continue;
+      const { realPath: real, stat } = entry;
       if (stat.isFile()) {
         files.push(relPath);
       } else if (stat.isDirectory()) {
-        const real = realpathSync(full);
         // A folder linking back to an ancestor is skipped rather than walked forever.
         if (ancestors.has(real)) continue;
         ancestors.add(real);
