@@ -164,7 +164,8 @@ const MAX_PLAYLIST_REFERENCES = 4096;
 const HLS_HEADER = "#EXTM3U";
 const CONCAT_HEADER = /^ffconcat\s+version/i;
 const HTTP_URL = /^https?:\/\//i;
-const WITH_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+const COLON_IN_FIRST_SEGMENT = /^[^/\\?#]*:/;
+const QUERY_OR_FRAGMENT = /[?#]/;
 
 function playlistText(head: Buffer): string {
   return head
@@ -225,7 +226,9 @@ function isMissing(error: unknown): boolean {
 }
 
 function localPlaylistPath(path: string, base: string, folder: string): string | undefined {
-  if (WITH_SCHEME.test(path) || isAbsolute(path) || path.startsWith("\\")) return undefined;
+  // FFmpeg resolves local references with URL rules as well as filesystem rules.
+  if (QUERY_OR_FRAGMENT.test(base) || COLON_IN_FIRST_SEGMENT.test(path)) return undefined;
+  if (isAbsolute(path) || path.startsWith("\\")) return undefined;
   const candidate = resolve(base, path);
   if (namesAnotherNetworkRoot(folder, candidate) || !isInsideFolder(folder, candidate))
     return undefined;

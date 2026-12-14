@@ -177,7 +177,7 @@ Set `PRODUCER_NON_PUBLIC_CIDRS` to a comma-separated list of additional IP range
 
 New remote media downloads accept identity encoding and are limited to 20 GiB by default. Transfers below 32 KiB/s over a full 60-second window stop and follow the usual retry policy. Set `HYPERFRAMES_MAX_DOWNLOAD_BYTES` or `HYPERFRAMES_MIN_DOWNLOAD_BYTES_PER_SEC` to override these limits. A rate of `0` disables the speed check.
 
-The compiler separately restricts external scripts to public HTTPS and 16 MiB per script. The operator’s GSAP mirror may serve script files from its distribution folder. In restricted renders, FFmpeg and FFprobe open HTTPS through the public IPv4 proxy and accept only self-contained formats for direct HTTPS input. The distributed audio probe uses the checked download and shares that local copy with the mixer. Local inputs use local protocols, and local media playlists are checked against their own folder before probing or download-cache publication.
+The compiler separately restricts external scripts to public HTTPS and 16 MiB per script. The operator’s GSAP mirror may serve script files from its distribution folder. In restricted renders, FFmpeg and FFprobe open HTTPS through the public IPv4 proxy and accept only self-contained formats for direct HTTPS input. The distributed audio probe uses the checked download and shares that local copy with the mixer. Local inputs use local protocols, and local media playlists are checked against their own folder before probing or download-cache publication. Use a playlist folder without `?` or `#`, and keep colons out of the first path segment of local playlist entries.
 
 ## Related topics
 

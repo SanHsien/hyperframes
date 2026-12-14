@@ -178,6 +178,25 @@ describe("assertMediaPayload", () => {
 });
 
 describe("local playlist policy", () => {
+  describe.each([
+    { name: "draft#1", supported: true },
+    { name: "draft?1", supported: process.platform !== "win32" },
+  ])("playlist base $name", ({ name, supported }) => {
+    it.skipIf(!supported)("rejects a base directory with a URL delimiter", async () => {
+      const root = mkdtempSync(join(tmpdir(), "hf-playlist-base-"));
+      try {
+        const folder = join(root, name);
+        mkdirSync(folder);
+        const playlist = join(folder, "index.m3u8");
+        writeFileSync(playlist, "#EXTM3U\n#EXTINF:1.0,\nsegment.ts\n");
+        writeFileSync(join(folder, "segment.ts"), Buffer.from([0x47, 0x01]));
+        expect(await playlistLeavesItsFolder(playlist)).toBe(true);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+  });
+
   it("checks nested references after the initial file prefix", async () => {
     const root = mkdtempSync(join(tmpdir(), "hf-playlist-depth-"));
     try {
