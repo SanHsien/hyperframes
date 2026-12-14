@@ -2,12 +2,12 @@
 
 ## 2026-12-14 第 19 批接續
 
-- `FIX_COMMIT_SHA`（2026-12-14，#8064）Studio API、play、present 與靜態預覽拒絕 Service Worker 腳本請求。5 項基線回歸轉為通過，普通腳本及 dedicated worker 的載入保留。
-- `FIX_COMMIT_SHA`（2026-12-14，#8073）Engine、Producer、CLI 本機擷取與 Inspector 同樣阻擋 Service Worker 腳本請求。四個入口的基線回歸轉為通過。
-- `FIX_COMMIT_SHA`（2026-12-14，#8065）站點清冊用原生真實路徑排除專案外連結。外部 junction 的基線回歸轉為通過，內部 junction 仍參與打包與雜湊。
-- `FIX_COMMIT_SHA`（2026-12-14，#7996）Runtime teardown 移除 motion blur 的濾鏡和 API，第二次初始化可重建濾鏡。基線留下舊狀態，修正後 Core 焦點 397 項通過。
-- `FIX_COMMIT_SHA`（2026-12-14，#7971）預覽定位的暫留影格在繪製後關閉 `VideoFrame`。基線 2 項失敗，修正後 18 項通過，包含建構失敗及 WebCodecs 不可用。
-- `FIX_COMMIT_SHA`（2026-12-14，#8037）Lint 的子組合時間計算共用 parser。基線 2 項失敗，修正後 322 項通過。
+- `21c948c517`（2026-12-14，#8064）Studio API、play、present 與靜態預覽拒絕 Service Worker 腳本請求。5 項基線回歸轉為通過，普通腳本及 dedicated worker 的載入保留。
+- `6f0532693f`（2026-12-14，#8073）Engine、Producer、CLI 本機擷取與 Inspector 同樣阻擋 Service Worker 腳本請求。四個入口的基線回歸轉為通過。
+- `b693913beb`（2026-12-14，#8065）站點清冊用原生真實路徑排除專案外連結。外部 junction 的基線回歸轉為通過，內部 junction 仍參與打包與雜湊。
+- `57191993e2`（2026-12-14，#7996）Runtime teardown 移除 motion blur 的濾鏡和 API，第二次初始化可重建濾鏡。基線留下舊狀態，修正後 Core 焦點 397 項通過。
+- `212724a69a`（2026-12-14，#7971）預覽定位的暫留影格在繪製後關閉 `VideoFrame`。基線 2 項失敗，修正後 18 項通過，包含建構失敗及 WebCodecs 不可用。
+- `efdb99a45c`（2026-12-14，#8037）Lint 的子組合時間計算共用 parser。基線 2 項失敗，修正後 322 項通過。
 
 ## 2026-12-12 第 16 批接續
 
