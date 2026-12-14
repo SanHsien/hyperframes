@@ -159,6 +159,7 @@ Source: `packages/lint/src/rules/composition.ts`.
 ### `root_composition_duration_derived`
 
 **Warning.** The root has no `data-duration` and no GSAP timeline, so its length is inferred from its clips.
+Lint estimates that length using the composition parser's start times, which clamp negative starts to zero. Clips whose start depends on a runtime reference can extend the final duration.
 
 **Fix:** Add `data-duration="<seconds>"` to the root element to set the length yourself.
 

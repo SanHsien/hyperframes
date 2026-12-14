@@ -1969,6 +1969,21 @@ describe("composition rules", () => {
       expect(derived?.message).toContain("2 clip(s) whose length is only known at runtime");
     });
 
+    it.each([
+      ['data-start="-2" data-duration="1"', 1],
+      ['data-start="0" data-duration="abc" data-end="4"', 4],
+    ])("derives the root length using the parser timing for %s", async (timing, seconds) => {
+      const html = `<html><body>
+        <div data-composition-id="main" data-start="0" data-width="1920" data-height="1080">
+          <div class="clip" ${timing}></div>
+        </div>
+      </body></html>`;
+      const result = await lintHyperframeHtml(html);
+      expect(find(result.findings)).toBeUndefined();
+      const derived = result.findings.find((f) => f.code === "root_composition_duration_derived");
+      expect(derived?.message).toContain(`at least ${seconds}s`);
+    });
+
     it("does not count a clip whose data-end is before its start", async () => {
       const html = `<html><body>
         <div data-composition-id="main" data-start="0" data-width="1920" data-height="1080">
