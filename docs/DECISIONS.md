@@ -2016,3 +2016,33 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 - `a6dd840eb1`（#7994）略過。`packages/cli/package.json` 的 `version` 與 `docs/changelog.mdx` 屬成組發版資料。fork 決定整體對齊 v0.9.60 時重訪。
 
 - 第 16 批已裁決 25/25，上游水位維持原值。
+
+### 第 17 批接續（batch 17）
+
+- `38aaad1b20`（#8014）調適採用。`notMediaPayload.ts::localPlaylistPath` 在檔案解析前拒絕首段含冒號的參照，以及含查詢或片段分隔符的基底目錄，沿用 Windows 網路根檢查。Windows 的片段分隔符回歸由失敗轉為通過。
+- `fb5f9e52ce`（#8018）調適採用。`getHardwareGpuProbeArgs`、`buildHdrChromeArgs` 和 `shellStarts` 尊重強制沙盒，探測快取依沙盒要求區分。三項回歸由失敗轉為通過。
+- `5b2990fc10`（#8042）採用。`locate.mjs::fontOption` 直接讀取系統字型，未找到時交由 FFmpeg 選擇。字型來源與不複製檔案的回歸由失敗轉為通過。
+- `581a43bb6a`（#7998）延後。`packages/producer/src/services/htmlCompiler.ts` 的 `collectExternalAssets` 與 `services/fileServer.ts` 的 `createFileServer` 分別管編譯與供檔，須在兩處共用本機腳本准入規則。本機、分散式、Docker 都驗證預設排除專案外腳本及明確允許時的相同行為後重審。
+- `22b615f1a7`（#7995）延後。`packages/cli/src/utils/publishProject.ts` 的 `stagePublishFiles` 是 publish、cloud render 與 feedback 共用封裝邊界，現有私密檔排除須先保留。三入口都能在讀取前取得明確同意，且非互動、乾跑、拒絕路徑均以本機封裝測試驗證後重審。
+- `bffe8d5985`（#8007）延後。`packages/studio-server/src/routes/preview.ts` 的 `registerPreviewRoutes` 與 `routes/thumbnail.ts` 的 `registerThumbnailRoutes` 存在獨立工作入口，本線缺上游共用的 opaque 預覽工作身分。同源與隔離預覽均有正向用例，外站拒絕、滿載、取消及槽位歸還均有測試後重審。
+- `f880693cf1`（#8001）延後。`packages/producer/src/services/animatedGifPrep.ts` 的 `resolveLocalImageSourcePath` 已有 Windows 網路共享邊界，Studio 的 `createStudioServer` 另啟 HEIC／GIF 轉換。把 render 與 preview 的專案歸屬串成同一政策，並驗證 UNC 不探測、同專案檔可轉換後重審。
+- `346579b6b9`（#8006）延後。`packages/cli/src/commands/compare.ts` 的 `stageHtmlVariant` 和 `commands/keyframes.ts` 的 `runOnionShot` 各自處理單檔的服務範圍。共用 staging 能保留巢狀 HTML／CSS 依賴、排除未引用檔及外部連結，並釘住 Windows 真實路徑後重審。
+- `e58fb3249b`（#8016）延後。`packages/cli/src/commands/render.ts` 的 `renderDocker` 與 `utils/dockerRunArgs.ts` 的 `buildDockerRunArgs` 在掛載前後有不同信任邊界。主機端核對收到檔案的規則可傳至容器，且批次逐列及 Windows 掛載的接受與拒絕路徑均有測試後重審。
+- `00d03a4122`（#8024）延後。`packages/producer/src/services/htmlCompiler.ts` 的 `assertSubCompositionsUsable` 在子組合展開前檢查檔案；上游收緊依賴 #7998 的獨立明確授權。本線有共用的專案外腳本／子組合准入旗標，且驗證一般組合、junction 與明確允許時再移植。
+- `8239fe4702`（#8004）延後。`packages/cli/src/utils/dotEnv.ts` 的 `applyDotEnv`、`packages/studio/vite.adapter.ts` 的 `createViteAdapter` 與 `skills/media-use/audio/scripts/lib/heygen.mjs` 的 `loadEnvFromDir` 是不同入口。收到專案的金鑰優先序與 dev Studio 本機渲染能共用信任結果，並以隔離環境及假憑證驗證後重審。
+- `19743ea094`（#8012）延後。`packages/studio/src/components/panels/VariablesPanel.tsx` 的 `HandoffFooter` 組裝複製指令；上游另由 `packages/studio-server/src/routes/render.ts` 的 `registerRenderRoutes` 產生變數檔。以專案內的資料檔交接變數，並驗證 PowerShell、cmd、POSIX 的一般檔名、產檔失敗及清理後重審。
+- `b6e1e8dda9`（#8017）延後。`packages/studio-server/src/helpers/requestIdentity.ts` 的 `sameOriginPost` 處理寫入來源，`createStudioApi` 另處理預覽；第 16 批 #8000 則加固 Studio 外殼 frame-ancestors。能證明無 Fetch Metadata 的預覽請求也套隔離，且 Studio 內嵌與縮圖擷取照常時重審。
+- `f5bb3e5519`（#7989）延後。`packages/cli/src/utils/privateProjectFile.ts` 的 `receivedFiles` 與 `utils/historyOwner.ts` 的 `directOwner` 查詢收到檔案與歸屬，Studio 檔案異動另走 `createStudioServer`。紀錄更新與異動回滾可一起驗證，涵蓋大小寫、8.3 路徑、巢狀紀錄及 Windows 原子寫入後重審。
+- `9fae4ffd81`（#7963）略過。`.github/workflows/publish.yml` 的 `pack`／`publish` 發版路徑受 `heygen-com/hyperframes` 閘門限制。維護政策允許 fork 自有 npm 發布並能測試 dist-tag 白名單時再審。
+- `5f6007ffc4`（#8020）略過。`.github/workflows/publish.yml` 的 `pack`／`publish` 使用上游發布事件與 repository 閘門。維護政策允許 fork 自有發布時，再驗證 merge SHA、重複事件與發版權限。
+- `5f6995fe77`（#7991）延後。`packages/studio-server/src/helpers/waveform.ts` 的 `decodeAudioPeaks` 和 `routes/peaks.ts`、`routes/waveform.ts` 分頭解碼與回應。慢速解碼可驗證合併、取消後回收、長音檔取樣上限以及快取淘汰時重審。
+- `0ad24ba83f`（#8021）延後。`packages/cli/src/server/studioServer.ts` 的 `createStudioServer` 預覽轉換是 #8001 的實際入口，該測試釘住同專案照片仍可使用。和 #8001 一起增加收到專案的正向照片用例，實際驗證轉檔路徑。
+- `fee03bfbe1`（#8009）延後。`packages/studio/src/utils/gsapUndoRestore.ts` 的 `applyUndoRestoreToPreview` 以既有 DOM 還原策略處理預覽；上游新增編輯埠的屬性還原。可驗證隔離預覽的同位更新、屬性清除及編輯埠失效回退後重審。
+- `c8235f1235`（#7976）延後。`packages/studio/src/components/ui/Menu.tsx` 的 `Menu`／`ContextMenu` 與 `Popover.tsx` 的 `Popover` 各自攔截 Escape。可用共用測試釘住頂層 modal 先關、焦點歸還及原本單層 Escape 行為後重審。
+- `8a13b2cafa`（#7871）延後。`packages/producer/src/renderRequest.ts` 的 `RenderRequestOptions` 與 `services/render/stages/compileStage.ts` 的 `runCompileStage` 是新增尺寸契約的兩端。需求確立後，確認拒絕超界或無法編碼尺寸，並驗證本機、分散式與 HTTP 一致地在 capture 前回報。
+- `915021265f`（#8002）延後。`packages/studio/src/captions/components/CaptionOverlay.tsx` 的 `CaptionOverlay` 與 `packages/core/src/runtime/editingAgent.ts` 的 `HANDLERS` 分別處理 UI 及 iframe 編輯。隔離預覽能驗證字幕文字、時間調整與無權限編輯拒絕後重審。
+- `9daa7e876d`（#8015）延後。`packages/studio/src/player/hooks/useShadowPreviewReload.ts` 的 `useShadowPreviewReload` 已有等待與舊畫面回退，上游調整不可見 iframe 的布局與就緒條件。用實際 Chromium 驗證慢就緒、隱藏分頁及 seek 畫面正確性，再比較可見切換時間。
+- `f89f6d3d4b`（#8019）延後。`packages/engine/src/services/streamingEncoder.ts` 的 `buildStreamingArgs` 與 `packages/producer/src/services/render/stages/encodeStage.ts` 的 `encodeWhileCapturing` 分別決定參數與擷取並行。Windows 小核心與 Linux 受限配額能重現改善，且一般／分散式輸出保持一致時重審。
+- `6115945cf4`（#8035）延後。`scripts/lint-skills.ts` 的 `lintDocRefs` 和 `skills/media-use/audio/references/tts.md` 的 TTS 呼叫說明需要同步；上游還改動多個隨附技能。能驗證 Windows PowerShell 與 POSIX 從任意專案目錄啟動、輸出留在指定位置，再同步範例與 lint。
+
+- 第 17 批範圍 `581a43bb6a..5b2990fc10`，對應固定清冊第 401–425 筆，已裁決 25/25。

@@ -8,6 +8,12 @@
 - `db003b79c6`（2026-12-12，#7962）Inspector 在程序內驗證瀏覽器不存在時的 HTTP 503。基線 2 項逾時，修正後合約 4 項通過。
 - `cd3494e72e`（2026-12-12，#7982）匯入字幕時原子替換固定名稱的 `transcript.json`。硬連結回歸在基線改寫原檔，修正後保留；既有 14 項失敗名稱一致。
 
+## 2026-12-14 第 17 批接續
+
+- `FIX_COMMIT_SHA`（2026-12-14，#8014）受限 FFmpeg 播放清單的目錄檢查涵蓋 URL 分隔符與首段冒號，並保留 fork 網路根限制。Windows 目錄分隔符案例基線失敗，修正後通過。
+- `FIX_COMMIT_SHA`（2026-12-14，#8018）強制沙盒涵蓋 GPU 探測、HDR 擷取與共用快取瀏覽器的啟動探測。既有無沙盒探測結果與強制沙盒分開快取。三項參數與快取回歸基線失敗，修正後通過。
+- `FIX_COMMIT_SHA`（2026-12-14，#8042）定位網格把系統字型路徑直接交給 FFmpeg，移除共用暫存副本。替身測試在基線偵測到共用路徑，修正後只讀取系統字型。
+
 ## 2026-12-12 `style-7-prod` 視覺迴歸
 
 - 修復提交 `dc2d4ba6e6`（2026-12-12）：fixture 改用隨附並以 SHA-256 釘選的 Inter WOFF2，不再於編譯時下載未釘選的 Google Fonts 補集；推送後 regression run `48973292130` 的 `style-7-prod` 為 0 張失敗影格（minPsnr 30 不變）。同一個 `3e3ce08bb7` 在 12-10 通過、12-11 有 10 張失敗，12-12 的推送再次重現。失敗影格集中在 1.33–2.83 秒的片頭標題，空格兩側的字各向外移約 2–3 px。在 2.00 秒，標題所在水平帶占全圖平方 RGB 誤差的 99.98%，底線邊界一致。兩個排程 run 使用相同的基底映像、Chrome headless shell 與 FFmpeg，下載的 MP4 SHA-256 也一致。兩份日誌的 apt 層均為 `CACHED`，未列安裝版本，尚無法確認哪個相依套件造成文字排版差異。[12-10 通過](https://github.com/SanHsien/hyperframes/actions/runs/48667217896/job/149584169766) · [12-11 失敗](https://github.com/SanHsien/hyperframes/actions/runs/48899545933/job/150387350898) · [12-12 重現](https://github.com/SanHsien/hyperframes/actions/runs/48961377620/job/150591480347)
