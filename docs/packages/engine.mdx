@@ -28,7 +28,9 @@ reproducibility matters.
 ## Capture frames
 
 The page at `serverUrl` must expose `window.__hf` with a `duration` and a
-deterministic `seek(time)` function.
+deterministic `seek(time)` function. The built-in local servers used for rendering,
+capture, and inspection reject requests for service worker scripts. Serve a
+composition from its own origin if it requires a service worker.
 
 ```ts
 import {

@@ -1,3 +1,4 @@
+import { serviceWorkerScriptFetch } from "@hyperframes/core/studio-preview-mark";
 import {
   createReadStream,
   readdirSync,
@@ -150,6 +151,8 @@ function end(response: ServerResponse, status: number): void {
 export async function startLocalPageServer(target: LocalCaptureTarget): Promise<LocalPageServer> {
   const sockets = new Set<Socket>();
   const server = createServer((request, response) => {
+    const { "service-worker": serviceWorker, "sec-fetch-dest": fetchDest } = request.headers;
+    if (serviceWorkerScriptFetch({ serviceWorker, fetchDest })) return end(response, 403);
     void (async () => {
       if (request.method !== "GET" && request.method !== "HEAD") return end(response, 405);
       const pathname = new URL(request.url ?? "/", "http://local").pathname;

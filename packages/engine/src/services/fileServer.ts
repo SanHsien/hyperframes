@@ -1,3 +1,4 @@
+import { serviceWorkerScriptFetch } from "@hyperframes/core/studio-preview-mark";
 /**
  * File Server
  *
@@ -120,6 +121,13 @@ export function createFileServer(options: FileServerOptions): Promise<FileServer
   const bodyScripts = options.bodyScripts ?? [];
 
   const app = new Hono();
+
+  app.use(async (c, next) => {
+    const serviceWorker = c.req.header("service-worker");
+    const fetchDest = c.req.header("sec-fetch-dest");
+    if (serviceWorkerScriptFetch({ serviceWorker, fetchDest })) return c.text("Forbidden", 403);
+    return next();
+  });
 
   app.get("/*", (c) => {
     let requestPath = c.req.path;

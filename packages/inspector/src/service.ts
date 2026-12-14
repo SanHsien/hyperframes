@@ -1,3 +1,4 @@
+import { serviceWorkerScriptFetch } from "../../core/src/studioPreviewMark";
 import type { TimelineRequest } from "../../core/src/runtime/timelineInspection";
 import { withHyperframesBrowserMarker } from "../../core/src/browserMarker";
 import { buildChromeLaunchEnv } from "../../core/src/chromeEnv";
@@ -122,6 +123,11 @@ export class Inspector {
     if (fingerprint(this.project) !== digest)
       throw new Error("source_changed_during_load: retry against a stable project");
     const server = createServer((req, res) => {
+      const { "service-worker": serviceWorker, "sec-fetch-dest": fetchDest } = req.headers;
+      if (serviceWorkerScriptFetch({ serviceWorker, fetchDest })) {
+        res.writeHead(403).end();
+        return;
+      }
       if (!isLoopbackHost(req.headers.host)) {
         res.writeHead(403).end();
         return;

@@ -24,9 +24,13 @@ vi.mock("puppeteer-core", () => ({
   },
 }));
 
-function statusFor(url: string, host: string): Promise<number> {
+function statusFor(
+  url: string,
+  host: string,
+  headers: Record<string, string> = {},
+): Promise<number> {
   return new Promise((resolve, reject) => {
-    request(url, { headers: { host } }, (response) => {
+    request(url, { headers: { host, ...headers } }, (response) => {
       response.resume();
       resolve(response.statusCode ?? 0);
     })
@@ -51,6 +55,12 @@ it("serves local preview requests and rejects requests for other hosts", async (
     const url = new URL(pages[0]!);
     expect(await statusFor(`${url.origin}/`, url.host)).toBe(200);
     expect(await statusFor(`${url.origin}/asset.txt`, `localhost:${url.port}`)).toBe(200);
+    expect(
+      await statusFor(`${url.origin}/asset.txt`, url.host, { "service-worker": "script" }),
+    ).toBe(403);
+    expect(
+      await statusFor(`${url.origin}/asset.txt`, url.host, { "sec-fetch-dest": "serviceworker" }),
+    ).toBe(403);
     for (const path of ["/", "/__hf-runtime.js", "/asset.txt"]) {
       expect(await statusFor(`${url.origin}${path}`, `other.invalid:${url.port}`)).toBe(403);
     }

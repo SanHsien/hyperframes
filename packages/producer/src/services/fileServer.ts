@@ -1,3 +1,4 @@
+import { serviceWorkerScriptFetch } from "@hyperframes/core/studio-preview-mark";
 // fallow-ignore-file code-duplication complexity
 /**
  * File Server for Render Mode
@@ -852,6 +853,9 @@ export function createFileServer(options: FileServerOptions): Promise<FileServer
   const app = new Hono();
 
   app.get("/*", async (c) => {
+    const serviceWorker = c.req.header("service-worker");
+    const fetchDest = c.req.header("sec-fetch-dest");
+    if (serviceWorkerScriptFetch({ serviceWorker, fetchDest })) return c.text("Forbidden", 403);
     let requestPath = c.req.path;
     if (requestPath === "/") requestPath = "/index.html";
 

@@ -1082,3 +1082,22 @@ describe("createFileServer colour-tagged PNGs", () => {
     }
   });
 });
+
+it("rejects service-worker script requests and allows regular scripts", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hf-file-server-worker-"));
+  try {
+    writeFileSync(join(dir, "fixture.js"), "/* fixture */");
+    const server = await createFileServer({ projectDir: dir });
+    try {
+      const get = (headers: Record<string, string>) =>
+        fetch(`${server.url}/fixture.js`, { headers });
+      expect((await get({ "service-worker": "script" })).status).toBe(403);
+      expect((await get({ "sec-fetch-dest": "serviceworker" })).status).toBe(403);
+      expect((await get({ "sec-fetch-dest": "script" })).status).toBe(200);
+    } finally {
+      server.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
