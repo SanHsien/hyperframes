@@ -2106,3 +2106,33 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 - `e86594759c`（#8080）略過。`packages/cli/package.json` 和 `docs/changelog.mdx` 同步的是上游 v0.9.63 成組版本。fork 確定整體對齊該版本並驗證封裝後再同步。
 
 - 第 19 批為固定清冊第 451–475 筆（`3599623f92` 至 `b22ca1a58e`），已裁決 25/25，上游水位維持原值。
+
+### 第 20 批接續（batch 20）
+
+- `2749aafb36`（#8087）調適採用。`adopt.mjs::scanExistingAssets` 將零位元素材略過訊息的檔名控制字元顯示為可見跳脫。Windows 可用的 C1 檔名回歸由失敗轉為通過。
+- `f5ccfcc960`（#7990）延後。`safePath.ts::refusesPrivateServedFile` 與 `project.ts::collectExternalScripts` 分屬供檔和 lint，本線沒有上游 `privatePath.ts`。共用私密判斷能涵蓋真實路徑、build 輸出與隱藏檔，並保留合法隱藏素材後重審。
+- `e099c7d0cb`（#8090）延後。`privateProjectFile.ts::receivedFiles` 讀取收到檔案清冊，本線缺 `receivedRecordFollow.ts`。先落地第 17 批 #7989 的異動契約，再驗證刪除或復原頁面仍須明確確認。
+- `4a59fef2d0`（#8098）延後。`privateProjectFile.ts::receivedFiles` 欠缺 #8090 的保留刪除項目契約。先驗證遺失頁面的提示、媒體改名的清冊更新及回滾，涵蓋 Windows 大小寫及 8.3 身分。
+- `183bf2a416`（#8100）延後。`privateProjectFile.ts::readReceivedRecord` 與 `receivedFiles` 只讀專案端紀錄。宿主清冊與第 18 批 #8025 權限模型建立後，驗證有界讀取、不可讀時的保守處理與 Windows 真實路徑。
+- `ac33c1f2bc`（#8030）延後。`media-use/resolve.mjs` 的 `run` 接收本機產物，目錄需由個別 generator 建立與交還。改用明確的目錄所有權後，驗證並行、失敗及取消只清自己的目錄，並檢查 Windows 繼承 ACL。
+- `bc5259d2d3`（#8086）延後。`dotEnv.ts::applyDotEnv` 與 `heygen.mjs::loadEnvFromDir` 各自載入憑證。先完成第 17–18 批 #8004／#8041 的共用信任契約，再以假憑證驗證優先序、不可讀清冊與技能副本一致。
+- `a765c93791`（#8111）延後。`figma/manifest.ts::appendRecord`、`mediaIndex.ts::regenerateIndex` 及 `bindings.ts::appendLine` 為不同寫入入口。調適時沿用 `atomicFile.ts::replaceFileAtomically`，並以原生真實路徑、junction、硬連結及一般覆寫驗證所有輸出。
+- `4f2eaaac46`（#8092）略過。`.github/workflows/publish.yml` 的 `publish` 受上游儲存庫閘門限制，上游 CODEOWNERS 指派 HeyGen 團隊。fork 設立可寫的維護團隊、涵蓋自有 CI 且 ruleset 啟用 code-owner 審核時重審。
+- `88ba1b4d7c`（#8106）略過。`.github/workflows/publish.yml` 的 `publish` 只在上游啟用，fork 無上游 MCP Registry 發行 workflow。取得 fork 自有 MCP 名稱及 DNS 驗證金鑰、具備測試發布環境時重審。
+- `7407968882`（#8095）略過。`.github/workflows/publish.yml` 的 `publish` 受上游閘門限制，本線未採第 19 批 #8076 的 pusher 清冊。自有發行加入該清冊後，以合成事件驗證空帳戶與 pipefail 行為。
+- `b930c4d2d7`（#8085）延後。`windowsChromeWatchdog.ts::watchChromeTree` 使用執行檔真實路徑及建立時間辨識子程序，直接改用 PID 樹會失去這兩項檢查。拆開唯讀程序查詢與終止流程，驗證打包後運行、慢速退出及 PID 被重用時保護無關程序。
+- `401991669d`（#8032）調適採用。`composition.ts::deriveDurationFromClips` 用 `readTagTiming` 箝制負起點，保留無效 duration 時採用有效 end 的既有行為。負起點回歸由失敗轉為通過。
+- `133965e4f5`（#8003）延後。`useGsapTweenCache.ts::getAnimationsForElement` 直接讀預覽 DOM，本線尚缺隔離編輯埠。先驗證讀取權限、回覆大小及已接受的複雜快照可解碼，再以瀏覽器測試 seek 與新增鍵影格。
+- `93622154ef`（#8103）延後。`useGsapTweenCache.ts::getAnimationsForElement` 未使用 #8003 的 GSAP 快照。採用後以可控的兩次慢速 seek 驗證過期回覆遭丟棄且點擊仍會建立鍵影格。
+- `1bf629c1d3`（#8081）延後。`useDomEditPreviewSync.ts::useDomEditPreviewSync` 在預覽更換後重新讀 DOM，本線未有上游 `previewFrameOpaque`。先有可信的隔離預覽通道，再用 Chromium 驗證換頁後的選取外框與拖曳。
+- `ba62d77489`（#8113）延後。`sequences.mjs::settleStep` 等候 Studio 儲存和畫面穩定。隔離快照落地後，以中途加鍵、慢速切換與 iframe 已移除的 e2e 場景驗證等待條件。
+- `f1f8ca31c3`（#8079）調適採用。`mediaProxy.ts::lightenIfHeavy` 在擷取頁沿用可播放的原片。代理持續回覆 202 的回歸，基線請求 12 次，修正後為零。解碼所需的代理維持原流程。
+- `2248d9994b`（#8088）延後。`htmlCompiler.ts::assertSubCompositionsUsable` 尚無上游 `compositionSrcsIn` 的 template 掛載與預算契約。與 #8045 一起驗證合法深巢狀、重複掛載和剛好達上限的頁面，再量測純巡覽成本。
+- `435dd0e685`（#8091）延後。`probeStage.ts::hasRuntimeMediaChanges` 仍逐個 selector 查詢，與第 18 批 #8044 相依。驗證候選數與頁面掃描量同時受限，並用慢速瀏覽器驗證超限會走安全的探測路徑。
+- `820d63d7f9`（#8074）延後。`checkPipeline.ts` 的版面檢查與 `commands/measure/cuts.ts` 的 cuts 子命令是不同入口。確認 CLI 需求後分別驗證人臉重疊、恢復段落與手部模型釘選、離線下載及 Windows JSON 行為。
+- `94cc7558e7`（#8093）略過。`docs/studio-app/export.mdx` 的「This Mac or the cloud」段落說明上游 Desktop 的付費方案，本次新增不限本機匯出的承諾。fork 有對應 Desktop 發行且取得可核對的方案資料時重審。
+- `f291b12598`（#8097）略過。`packages/cli/package.json` 的 `version` 和 `docs/changelog.mdx` 是上游 v0.9.64 成組發行。fork 整體採用該版本並驗證其封裝後重審。
+- `1c99314a62`（#8101）延後。`scripts/registry-skill-files.test.ts` 驗證 registry 技能檔案，區塊指南仍有釘選命令。先確認使用者 launcher 能解析所需版本，再驗證無已安裝 CLI、舊版 CLI 與 Windows 終端三種路徑。
+- `414adffb82`（#8102）延後。`installerDetection.ts::detectInstaller` 與 `skills/hyperframes/scripts/plugin-cli.mjs` 各自處理安裝位置與執行入口。先驗證 Windows launcher 選版、舊安裝 fallback、更新提示及技能副本一致性。
+
+- 第 20 批為固定清冊第 476–500 筆（`401991669d` 至 `414adffb82`），已裁決 25/25。上游水位維持原值。
