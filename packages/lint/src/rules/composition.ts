@@ -1469,11 +1469,9 @@ export const compositionRules: Array<(ctx: LintContext) => HyperframeLintFinding
     // unknown-length sibling suppresses the warning rather than triggering it.
     const timed = tags
       .filter((tag) => tag.index !== rootTag.index && readAttr(tag.raw, "data-start") !== null)
-      .map((tag) => {
-        const start = Number(readAttr(tag.raw, "data-start")) || 0;
-        const dur = Number(readAttr(tag.raw, "data-duration"));
-        const end = Number.isFinite(dur) && dur > 0 ? start + dur : Infinity;
-        return { tag, start, end };
+      .flatMap((tag) => {
+        const { start, end } = readTagTiming(tag.raw);
+        return start === null ? [] : [{ tag, start, end: end ?? Infinity }];
       });
 
     // `tags` is a flat list (no nesting depth), so a timed element nested

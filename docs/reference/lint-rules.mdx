@@ -194,7 +194,7 @@ Source: `packages/lint/src/rules/composition.ts`.
 
 ### `subcomposition_blanks_before_host`
 
-**Warning.** A mounted sub-composition is blank for part of its host's window because its own `data-duration` is shorter than the slot it fills.
+**Warning.** A mounted sub-composition is blank for part of its host's window because its own `data-duration` is shorter than the slot it fills. The rule measures negative starts from zero and skips mounts whose starts are resolved at runtime.
 
 **Fix:** Set the sub-composition's `data-duration` to fill the host window, or cover the gap with another clip.
 
