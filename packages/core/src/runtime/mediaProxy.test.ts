@@ -25,6 +25,7 @@ vi.mock("./bridge", () => ({
 
 import { postRuntimeMessage } from "./bridge";
 import { resetSeekDispatchState, waitForSeekCompletion } from "./adapters/seek-dispatch";
+import { STUDIO_PREVIEW_CAPTURE_MODE, STUDIO_PREVIEW_MARK_META } from "../studioPreviewMark";
 
 const postRuntimeMessageMock = vi.mocked(postRuntimeMessage);
 
@@ -983,6 +984,29 @@ describe("preview quality: lighter copies of heavy files", () => {
     expect(params(el).get("hf-proxy")).toBe("auto");
     expect(params(el).get("hf-proxy-box")).toBe("1024x724");
     expect(params(el).get("hf-proxy-light")).toBe("1");
+  });
+
+  it("keeps the playable original on a capture page while a preview copy would be pending", async () => {
+    vi.useFakeTimers();
+    const mark = document.head.appendChild(document.createElement("meta"));
+    mark.name = STUDIO_PREVIEW_MARK_META;
+    mark.content = STUDIO_PREVIEW_CAPTURE_MODE;
+    const fetchCopy = vi.fn(async () => new Response(null, { status: 202 }));
+    vi.stubGlobal("fetch", fetchCopy);
+    const { video, setPreviewQuality, maybeProxyProactively } = await stage({
+      "/video.mp4": HEAVY,
+    });
+    const existing = video();
+    setPreviewQuality(0.5);
+    const addedLater = video();
+    maybeProxyProactively(addedLater);
+    await vi.advanceTimersByTimeAsync(10_000);
+    setPreviewQuality(1);
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    expect(existing.getAttribute("src")).toBe("/video.mp4");
+    expect(addedLater.getAttribute("src")).toBe("/video.mp4");
+    expect(fetchCopy).not.toHaveBeenCalled();
   });
 
   it("leaves a file alone that is not heavy at that box", async () => {
