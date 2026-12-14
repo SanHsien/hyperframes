@@ -179,6 +179,28 @@ function test(name, fn) {
   tests.push({ name, fn });
 }
 
+test("resolve prints argument controls as visible escapes", () => {
+  setup();
+  try {
+    const value = "unknown\u009bvalue";
+    const runs = [
+      ["unknown media type", "--type", value, "--intent", "test"],
+      ["unknown provider", "--type", "bgm", "--intent", "test", "--provider", value],
+      ["file not found", "--type", "bgm", "--from", join(tmp, value)],
+      ["no reusable global asset", "--type", "bgm", "--reuse", value],
+    ];
+    for (const [label, ...args] of runs) {
+      const { stderr, status } = spawnResolve([...args, "--project", tmp]);
+      assert.notEqual(status, 0);
+      assert.ok(stderr.includes(label), label);
+      assert.ok(stderr.includes("unknown\\u009bvalue"), label);
+      assert.ok(!stderr.includes("\u009b"), label);
+    }
+  } finally {
+    cleanup();
+  }
+});
+
 // --- manifest cache hit ---
 
 test("SFX resolve from Openverse with the licence on the record and a credit", () => {

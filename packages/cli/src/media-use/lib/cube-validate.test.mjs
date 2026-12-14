@@ -6,6 +6,31 @@ import { tmpdir } from "node:os";
 import { test } from "node:test";
 import { validateCube } from "./cube-validate.mjs";
 
+const commandPath = join(import.meta.dirname, "cube-validate.mjs");
+
+test("prints invalid LUT values with visible control characters", () => {
+  const dir = mkdtempSync(join(tmpdir(), "cube-validate-display-"));
+  try {
+    const file = join(dir, "invalid.cube");
+    writeFileSync(file, "LUT_3D_SIZE 2\n0 0 1\u0007\n");
+    assert.throws(
+      () =>
+        execFileSync(process.execPath, [commandPath, file], {
+          encoding: "utf8",
+          stdio: "pipe",
+        }),
+      (error) => {
+        assert.equal(error.status, 1);
+        assert.ok(error.stderr.includes("1\\u0007"));
+        assert.ok(!error.stderr.includes("\u0007"));
+        return true;
+      },
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 const IDENTITY_2 = `
 # comment
 TITLE "Identity 2"
@@ -98,25 +123,15 @@ test("CLI exits zero for valid files and non-zero for invalid files", () => {
     writeFileSync(valid, IDENTITY_2);
     writeFileSync(invalid, "LUT_3D_SIZE 65");
 
-    const out = execFileSync(
-      process.execPath,
-      [new URL("./cube-validate.mjs", import.meta.url).pathname, valid],
-      {
-        encoding: "utf8",
-      },
-    );
+    const out = execFileSync(process.execPath, [commandPath, valid], { encoding: "utf8" });
     assert.match(out, /ok: LUT_3D_SIZE 2/);
 
     assert.throws(
       () =>
-        execFileSync(
-          process.execPath,
-          [new URL("./cube-validate.mjs", import.meta.url).pathname, invalid],
-          {
-            encoding: "utf8",
-            stdio: "pipe",
-          },
-        ),
+        execFileSync(process.execPath, [commandPath, invalid], {
+          encoding: "utf8",
+          stdio: "pipe",
+        }),
       (err) => err.status === 1 && String(err.stderr).includes("exceeds max 64"),
     );
   } finally {
