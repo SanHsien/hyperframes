@@ -103,6 +103,45 @@ it("keeps the old picture and page until both destination videos have decoded", 
   expect(next.every(({ video }) => video.style.visibility === "visible")).toBe(true);
 });
 
+it.each(["frame", "draw failure", "constructor failure", "unavailable"])(
+  "releases native pictures and preserves the video fallback (%s)",
+  (mode) => {
+    const { old, drawImage } = film();
+    const frames: FakeVideoFrame[] = [];
+    class FakeVideoFrame {
+      closed = false;
+      constructor(readonly source: HTMLVideoElement) {
+        if (mode === "constructor failure")
+          throw new DOMException("Unavailable", "InvalidStateError");
+        frames.push(this);
+      }
+      close() {
+        this.closed = true;
+      }
+    }
+    vi.stubGlobal("VideoFrame", mode === "unavailable" ? undefined : FakeVideoFrame);
+    const closedAtDraw: boolean[] = [];
+    drawImage.mockImplementation((source: unknown) => {
+      if (source instanceof FakeVideoFrame) closedAtDraw.push(source.closed);
+      if (mode === "draw failure") throw new DOMException("Draw failed", "InvalidStateError");
+    });
+    try {
+      void window.__player!.seek(5.5);
+      if (mode === "frame" || mode === "draw failure") {
+        expect(frames.map(({ source }) => source)).toEqual(old.map(({ video }) => video));
+        expect(closedAtDraw).toEqual([false, false]);
+        expect(frames.every(({ closed }) => closed)).toBe(true);
+      } else {
+        expect(drawImage.mock.calls.map(([source]) => source)).toEqual(
+          old.map(({ video }) => video),
+        );
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  },
+);
+
 it("coalesces same-clip requests and publishes complete intermediate pictures", async () => {
   const { main, next } = film();
   const landed = window.__player!.seek(5.5);

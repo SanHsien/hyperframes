@@ -14,9 +14,21 @@ function videoFrame(video: HTMLVideoElement): HTMLCanvasElement | null {
   canvas.height = video.videoHeight;
   const context = canvas.getContext("2d");
   if (!context) return null;
+  const frame = nativeVideoFrame(video);
   try {
-    context.drawImage(video, 0, 0);
+    context.drawImage(frame ?? video, 0, 0);
     return canvas;
+  } catch {
+    return null;
+  } finally {
+    frame?.close();
+  }
+}
+
+function nativeVideoFrame(video: HTMLVideoElement): VideoFrame | null {
+  if (typeof VideoFrame === "undefined") return null;
+  try {
+    return new VideoFrame(video);
   } catch {
     return null;
   }
