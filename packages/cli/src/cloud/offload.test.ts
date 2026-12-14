@@ -283,6 +283,37 @@ describe("offloadHeavyMedia", () => {
     expect(report[0]).toMatchObject({ action: "upload", url: "https://assets.example/2/clip.mp4" });
   });
 
+  it("uploads again when the cache check reaches its deadline", async () => {
+    const dir = project({
+      "index.html": html(`<video src="clip.mp4"></video>`),
+      "clip.mp4": HEAVY,
+    });
+    const opts = {
+      apiBaseUrl: "https://api.example",
+      upload: fakeUpload(),
+      cachePath: cachePath(),
+    };
+    await offloadHeavyMedia(dir, buildPublishFileMap(dir), opts);
+
+    const timeout = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockReturnValue(
+        AbortSignal.abort(new DOMException("Cache check timed out", "TimeoutError")),
+      );
+    const fetchImpl = vi.fn<typeof fetch>(async (_url, init) => {
+      init?.signal?.throwIfAborted();
+      return new Response(null, { headers: { "content-length": String(HEAVY.byteLength) } });
+    });
+    try {
+      const report = await offloadHeavyMedia(dir, buildPublishFileMap(dir), { ...opts, fetchImpl });
+      expect(report[0]).toMatchObject({ action: "upload" });
+      expect(opts.upload).toHaveBeenCalledTimes(2);
+      expect(timeout).toHaveBeenCalledWith(10_000);
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
   it("re-encodes media the asset API refuses and uploads the accepted format", async () => {
     const dir = project({
       "index.html": html(`<video src="take.mkv"></video>`),

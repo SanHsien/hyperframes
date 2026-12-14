@@ -2453,7 +2453,9 @@ Media files of 5 MB or more that the project names by path go up as HeyGen
 assets before zipping, and the zip's copy of each HTML, CSS, script and JSON
 file points at the asset URL instead; your project files are not changed.
 Asset URLs are public and unsigned: anyone who has one can fetch the
-media. Uploads are cached by content, so a re-render uploads only what changed.
+media. Uploads are cached by content, so a re-render uploads only what changed
+when the cached assets are still available. If a cached asset check takes more
+than 10 seconds, the CLI uploads that asset again.
 Media the asset API does not take as is is converted on your machine first,
 which needs ffmpeg: video (for example MKV, or over 200 MB) and audio (for
 example FLAC or M4A) at visually lossless quality, still images such as AVIF to
