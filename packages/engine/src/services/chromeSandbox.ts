@@ -62,6 +62,10 @@ export function chromeSandboxArgs(sandbox = chromeSandboxEnabled()): string[] {
   return sandbox ? [] : NO_SANDBOX_ARGS;
 }
 
+export function chromeSandboxRequired(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.HYPERFRAMES_CHROME_SANDBOX === "1";
+}
+
 function withoutChromeSandbox(args: readonly string[]): string[] {
   return [...args.filter((arg) => !NO_SANDBOX_ARGS.includes(arg)), ...NO_SANDBOX_ARGS];
 }
@@ -100,7 +104,7 @@ export async function launchWithChromeSandboxFallback<T>(
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<T> {
   const sandboxed = platform === "linux" && !args.includes("--no-sandbox");
-  const sandboxRequired = env.HYPERFRAMES_CHROME_SANDBOX === "1";
+  const sandboxRequired = chromeSandboxRequired(env);
   if (sandboxed && sandboxRefused && !sandboxRequired) return launch(withoutChromeSandbox(args));
   try {
     return await launch([...args]);

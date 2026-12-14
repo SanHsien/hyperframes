@@ -40,7 +40,11 @@ import {
   startCaptureProxy,
 } from "./publicNetwork/captureProxy.js";
 import { getSystemTotalMb, LOW_MEMORY_TOTAL_MB_THRESHOLD } from "./systemMemory.js";
-import { chromeSandboxArgs, launchWithChromeSandboxFallback } from "./chromeSandbox.js";
+import {
+  chromeSandboxArgs,
+  chromeSandboxRequired,
+  launchWithChromeSandboxFallback,
+} from "./chromeSandbox.js";
 import { describeWslGpuAccess, detectWsl, type WslHostFacts } from "./wslHost.js";
 import {
   BrowserLeasePool,
@@ -607,8 +611,7 @@ async function getPuppeteerOrNull(): Promise<PuppeteerNode | null> {
 
 function getHardwareGpuProbeArgs(platform: NodeJS.Platform): string[] {
   return [
-    "--no-sandbox",
-    "--disable-setuid-sandbox",
+    ...(chromeSandboxRequired() ? [] : ["--no-sandbox", "--disable-setuid-sandbox"]),
     "--disable-dev-shm-usage",
     "--enable-webgl",
     "--ignore-gpu-blocklist",

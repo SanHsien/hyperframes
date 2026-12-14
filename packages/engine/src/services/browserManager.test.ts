@@ -716,6 +716,17 @@ describe("resolveBrowserGpuMode", () => {
     },
   );
 
+  it("keeps the required sandbox in the GPU probe", async () => {
+    vi.stubEnv("HYPERFRAMES_CHROME_SANDBOX", "1");
+    const { launch } = setMockWebGlProbe({ hasWebGL: true, vendor: "NVIDIA", renderer: "NVIDIA" });
+    await expect(resolveBrowserGpuMode("auto")).resolves.toBe("hardware");
+    expect(launch).toHaveBeenCalledOnce();
+    const args = launch.mock.calls[0]?.[0]?.args;
+    expect(args).toContain("--enable-webgl");
+    expect(args).not.toContain("--no-sandbox");
+    expect(args).not.toContain("--disable-setuid-sandbox");
+  });
+
   it("lets a host own GPU probe launch and cleanup", async () => {
     const { launch } = setMockWebGlProbe({ hasWebGL: true, vendor: "NVIDIA", renderer: "NVIDIA" });
     const close = vi.fn(async (browser: Browser) => {

@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { buildChromeLaunchEnv } from "@hyperframes/core/chrome-env";
 import { debuglog } from "node:util";
 import { release } from "node:os";
+import { chromeSandboxRequired } from "./chromeSandbox.js";
 
 /** Chrome 151 dropped macOS 12 and older (Darwin < 22); 150 is the last major that launches there. */
 const MACOS_12_LAST_CHROME_MAJOR = 150;
@@ -66,9 +67,11 @@ const debug = debuglog("hyperframes:browser");
 
 /** Whether a shell loads a blank page and exits: an old build can die at launch on a newer OS. Asked once per path. */
 export function shellStarts(binary: string, timeoutMs = 10_000): boolean {
-  let answer = starts.get(binary);
+  const sandboxRequired = chromeSandboxRequired();
+  const cacheKey = JSON.stringify([binary, sandboxRequired]);
+  let answer = starts.get(cacheKey);
   if (answer === undefined) {
-    const probe = ["--no-sandbox", "--dump-dom", "about:blank"];
+    const probe = [...(sandboxRequired ? [] : ["--no-sandbox"]), "--dump-dom", "about:blank"];
     answer =
       spawnSync(binary, probe, {
         env: buildChromeLaunchEnv(),
@@ -77,7 +80,7 @@ export function shellStarts(binary: string, timeoutMs = 10_000): boolean {
         killSignal: "SIGKILL",
       })?.status === 0;
     if (!answer) debug("skipping %s: it did not start", binary);
-    starts.set(binary, answer);
+    starts.set(cacheKey, answer);
   }
   return answer;
 }

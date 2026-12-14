@@ -1,8 +1,14 @@
+import * as childProcess from "node:child_process";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { chromeMajorCeiling, exceedsChromeCeiling, shellStarts } from "./chromeHostCeiling.js";
+
+vi.mock("node:child_process", async (importOriginal) => {
+  const original = await importOriginal<typeof childProcess>();
+  return { ...original, spawnSync: vi.fn(original.spawnSync) };
+});
 
 describe("chromeMajorCeiling", () => {
   it.each([
@@ -24,6 +30,30 @@ describe("exceedsChromeCeiling", () => {
   ])("%s with ceiling %s -> %s", (name, ceiling, expected) => {
     expect(exceedsChromeCeiling(name, ceiling)).toBe(expected);
   });
+});
+
+it("probes a shell again with the required sandbox after an unrestricted probe", () => {
+  const spawn = vi.mocked(childProcess.spawnSync);
+  spawn.mockReturnValue({
+    status: 0,
+    signal: null,
+    output: [],
+    pid: 1,
+    stdout: Buffer.alloc(0),
+    stderr: Buffer.alloc(0),
+  });
+  try {
+    vi.stubEnv("HYPERFRAMES_CHROME_SANDBOX", "0");
+    expect(shellStarts("mock-headless-shell")).toBe(true);
+    vi.stubEnv("HYPERFRAMES_CHROME_SANDBOX", "1");
+    expect(shellStarts("mock-headless-shell")).toBe(true);
+    expect(spawn).toHaveBeenCalledTimes(2);
+    expect(spawn.mock.calls[0]?.[1]).toContain("--no-sandbox");
+    expect(spawn.mock.calls[1]?.[1]).toEqual(["--dump-dom", "about:blank"]);
+  } finally {
+    spawn.mockReset();
+    vi.unstubAllEnvs();
+  }
 });
 
 describe.skipIf(process.platform === "win32")("shellStarts", () => {

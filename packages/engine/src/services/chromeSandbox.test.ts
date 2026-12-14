@@ -7,6 +7,7 @@ import {
   type ChromeSandboxHost,
 } from "./chromeSandbox.js";
 import { buildChromeArgs } from "./browserManager.js";
+import { buildHdrChromeArgs } from "./hdrCapture.js";
 
 function host(overrides: Partial<ChromeSandboxHost> = {}): ChromeSandboxHost {
   return {
@@ -67,6 +68,20 @@ describe("chromeSandboxEnabled", () => {
       chromeSandboxEnabled(host({ platform: "darwin", env: { HYPERFRAMES_CHROME_SANDBOX: "0" } })),
     ).toBe(false);
     expect(chromeSandboxEnabled(host({ env: { HYPERFRAMES_CHROME_SANDBOX: "yes" } }))).toBe(true);
+  });
+});
+
+describe("HDR Chrome sandbox flags", () => {
+  it("keeps the sandbox and zygote when the sandbox is required", () => {
+    vi.stubEnv("HYPERFRAMES_CHROME_SANDBOX", "1");
+    try {
+      const args = buildHdrChromeArgs(640, 360);
+      expect(args).not.toContain("--no-sandbox");
+      expect(args).not.toContain("--disable-setuid-sandbox");
+      expect(args).not.toContain("--no-zygote");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
 
