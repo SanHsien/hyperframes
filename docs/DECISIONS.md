@@ -2136,3 +2136,33 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 - `414adffb82`（#8102）延後。`installerDetection.ts::detectInstaller` 與 `skills/hyperframes/scripts/plugin-cli.mjs` 各自處理安裝位置與執行入口。先驗證 Windows launcher 選版、舊安裝 fallback、更新提示及技能副本一致性。
 
 - 第 20 批為固定清冊第 476–500 筆（`401991669d` 至 `414adffb82`），已裁決 25/25。上游水位維持原值。
+
+### 第 21 批接續（batch 21）
+
+- `d872853874`（#8109）延後。`studio/telemetry/client.ts::trackEvent` 與 `utils/studioTelemetry.ts::trackStudioEvent` 是兩個傳輸入口。兩端共用欄位白名單並以假事件驗證 Windows 長短路徑、選擇器及明確提交的回饋後重審。
+- `195aa2f0cd`（#8114）延後。`studio/telemetry/client.ts::trackEvent` 尚無 #8109 的事件塑形。上游用同源網址挑選堆疊檔名，同源也能提供專案腳本。能明確辨識 Studio bundle 並驗證錯誤文字、自訂錯誤名稱及專案堆疊均排除後重審。
+- `c4a4167aac`（#8116）延後。`cli/src/utils/checkBrowser.ts` 是版面檢查的瀏覽器入口，fork 無上游 #8074 的 `textOverFace`／`measure/face.ts`。若啟用人臉檢查，先接上 fork 的本機媒體預檢及受限下載，再驗證子清單、私密檔及逾時。
+- `3f3fa67f9c`（#8094）延後。`producer/src/services/htmlCompiler.ts::assertSubCompositionsUsable` 缺 #8045／#8088 的掛載計量，`core/src/compiler/compositionScoping.ts` 另產生樣式。總預算能涵蓋生成內容並在配置前拒絕，且驗證正好上限、深巢狀和重複掛載後重審。
+- `06578d941d`（#8115）略過。`packages/cli/scripts/gen-skills-manifest.ts` 產生 `skills-manifest.json`；上游規則將全檔排除於 GitHub 密鑰掃描。fork 有可核對的重複誤判，且生成格式檢查能排除任意內容後重審。
+- `c27adb35ff`（#8119）延後。`cli/src/utils/privateProjectFile.ts::receivedFiles` 只讀專案紀錄，缺第 18／20 批 #8025／#8100 的宿主副本契約。CLI 與兩份 media-use 腳本共用身分、大小上限及讀取失敗語意，並驗證 Windows 目錄搬移後重審。
+- `63c8f8ef66`（#8125）延後。`skills/hyperframes/scripts/plugin-cli.mjs` 與 `cli/src/utils/updateCheck.ts` 分屬啟動與更新提示，上游最低版本依官方套件。確定適用 fork 的最低安全版、來源及發行節奏後，驗證舊版、PIN、離線與 Windows 啟動。
+- `5f06e1b0a3`（#8129）延後。`studio-server/src/helpers/safePath.ts::resolveWritableWithinProject` 與 `cli/src/registry/installer.ts::assertContentTarget` 分別守寫入與安裝，fork 無上游 `toolTrustedFileKind`。共用分類可保護套件工具會讀取的檔案，並驗證既有合法安裝、Windows 大小寫、短路徑及 rename／copy 後重審。
+- `9a096d72f3`（#8059）調適採用。`resolve.mjs` 參數與路徑診斷、`cube-validate.mjs::main` 的 LUT 錯誤均跳脫控制字元。兩項 Windows 回歸由失敗轉為通過。
+- `ebddc42486`（#8127）調適採用。Core 的 `mediaIndex.ts::generateIndexContent` 與兩份 `index-gen.mjs` 將換行合併為空格並跳脫其他控制字元，依顯示後的寬度對齊。兩項索引回歸由失敗轉為通過。
+- `cb2b51525e`（#8112）延後。`cli/src/utils/privateProjectFile.ts::receivedFiles` 只讀紀錄，尚無 #7989／#8090 的異動跟隨入口。先落地前置契約，再驗證跨目錄、大小寫及 8.3 別名用 `realpathSync.native` 核對，且失敗或回滾時紀錄仍保守。
+- `59fbb22eba`（#8122）延後。`cli/src/utils/checkBrowser.ts` 尚無 #8116 的受限人臉解碼。接上受限解碼後，用可控制的慢速替身區分真正逾時、其他終止訊號和正常結果。
+- `373d987e32`（#8108）延後。`studio/src/components/editor/MotionPathOverlay.tsx::MotionPathOverlay` 和 `motionPathHome.ts::elementHome` 仍用本機預覽；缺上游的 motion-path home 編輯埠。以隔離 Chromium 驗證無 DOM 直讀時的座標、建路徑、切頁與遲到回覆後重審。
+- `7a9d78e69a`（#8105）延後。`studio/src/hooks/gsapPositionDetection.ts::readGsapPositionFromIframe` 讀預覽 DOM，`domEditOverlayStartGesture.ts` 的拖曳入口未接 #8003 的隔離快照。隔離預覽可取得起始位移後，對照動畫中的拖曳、儲存、重新載入及 Undo。
+- `ce3decb6b5`（#8117）延後。`studio/src/components/editor/motionPathCommit.ts::commitAddKeyframe` 與 `plainTranslate.ts` 尚未有 #8105 的遠端位移讀值。#8105 落地後，以移過的圖層驗證零位移、作用中 keyframe 位移及新增後不跳動。
+- `80bf6a9ddb`（#8118）延後。`studio/src/hooks/useSlideshowTabState.ts::useSlideshowTabState`、`useAppHotkeys.ts::useAppHotkeys` 與 `utils/blockInstaller.ts` 缺編輯埠讀值及快捷鍵轉送。分別驗證切場景、堆疊、深入子組合及輸入欄位快捷鍵，再分開採用。
+- `c569417bb5`（#8005）延後。`studio/src/components/editor/domEditOverlayCrop.ts::readElementCropInsets` 讀 DOM，`cropResize.ts::prepareCropResize` 保存裁切起點；上游需要隔離幾何與草稿通道。在 Chrome 核對慢速起始回覆、切換 iframe、取消還原及裁切／縮放的存檔重載後重審。
+- `e6cee094b1`（#7968）延後。fork 無 `cli/src/measure/diff.test-helpers.ts::loadOpenCvFirst` 所屬測試組，`.github/workflows/windows-render.yml` 尚無 OpenCV 快取動作。採用該測試組且可釘選 OpenCV 位元組摘要後，驗證 Linux／Windows 快取遺失及離線測試。
+- `53a493edc8`（#8104）延後。`studio/src/hooks/gsapElementMatch.ts::getAnimationsForElement` 仍用現有預覽，fork 無上游 `gsapSnapshotReply.ts`。#8003 的快照驗證落地後，以最大合法及巢狀不合法回覆驗證共用解析器。
+- `078e54d008`（#8049）延後。`studio-server/src/createStudioApi.ts::createStudioApi` 處理拒絕請求，`helpers/opaqueFrameLoads.ts::serveTokenPreviewPaths` 另轉送請求。有宿主計數需求後，以替身釘住只計一次、回呼失敗不影響回應，以及只回報路由樣板和有限分類。
+- `0b0108f2f6`（#8107）略過。`.github/workflows/publish.yml::jobs.publish` 限上游儲存庫；監看器查的是 HeyGen 的 MCP 名稱及歷史。fork 有自己的 MCP 發行命名空間和清冊，且可離線測 pagination 與 API 失敗時重審。
+- `32ff8b3323`（#8121）略過。`packages/cli/package.json::version` 與 `docs/changelog.mdx` 屬上游 v0.9.65 成組發版。fork 決定整體對齊該發行並驗證封裝後重審。
+- `d94aa5e309`（#8123）略過。`.github/workflows/publish.yml::jobs.publish` 受上游儲存庫閘門限制，`docs/contributing/release-channels.mdx` 說明官方發布。fork 有獨立發布環境且實際啟用審批時再記錄自有流程。
+- `a9b4745f1f`（#7718）延後。`player/src/controls.ts::createControls` 仍用固定控制列，上游另擴充 `shader-loader-element.ts::createShaderLoader` 的品牌狀態。有 fork SDK 需求後，驗證自訂 slot、預設控制列、鍵盤及跨來源嵌入。
+- `dcdd340715`（#8128）略過。`lint/src/rules/media.ts::innermostTimedWrapper` 已有 #8028 的行為回歸；上游 AST 測試僅依命名及固定清單判定已跳脫。能追蹤模式的來源，且證明改名不會改變判定、未跳脫的實際資料流會被攔截後重審。
+
+- 第 21 批為固定清冊第 501–525 筆（`0b0108f2f6` 至 `dcdd340715`），已裁決 25/25。上游水位維持原值。
