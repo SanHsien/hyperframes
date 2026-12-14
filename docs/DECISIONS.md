@@ -2076,3 +2076,33 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 - `d317abcdba`（#7755）部分採用。`offload.ts::stillServed` 的 HEAD 請求以 10 秒為限，逾時視為快取失效。焦點測試基線 32 項通過、1 項失敗，修正後 33 項通過。以實際 FFmpeg 驗證重編碼進度、節流與 JSON 輸出後，再審進度事件。
 
 - 第 18 批為固定清冊第 426–450 筆（`5fcce21a64` 至 `d317abcdba`），已裁決 25/25。
+
+### 第 19 批接續（batch 19）
+
+- `b4acc1a1da`（#8064）調適採用。`createStudioApi`、`play`／`present` 組合路由與 `serveStaticProjectHtml` 拒絕 Service Worker 腳本請求。基線 5 項回歸失敗，修正後通過並保留一般腳本。舊註冊的清除另見 #8067。
+- `72925380cc`（#8073）調適採用。Engine／Producer 的 `createFileServer`、CLI `startLocalPageServer` 及 Inspector 專案供檔套用相同判斷。四個入口的回歸在基線失敗，修正後通過。若新增供檔入口，補同一對拒絕及正常載入案例。
+- `fbb4838525`（#8065）部分採用。`projectHash.ts::listSiteFiles` 用原生真實路徑限制站點清冊；基線納入外部 junction，修正後排除，內部 junction 仍參與雜湊。AWS 與 Cloud Run 能共用安全開檔、通知及明確允許語意後，再審 SDK 通知與選項。
+- `7a0bec6828`（#8067）延後。`studio/src/main.tsx` 另在掛載前呼叫 `prefetchPreviewForHash`，上游等待清除註冊的改動未涵蓋這個先行請求；解除註冊後既有 client 也可能仍被控制。以 Chromium 驗證慢速解除、已受控制頁面重新導覽、預取及啟動回退後重審。
+- `4bea3e79c2`（#8066）延後。`play.ts::registerCompositionRoute`、`staticProjectServer.ts::serveStaticProjectHtml` 與 `routes/preview.ts::registerPreviewRoutes` 各自處理 `hf-proxy`，第 18 批 #8058 的共用來源政策也尚未納入。共同驗證無標頭的本機客戶端、同源瀏覽器、隔離預覽憑證與禁止跨站轉檔後重審。
+- `90de9b6196`（#8056）延後。`dotEnv.ts::applyDotEnv` 與 `capture/postExtractionPhase.ts::hasVisionCredentials` 是本線的來源與使用入口；上游通知依賴本線尚未採用的收到專案憑證來源契約（#8004、#8041）。以隔離環境及假憑證驗證優先序、通知僅觸發一次、路徑安全顯示與標準輸出相容後重審。
+- `c106793f79`（#8070）略過。`.github/workflows/publish.yml` 的 `publish` 只在上游儲存庫啟用，OIDC 僅替換官方 npm 發布憑證。若 fork 獲准自有發行且設定 npm trusted publisher，再驗證無靜態 token 的發行。
+- `b22ca1a58e`（#8076）略過。`.github/workflows/publish.yml` 的 `publish` 受上游儲存庫閘門限制；上游以推送者、換 base 時點與第二位維護者判定審批。fork 若建立自有發布流程，再用合成事件驗證換 base、推送者缺漏及獨立核准。
+- `9797faea05`（#7996）調適採用。`initSandboxRuntimeModular` 結束時釋放 motion blur、清除 SVG 濾鏡與本輪 resolver。基線留下濾鏡，修正後可重新初始化；Core 焦點 397 項通過。
+- `43e5b7cecd`（#7971）調適採用。`previewSeek.ts::videoFrame` 改用 `VideoFrame` 畫暫留影格並在成功或失敗後關閉；建構不可用時沿用影片元素。基線 2 項失敗，修正後 18 項通過。Chromium 長片的記憶體改善待量測。
+- `c84c30fd8d`（#8037）調適採用。`composition.ts` 的 `subcomposition_blanks_before_host` 共用 `readTagTiming`，略過執行期才解析的起點並把負起點箝在零。基線 2 項失敗，修正後 322 項通過。
+- `df31ce2b15`（#8072）延後。`zLaneGesture.ts::serializeZLaneGesture` 已序列化寫入；本線 `studioPendingEdits.ts::trackStudioPendingEdit` 缺上游的 settled 通知，與第 18 批 #8033 的歷史收尾機制同一前提。先釘住兩階段慢速存檔、失敗與立即 Undo，再驗證只新增一個歷史步驟。
+- `b064e40e13`（#8068）延後。`TimelineLanes.tsx::TimelineLanes` 目前以顯示列做 React key；上游用第一個 clip 的 zone／track 加順序後綴，首 clip 改變或多個重疊列重新分配仍可能換 key。有固定列身分並驗證插入與移除空列、重疊列、群組及鍵盤焦點後重審。
+- `34f98e6a04`（#8069）延後。`init.reloadedVideoKeepsPlayhead.test.ts::reloadInLongFilm` 目前覆蓋 10 場景；上游縮成 4 場景保留目標影片。若 Windows busy CI 重現逾時，再確認縮小後仍會抓到其他 clip 被重新判定，並比對測試時間。
+- `8ec97da011`（#7997）延後。`frameCapture.ts::verifyStaticFramesSafe` 目前以單頁驗證；上游 `staticVerificationPageCount` 的環境覆寫無共同上限，通過解析的大整數仍可能在開頁前觸發配置錯誤。先限制頁數，再驗證慢頁、部分開頁失敗、失配、取消及每頁清理，並量測 Windows Chrome。
+- `0be1a0719c`（#7985）延後。`renderOrchestrator.ts::executeRenderPipeline` 先等待混音，再傳給 `encodeStage.ts::encodeWhileCapturing`；上游另有 CPU 門檻及音訊失敗中止，影響串流及最後封裝。用慢速混音、混音失敗、使用者取消與低 CPU 配額驗證兩種編碼路徑，並保留受限下載與診斷。
+- `f9c5ed07bf`（#8052）延後。`runtime/picker.ts::createPickerModule` 在本線處理預覽選取，`bridge.ts::installRuntimeControlBridge` 尚無上游編輯埠。上游新增逐幀訂閱、32 個 handle 與 8 個訂閱者限制。驗證正好上限、已接受但元素複雜的回應、隱藏 iframe／斷線清理及 Chromium 每幀成本後重審。
+- `93a4d29c03`（#8011）延後。`AudioMeterStrip.tsx::readHook` 與 `timelineAudioGroupCreate.ts::createAudioGroupAndAssignMembers` 目前使用本線預覽；上游增加遠端音量與分組編輯命令。先驗證隔離 iframe 埠權限、失效 handle、分組儲存失敗回退及剪輯器切換後的 meter 清理。
+- `5f8b7a6eee`（#8010）延後。`tests/e2e/edit-accuracy/teleport.mjs::frameSampler` 目前讀 iframe DOM；上游的隔離版取樣依賴 #8052 幾何推送。採用 #8052 後，以同一組拖曳、旋轉及裁切樣本比較兩種預覽座標與空樣本判定。
+- `a56fa2caf3`（#8082）延後。`timelineIframeHelpers.ts::scrubPreviewAudio` 在 Studio 借用音訊元素，上游改由 `runtime/bridge.ts` 分派到 iframe。以瀏覽器驗證隔離與普通預覽的音樂選取、切換 iframe、舊 Runtime 回退，以及停止時恢復 mute／volume。
+- `cda94eb0f6`（#8078）延後。`useTimelineSyncCallbacks.ts::useTimelineSyncCallbacks` 將時間軸資料與 DOM 補充資訊合併；上游讓隔離預覽改用編輯埠。驗證同 ID 的子組合、來源檔與音訊群組，及延遲回應在 iframe 切換後不能覆寫新資料。
+- `9b565c8e02`（#8077）略過。`.github/workflows/publish.yml` 的 `publish` 限上游儲存庫；上游改從單次 push 的合併清單挑出 release SHA。fork 若新增自有發行，再驗證混合合併、GitHub 清單截斷與發行 SHA。
+- `3599623f92`（#8051）略過。`packages/cli/package.json` 和 `docs/changelog.mdx` 同步的是上游 v0.9.61 成組版本。fork 確定整體對齊該版本並驗證封裝後再同步。
+- `fbcdf4cad7`（#8075）略過。`packages/cli/package.json` 和 `docs/changelog.mdx` 同步的是上游 v0.9.62 成組版本。fork 確定整體對齊該版本並驗證封裝後再同步。
+- `e86594759c`（#8080）略過。`packages/cli/package.json` 和 `docs/changelog.mdx` 同步的是上游 v0.9.63 成組版本。fork 確定整體對齊該版本並驗證封裝後再同步。
+
+- 第 19 批為固定清冊第 451–475 筆（`3599623f92` 至 `b22ca1a58e`），已裁決 25/25，上游水位維持原值。
