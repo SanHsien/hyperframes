@@ -39,13 +39,21 @@ describe("auth/loopback", () => {
     await expect(handle.result).rejects.toThrow(args.pattern);
   }
 
-  it("rejects when state does not match", async () => {
-    await expectRejection({
-      expectedState: "expected",
-      query: "code=abc&state=wrong",
-      pattern: /state mismatch/i,
-    });
-  });
+  it.each(["state=previous", "error=access_denied"])(
+    "keeps waiting after an unrelated callback (%s)",
+    async (query) => {
+      const handle = await startLoopback({ state: "expected", timeoutMs: 5_000 });
+      active = handle;
+      const result = expect(handle.result).resolves.toMatchObject({ code: "valid" });
+      void result.catch(() => {});
+
+      const unrelated = await fetch(`${handle.redirectUri}?${query}`);
+      expect(unrelated.status).toBe(400);
+      const accepted = await fetch(`${handle.redirectUri}?code=valid&state=expected`);
+      expect(accepted.status).toBe(200);
+      await result;
+    },
+  );
 
   it("rejects when the IdP returns an error", async () => {
     await expectRejection({
@@ -53,6 +61,19 @@ describe("auth/loopback", () => {
       query: "error=access_denied&error_description=user+denied&state=s",
       pattern: /access_denied/,
     });
+  });
+
+  it("keeps a multiline provider description on one terminal line", async () => {
+    const handle = await startLoopback({ state: "s", timeoutMs: 5_000 });
+    active = handle;
+    const rejection = expect(handle.result).rejects.toThrow("try again\\nfrom the browser");
+    void rejection.catch(() => {});
+
+    const response = await fetch(
+      `${handle.redirectUri}?error=server_error&error_description=try+again%0Afrom+the+browser&state=s`,
+    );
+    expect(response.status).toBe(400);
+    await rejection;
   });
 
   async function pageFor(query: string): Promise<string> {

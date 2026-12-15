@@ -10,8 +10,8 @@
  * redirect URI's port is just a placeholder — the actual port the
  * server lands on is what matters at runtime.
  *
- * Times out after 120s. Validates `state` matches the value we
- * generated. Renders a small "you can close this window" page back
+ * Times out after 120s. Only callbacks with the expected `state` finish
+ * the flow. Renders a small "you can close this window" page back
  * to the browser before shutting down.
  */
 
@@ -19,9 +19,10 @@ import { timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { AddressInfo } from "node:net";
 import { connectedPage, failurePage } from "./callbackPage.js";
+import { terminalText } from "../ui/format.js";
 
 export interface LoopbackOptions {
-  /** Expected `state` value — flow fails if it doesn't match. */
+  /** Expected `state` value. Other callbacks are ignored. */
   state: string;
   /** Timeout in ms (default 120s). */
   timeoutMs?: number;
@@ -133,18 +134,28 @@ function handleRequest(
   }
 
   const params = url.searchParams;
+  const state = params.get("state");
+  if (!state || !stateMatches(state, expectedState)) {
+    respond(
+      res,
+      400,
+      failurePage(
+        "invalid_state",
+        "Your terminal is still waiting. Finish signing in from the newest sign-in tab.",
+      ),
+    );
+    return;
+  }
+
   const error = params.get("error");
   if (error) {
     const desc = params.get("error_description") ?? "";
     respond(res, 400, failurePage(error, desc));
-    rejectResult(new Error(`OAuth authorize returned error: ${error}${desc ? ` — ${desc}` : ""}`));
-    return;
-  }
-
-  const state = params.get("state");
-  if (!state || !stateMatches(state, expectedState)) {
-    respond(res, 400, failurePage("invalid_state", "State parameter did not match."));
-    rejectResult(new Error("OAuth state mismatch — possible CSRF, aborting."));
+    rejectResult(
+      new Error(
+        terminalText(`OAuth authorize returned error: ${error}${desc ? ` — ${desc}` : ""}`),
+      ),
+    );
     return;
   }
 
