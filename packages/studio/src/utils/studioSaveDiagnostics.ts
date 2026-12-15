@@ -211,6 +211,9 @@ function heldFileMessage(body: string, path: string | undefined): string | null 
   }
 }
 
+export const withStatus = (message: string, response: Response) =>
+  `${message} (${response.status})`;
+
 export async function heldFileWordsOf(response: Response, path: string): Promise<string | null> {
   try {
     return heldFileMessage(await response.clone().text(), path);
