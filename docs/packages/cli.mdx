@@ -1337,6 +1337,7 @@ frame cannot show. Every craft finding is a warning, even under `--strict`: a
 film may break one on purpose. Its message names the fix and the skill reference to read.
 They are measured on an 8 fps sweep of the whole film, with each short line's
 edges re-measured to about 0.01 s, and skipped for a `--range` check.
+For reading time, a number such as `1,080` or `3.5%` counts as one word.
 
 | Code                | Warns when                                                                                                                                                                                                 |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -2357,6 +2358,10 @@ Opens a browser for OAuth:
 ```bash
 hyperframes auth login
 ```
+
+If the browser shows a page from an earlier sign-in, complete OAuth in the newest
+sign-in tab. The terminal keeps waiting for that callback and shows control
+characters in OAuth provider errors as visible escapes.
 
 Pass `--api-key` when you want a long-lived HeyGen API key instead. The key is
 verified against `GET /v3/users/me` before the command reports success, so a

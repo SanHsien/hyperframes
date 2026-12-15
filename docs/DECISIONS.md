@@ -2196,3 +2196,33 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 - `94d06663b1`（#8174）略過。`renderOrchestrator.ts::executeRenderPipeline` 沒有 #7955 的缺檔探查，無對應程式需要回退。若後續合併帶進 #7955，先核對撤回涉及的遙測欄位與診斷，再重新驗證。
 
 - 第 22 批為固定清冊第 526–550 筆（`e99cd75b42` 至 `94d06663b1`），已裁決 25/25。上游水位維持原值。
+
+### 第 23 批接續（batch 23）
+
+- `e83ddaed28`（#8177）部分採用。`auth/loopback.ts::handleRequest` 優先比對狀態，拒絕無效回呼後繼續等待，並以 `terminalText` 跳脫供應商錯誤。其餘 CLI 人讀輸出待各入口對照現有 formatter 與 JSON 契約後續審。
+- `fc289b0dfc`（#8160）延後。`play.ts`／`present.ts` 的本機 Hono 入口已有 Host 與 Service Worker 防護，404 尚缺專用隔離回應。上游攔截所有 `code`／`state` 查詢也會影響普通供檔。先界定回呼與一般查詢的相容契約，用 Chrome 核對來源隔離、CSP／COOP 和正常預覽。
+- `4bdf9181b4`（#8153）延後。`htmlCompiler.ts::inlineExternalScripts` 已用受限下載、SRI 及單檔 16 MiB，`inlineExternalFontStylesheets` 另處理字型 CSS；上游去重依賴 #8094 的總生成預算。整合共用 UTF-8 預算後，驗證慢回覆、重複 SRI、轉址及上限內輸出。
+- `43582dcb72`（#8089）延後。`segmentManifest.ts::validateCompletedSegments` 只探測既有畫格，`proxyTranscoder.ts::transcodeToCache` 另管理分片；上游同時改 FFmpeg concat。分開驗證簽章、無金鑰時重建、並行換檔及 Windows 遇 junction 時的路徑邊界。
+- `a2830467e4`（#8196）延後。`browserManager.ts` 的受限擷取透過 `startCaptureProxy`，`urlDownloader.ts` 保有 fork DNS 檢查與獨立快取。上游 `ProxyAgent` 變更跨越現有網路信任契約。以受控代理核對逐跳 DNS、實際位址、直接連線與不同代理的快取隔離後再接入。
+- `a82ee10c68`（#8168）延後。`renderOrchestrator.ts::executeRenderPipeline` 未採 #7955 的探查。這版限制掃描所屬根，但預設共用系統暫存目錄仍可被分類為所屬範圍。只接受該工作建立的實體根，並對 junction、8.3 別名、根被換掉和原始錯誤保留做驗證。
+- `f38e1e6def`（#8150）調適採用。`compositionInsertion.ts::insertCompositionIntoSource` 從實體專案根寫入和追蹤組合路徑，沿用 `safePath.ts::resolveWithinProject`。兩項基線回歸涵蓋子目錄來源、跨資料夾與 Windows 大小寫。
+- `3db2da06c9`（#8179）略過。fork 無 `receivedRender.test.ts`／`walkBudget.ts`；`privateProjectFile.ts::receivedFiles` 仍走現有紀錄。採用接收檔目錄掃描後，以縮小的測試預算驗證工具目錄排除和一般目錄超限。
+- `2efb55ecb5`（#8178）部分採用。`gsapMutationClient.ts` 的寫入與回復、`useFreezeFrame.ts::requestFreezeFrame` 保留 HTTP 狀態及既有占用提示。`useGroupCommits.ts::commitStructuralMutation` 待分組與取消分組的拒絕測試涵蓋占用提示及寫入歷史後再移植。
+- `11cc1a519e`（#8171）調適採用。`useTimelineDeleteOps.ts::useTimelineDeleteOps` 的刪除拒絕訊息帶 HTTP 狀態，保留特定的檔案占用提示與既有錯誤內容。
+- `7a63b10d76`（#8084）採用。`craftAudit.ts::readingWords` 將數字內的逗號及小數點留在同一詞，保留縮寫與字典切詞。新增回歸從基線失敗轉為通過。如新增其他地區數字分隔規則，先驗證分隔符與一般標點的界線。
+- `72cb2bd9b6`（#8083）延後。`render.ts::handleRenderError` 由既有 `renderFailureDiagnostic` 決定提示；上游的來源分類只涵蓋三種。從實際 Producer 錯誤傳遞驗證可辨識來源失敗、混合失敗與其他失敗，並保留既有診斷優先順序。
+- `559499453b`（#7910）略過。fork 無 `commands/billing.ts`；`commands/compare.ts::parseTimeoutMs` 與 `commands/share.ts::parseInput` 有各自的契約。納入 billing 或有現行旗標回歸時，以 Node 計時器可用上限及安全整數驗證共同解析器。
+- `67410727e6`（#8182）略過。`svgIdNamespacing.ts::namespaceCollidingSvgIds` 使用一般 Map，`rewriteSvgIdReferencesInCss` 的 `size` 已是常數時間。導入上游 `ScopedIdMap` 後，以多樣式表對照重新計量。
+- `b90b8d1bb3`（#8175）延後。`tests/e2e/edit-accuracy/case.mjs` 的 seek 重試已要求 Studio 回報正時長與目標存在。上游另改隱藏 iframe 的判斷及共用啟動期限。用慢載入與隱藏、已拆卸的 iframe 重現後，驗證原時限內的 fixture。
+- `75992d82ad`（#8148）延後。`gsapLivePreview.ts::createGsapLivePreview` 從 iframe 讀 GSAP，fork 缺隔離的 `gsap-set`。隔離編輯埠落地後，驗證有限數值、過期選取和滑桿取消復原。
+- `579feb02ee`（#8180）延後。`useTimelineSyncCallbacks.ts::useTimelineSyncCallbacks` 與 `usePreviewFirstFrameTelemetry.ts::readPreviewComplexity` 依可讀 DOM；上游需要快照與 clip tree。先有隔離快照，並以慢回覆及換場景驗證最新資料勝出與首幀只計一次。
+- `a1ee40094d`（#8151）延後。`useGsapScriptCommits.ts::applyPreviewSync` 及 `gsapRuntimePatch.ts::patchRuntimeTweenInPlace` 仍使用本地 tween。建立隔離 `patch-tweens` 後，驗證連續組寫、晚回覆、拒絕及只重載一次。
+- `e5566b3dc9`（#8135）延後。`useStudioUrlState.ts::useStudioUrlState` 和 `studioPreviewHelpers.ts` 維持現有選取與播放橋接。隔離端可解析選取後，驗證慢 hydration、切片時停止舊回覆及按下即暫停。
+- `30d4cd26c6`（#8192）延後。`useClipboard.ts::getSelectedDomElement` 讀實際 DOM，`automationStoreSync.ts` 也從 iframe 同步音量。具備受限文件副本後驗證慢速複製、手勢時的剪貼簿授權與切專案。
+- `f6c9d09de8`（#8203）延後。`propertyPanelHelpers.ts::readGsapRuntimeValuesForPanel` 仍讀本地執行期；上游復用隔離 snapshot。隔離快照可提供動畫當前值後，驗證快照落後、選取變化及非動畫欄位。
+- `284b28bfce`（#8200）延後。`deterministicFonts-systemTtc.test.ts` 和 `systemFontLocator.innerName.test.ts` 仍會走系統字型清冊；上游只用 `startsWith(tmpdir())` 判斷邊界。改以 fixture 的實體根隔離，並驗證同名前綴及 Windows 長短路徑。
+- `c696c0e157`（#8176）略過。`scripts/package-size-budgets.json` 的 `@hyperframes/aws-lambda` 仍對應既有封裝，第 22 批未採新映像及 ZIP 路徑。新封裝驗證時以兩架構實測重算餘裕。
+- `1a82f6e9d6`（#8172）略過。`packages/cli/package.json::version` 和發布閘門屬 fork 發行管理，提交為上游 v0.9.66。fork 明確對齊該版且封裝驗收後重審。
+- `4a73363322`（#8185）略過。`packages/cli/package.json::version` 和發布閘門屬 fork 發行管理，提交為上游 v0.9.67。fork 明確對齊該版且封裝驗收後重審。
+
+- 第 23 批為固定清冊第 551–575 筆（`b90b8d1bb3` 至 `11cc1a519e`），已裁決 25/25。上游水位維持原值。
