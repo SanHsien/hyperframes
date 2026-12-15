@@ -27,6 +27,7 @@ Here is a whole video: a logo, then a video clip.
 Two rules make that work. The outer element needs `data-composition-id`, and
 every timed element needs `class="clip"` so the runtime can hide it outside its
 own window of time.
+CSS and script selectors preserve dollar signs in composition IDs when scoped to a mounted instance.
 
 The clips add up to five seconds. At 30 frames per second — the default — that
 is 150 frames, numbered 0 to 149:

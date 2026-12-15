@@ -1456,6 +1456,17 @@ describe("composition scoping – renamed-id selector runtime", () => {
     return { window, nativeQuery, captured: window.__captured as Record<string, unknown> };
   }
 
+  it("keeps replacement tokens literal in authored runtime selectors", () => {
+    const id = "a$$b";
+    const selector = `[data-composition-id="${id}"][data-start="0"] .title`;
+    const { captured } = bootWindow(
+      `<div data-composition-id="${id}"><p class="title">Scoped title</p></div>`,
+      `window.__captured.title = document.querySelector(${JSON.stringify(selector)})?.textContent;`,
+      id,
+    );
+    expect(captured.title).toBe("Scoped title");
+  });
+
   const TWO_INSTANCES = `
     <div data-composition-id="other"><svg><path id="shape"/></svg></div>
     <div data-composition-id="scene">
@@ -1607,3 +1618,16 @@ describe("wrapScopedCompositionScript — authored source delimiters", () => {
     );
   });
 });
+
+it.each(["a$'b", "a$`b", "a$&b"])(
+  "scopes the id %s exactly as a plain id, its $ kept as text",
+  (id) => {
+    const css = (compId: string) =>
+      `[data-composition-id="${compId}"] .title { opacity: 0; }\n` +
+      `[data-composition-id="${compId}"][data-start="0"] { opacity: 1; }\n` +
+      `[data-duration="2"][data-composition-id="${compId}"] .card { color: red; }`;
+    const plain = scopeCssToComposition(css("aZZb"), "aZZb");
+
+    expect(scopeCssToComposition(css(id), id)).toBe(plain.split("aZZb").join(id));
+  },
+);
