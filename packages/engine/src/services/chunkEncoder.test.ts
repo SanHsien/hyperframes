@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, it, expect, vi } from "vitest";
@@ -314,9 +314,33 @@ describe("encodeFramesChunkedConcat ffmpegEncodeTimeout", () => {
       expect(dirname(chunkPath)).not.toBe(legacyDir);
       expect(dirname(list)).toBe(dirname(chunkPath));
       expect(dirname(dirname(list))).toBe(root);
-      expect(readFileSync(list, "utf8")).toBe(`file '${chunkPath.replace(/'/g, "'\\''")}'`);
+      expect(readFileSync(list, "utf8")).toBe(`file '${chunkPath.replace(/'/g, "'\\''")}'\n`);
     }
     expect(readFileSync(legacyList, "utf8")).toBe("another render's concat list");
+  });
+
+  // fails without the fix: the line break ended the entry and ffmpeg read the rest as list lines.
+  it("refuses an input whose path holds a line break, before writing a list or starting ffmpeg", async () => {
+    const { spawn, calls } = createSpawnSpy();
+    vi.resetModules();
+    vi.doMock("child_process", () => ({ spawn }));
+    const { concatVideoFiles } = await import("./chunkEncoder.js");
+    const { root } = createFrameFixture();
+    const folder = join(root, "joined");
+    mkdirSync(folder);
+
+    const result = await concatVideoFiles(
+      [join(folder, "a.mp4"), join(folder, "b\nfile '/etc/x.mov'\n#.mp4")],
+      join(root, "out.mp4"),
+    );
+
+    expect(result).toEqual({
+      success: false,
+      error: expect.stringContaining("line break"),
+      externalInterruption: false,
+    });
+    expect(calls).toHaveLength(0);
+    expect(readdirSync(folder).filter((name) => name.startsWith("concat-list-"))).toEqual([]);
   });
 
   it("passes config timeout to per-chunk encodes", async () => {

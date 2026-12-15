@@ -57,6 +57,7 @@ import { writeStitchedMp4 } from "./mp4Stitch.js";
 import { validatePlanV2MaterializedTarget } from "./planV2.js";
 import type { DistributedFormat } from "./shared.js";
 import { createStagingDir } from "@hyperframes/core/atomic-file";
+import { concatListText } from "@hyperframes/parsers/ff-binaries";
 
 /**
  * Result of {@link assemble}. `fileSize` reflects the final file on disk
@@ -382,10 +383,8 @@ function concatDemuxerInput(
   workDir: string,
   fpsArg: string,
 ): string[] {
-  // ffmpeg's concat list escapes a single quote as `'\''`.
   const listPath = join(workDir, "concat-list.txt");
-  const body = chunkPaths.map((path) => `file '${path.replace(/'/g, "'\\''")}'`).join("\n");
-  writeFileSync(listPath, `${body}\n`, "utf-8");
+  writeFileSync(listPath, concatListText(chunkPaths), "utf-8");
   return ["-r", fpsArg, "-f", "concat", "-safe", "0", "-i", listPath];
 }
 

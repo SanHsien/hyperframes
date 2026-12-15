@@ -370,3 +370,24 @@ describe("findFfBinary", () => {
     expect(execFileSync).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("concatListText", () => {
+  // fails without the fix: list writers escaped only the single quote, so a line break started a new list line.
+  it("writes one quoted entry per path and refuses what ends a list line", async () => {
+    const { concatListText } = await importFresh();
+    expect(concatListText(["/a/it's.mp4", "/b/c.mp4"])).toBe(
+      "file '/a/it'\\''s.mp4'\nfile '/b/c.mp4'\n",
+    );
+    for (const path of ["/p\nfile '/etc/x.mov'\n#/c.mp4", "/p\r/c.mp4", "/p\u0000/c.mp4"]) {
+      expect(() => concatListText([path])).toThrow("line break or NUL");
+    }
+  });
+
+  // fails without #8227's narrowing: a tab (like DEL) does not end a list line, so its folder still renders.
+  it("keeps a tab or DEL inside a path", async () => {
+    const { concatListText } = await importFresh();
+    expect(concatListText(["/p\tq/c.mp4", "/p\u007f/c.mp4"])).toBe(
+      "file '/p\tq/c.mp4'\nfile '/p\u007f/c.mp4'\n",
+    );
+  });
+});

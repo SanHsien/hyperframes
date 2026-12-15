@@ -12,7 +12,7 @@ import {
 import { availableParallelism, tmpdir, totalmem } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { hdrToSdrToneMapFilter, type PreviewProxyBox } from "@hyperframes/core";
-import { findFfBinary } from "@hyperframes/parsers/ff-binaries";
+import { concatListText, findFfBinary } from "@hyperframes/parsers/ff-binaries";
 import { alphaDecoderFor } from "@hyperframes/parsers/media-alpha";
 import { ffmpegHasHdrFilters } from "./hdrFilters.js";
 import { MEDIA_INPUT_ARGS, NOT_MEDIA } from "./mediaExtensions.js";
@@ -591,12 +591,7 @@ async function encodeInChunks(
   const listDir = mkdtempSync(join(tmpdir(), "hf-proxy-join-"));
   try {
     const listPath = join(listDir, "pieces.txt");
-    writeFileSync(
-      listPath,
-      pieces
-        .map((piece) => `file '${piece.replace(/\\/g, "/").replace(/'/g, "'\\''")}'\n`)
-        .join(""),
-    );
+    writeFileSync(listPath, concatListText(pieces.map((piece) => piece.replace(/\\/g, "/"))));
     await concat(listPath, tempPath);
   } finally {
     rmSync(listDir, { recursive: true, force: true });
