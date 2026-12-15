@@ -1,4 +1,5 @@
 import { OpenverseUnavailableError, searchOpenverseSfx } from "./openverse.mjs";
+import { terminalText } from "./terminal-text.mjs";
 
 export const OPENVERSE_SFX_PROVIDER = "openverse.audio";
 
@@ -9,7 +10,7 @@ export const sfxProvider = {
       sound = await searchOpenverseSfx(intent);
     } catch (error) {
       if (!(error instanceof OpenverseUnavailableError)) throw error;
-      console.error(`media-use: ${error.message}; using the bundled sound effects`);
+      console.error(terminalText(`media-use: ${error.message}; using the bundled sound effects`));
       return null;
     }
     if (!sound) return null;
