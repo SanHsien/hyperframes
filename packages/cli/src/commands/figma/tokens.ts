@@ -19,6 +19,7 @@ import {
 } from "@hyperframes/core/figma";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { terminalText } from "../../ui/format.js";
 import { withFigmaErrors } from "./cliError.js";
 
 export interface TokensImportDeps {
@@ -93,7 +94,7 @@ export default defineCommand({
             : "variables are Enterprise-gated on this plan, and this file has no published library styles to fall back to — nothing recorded. Publish the file's styles to a team library, or read variables via the Figma MCP connector's get_variable_defs instead (works on any plan, rate-limited).",
         );
       }
-      console.log(`wrote ${result.sidecarPath} (${result.mode})`);
+      console.log(terminalText(`wrote ${result.sidecarPath} (${result.mode})`));
       if (result.entries.length > 0) {
         console.log("add to data-composition-variables:");
         console.log(JSON.stringify(result.entries, null, 2));

@@ -102,6 +102,8 @@ imported image_007 → .media/images/image_007.svg
 - Accepted refs: a full Figma URL with `?node-id=…` (right-click a layer → Copy link) or `fileKey:nodeId` shorthand. Asset and component imports always target a specific node; only `tokens` takes a bare `fileKey`.
 - Idempotent: the manifest records `fileKey:nodeId:format:scale:version`, so re-running reuses the file unless the design actually changed in Figma.
 
+The asset and tokens commands display control characters as visible escapes in terminal messages. The stored manifest and token sidecar keep their original values.
+
 ## Pull your brand
 
 ```bash
