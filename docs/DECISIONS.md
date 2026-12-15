@@ -2226,3 +2226,33 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 - `4a73363322`（#8185）略過。`packages/cli/package.json::version` 和發布閘門屬 fork 發行管理，提交為上游 v0.9.67。fork 明確對齊該版且封裝驗收後重審。
 
 - 第 23 批為固定清冊第 551–575 筆（`b90b8d1bb3` 至 `11cc1a519e`），已裁決 25/25。上游水位維持原值。
+
+### 第 24 批接續（batch 24）
+
+- `fadad3f12d`（#8204）部分採用。`studio-server/src/helpers/proxyTranscoder.ts::encodeInChunks` 的分片清單由 #8219 的 `concatListText` 拒絕換行與 NUL，已擋下路徑夾帶清單行。`proxyLock.ts::acquireCopyLock` 只以擁有者存活判斷等待，沒有停滯視窗，未來日期的鎖不會造成上游的無限等待，故不採用 sightings；以分片檔名與工作目錄列表（POSIX 專用）延後。需要處理 `#`／`?` 資料夾名的實測，或加入停滯視窗時再審。
+- `855ad35c22`（#8205）略過。`skills/hyperframes/scripts/plugin-cli.mjs` 沒有 `CLI_FLOOR`，fork 版本線為 0.8.x，不對應上游 0.9.67。fork 對齊上游版本線並建立 launcher 下限策略時（見 #8125）再審。
+- `f149d76ed6`（#8193）延後。`studio/src/components/editor/manualOffsetDrag.ts` 沒有 `start.gsap`／`gesture` 分流，隔離預覽的調整手勢尚未落地。隔離預覽採用後，以 GSAP 移動後調整大小的錨點測試核對。
+- `d205e59487`（#8188）採用。新增 `engine/src/services/openPage.ts::openPage`，`browserManager.ts`、`frameCapture.ts`、`hdrCapture.ts` 及 `audioFxRender.ts` 的 `browser.newPage()` 改走它：分頁在開啟時被 Chrome 關閉會重開一次，瀏覽器已結束則回報 `PageTabLostError`。既有測試的假頁面補 `mainFrame`，新增 `openPage.test.ts` 與 `frameCapture-pageTabLost.test.ts`。
+- `e9eac3f9d4`（#8211）採用。`core/src/runtime/init.ts::initSandboxRuntimeModular` 的 `sizedByItsFile` 納入 `video`，尚未載入的影片不再被拉成 100%。測試從基線失敗轉為通過。
+- `3ae9e7302d`（#8214）略過。上游 v0.9.68 發布提交，fork 版本為自己的 0.8.x 線，發布閘門另管。fork 明確對齊該版時重審。
+- `b8bb8b3803`（#8158）延後。`core/src/runtime/` 沒有 `editing/`、`editingPort.ts`，`studio/src/hooks/gsapRuntimePatch.ts` 與 `useGsapScriptCommits.ts` 仍直接改本地 tween。隔離編輯埠落地後，驗證腳本編輯原地重跑、時間軸同步和失敗回復，再新增 `softReload` 的 package export。
+- `e0470b0add`（#8215）延後。`cli/src/capture/contentExtractor.ts::captionImagesWithGemini` 只認服務帳號 JSON，上游新增 Vertex 存取權杖是新功能。fork 沒有呼叫端，且 `utils/dotEnv.ts::CAPTURE_ENV_KEYS` 是否允許專案 `.env` 帶入權杖要先決定。有部署需要時，以權杖優先、不重新整理、拒絕非可見 ASCII 並確認不接受專案 `.env` 來源後再接入。
+- `1929f299b4`（#8212）延後。`studio-server/src/helpers/opaqueFrameLoads.ts` 與 `manualEditsRenderScript.ts::createStudioPositionSeekReapplyScript` 對應隔離預覽，上游新增 `redraws` 計數與跟隨框架的重套用。隔離預覽採用後，驗證 seek 後位移、尺寸與旋轉保留及 `htmlHasStudioPositionEdits` 共用判斷。
+- `3229c3a8da`（#8220）略過。上游 v0.9.69 發布提交，原因同 #8214。
+- `8ace95ce94`（#8099）略過。fork 沒有 `dotEnv.ts::yieldProjectVisionKeys`／`yieldReceivedProviderKeys`，也沒有媒體音訊腳本的 `keyRank`，無對應程式可回退。接收專案的 `.env` 金鑰讓位機制採用後再審。
+- `81f89b8150`（#8184）延後。`studio/src/player/components/Player.tsx` 自行處理載入遮罩，fork 沒有 `previewChannel.ts`，`core/src/lottieReadiness.ts` 也未輸出隔離預覽用的狀態。隔離埠落地後，驗證慢媒體、Lottie 載入和遮罩只收一次。
+- `4be5ba2aad`（#8223）延後。測試依賴 #8096 的 `MAX_EXPANDED_COMPOSITION_BYTES` 與 `CompositionExpansionBudget`，fork 無 `compositionSizeLimit.ts`。與 #8096 一起處理。
+- `4d17b71b4d`（#8096）延後。`producer/src/services/htmlCompiler.ts` 沒有展開預算，fork 無 `compositionSizeLimit.ts` 可調整上限。納入 #8094 的共用 UTF-8 預算後，驗證上限內恰好通過、多一位元組拒絕與文件數字。
+- `089e5f6b49`（#8219）採用。`parsers/src/ffBinaries.ts::concatListText` 統一寫出 concat 清單，路徑含換行或 NUL 時拒絕，涵蓋 `chunkEncoder.ts::writeConcatList`、`assemble.ts::concatDemuxerInput` 與 `proxyTranscoder.ts::encodeInChunks`。fork 的 concat 使用 `-safe 0`，換行可注入其他清單行。測試從基線失敗轉為通過；Windows 路徑不能含換行，真實資料夾名的案例由單元測試以字串路徑涵蓋。
+- `12b83e9283`（#8226）延後。`core/src/compiler/htmlBundler.ts::makeVariableLayer`、`hostScopedVariableRules` 與 `declarerVariableRules` 對每個宣告者掃整份主機值與覆寫，是二次成本，但 fork 沒有主機層快取與預算，輸出鍵順序要靠索引保持。先建立大量宣告者的計量測試並固定現行輸出順序，再移植並驗證原型鏈名稱不被當成已宣告。
+- `4abbdc3e0d`（#8227）採用。與 #8219 合併落地：`concatListText` 只拒絕換行與 NUL，路徑中的 Tab 與 DEL 保留，避免誤擋合法資料夾。單元測試涵蓋 Tab 與 DEL。
+- `1cf98cf892`（#8228）延後。`core/src/runtime/timeline.ts` 與 `studio/src/player/lib/timelineText.ts` 讀可存取的 DOM，fork 沒有 `editingElement.ts` 讀取協定。隔離預覽採用後，驗證文字片段內容、樣式與長文字上限。
+- `c672ef0e5d`（#8216）延後。`core/src/compiler/svgSelectorAliases.ts::rewriteSvgSelectors` 對每個屬性選擇器掃整份別名，上游改建索引並更新兩份 golden 與內嵌別名程式。與第 22 批 #8147、第 23 批 #8182 一起，量測多引用的成長率後移植，同步重建 `svg-selector-aliases-inline.ts` 與 `pageBuild` golden。
+- `a4995e9e6f`（#8232）略過。原因同 #8205：fork 無 `CLI_FLOOR`，版本線不同。
+- `e5283f63b9`（#8137）延後。`cli/src/commands/render.ts` 的分段續用旗標仍指向 `renders/.hf-segments/<hash>`，`segmentManifest.ts` 與 `chunkEncoder.ts` 的路徑邏輯與第 23 批 #8089 相連。該旗標需 `HF_SEGMENTED_CAPTURE=true` 才啟用。整合 #8089 的簽章後，把檢查點移到本機快取並驗證 junction、8.3 別名及舊目錄不被續用。
+- `36b60d18b4`（#8202）採用。`skills/media-use/scripts/recipe.mjs`、`prefs.mjs` 與 `cli/src/media-use/lib/sfx-provider.mjs` 的輸出行改走 `terminalText`，`--json` 保持原樣。fork 的 SFX 只有 Openverse 備援一條輸出，跳脫形式為 fork 既有的 `\uXXXX`。測試從基線失敗轉為通過。
+- `592a9feff9`（#8234）略過。上游 v0.9.70 發布提交，原因同 #8214。
+- `e383abf475`（#8201）採用。`recipe-store.mjs::freezeRecipe` 兩份複本只信任正整數版本，已存在的封存資料夾不覆蓋，版本無空間時在搬動前拒絕。fork 原本會以 `${dir}@v${previous.version}` 遞迴刪除路徑，惡意版本字串可指到專案外。三項回歸從基線失敗轉為通過。
+- `01a5e948be`（#8239）部分採用。新增 `core/scripts/page-script-one-byte.mjs`，`build-hyperframes-runtime-artifact.ts` 與 `inspector/build.mjs` 遇到大於 U+00FF 的字元即中止，Inspector 建置加 `minifyWhitespace`，移除基線 `inspection.js` 中的 U+2014。fork 沒有 `runtime/editing/editElement.ts`，該行不適用。新增守衛的單元測試。
+
+- 第 24 批為固定清冊第 576–600 筆（`fadad3f12d` 至 `01a5e948be`），已裁決 25/25。上游水位維持原值。
