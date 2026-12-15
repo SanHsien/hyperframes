@@ -63,7 +63,8 @@ Use a separate file when you want to reuse it.
 
 <Tabs>
   <Tab title="External file">
-    `data-composition-src` names the file. The framework fetches it, pulls the
+    `data-composition-src` names the file relative to the project root, even
+    when the containing composition lives in a subfolder. The framework fetches it, pulls the
     content out of its `<template>` tag, mounts it, runs its scripts, and
     registers its timeline.
 
