@@ -24,6 +24,7 @@ import { buildChromeLaunchEnv } from "@hyperframes/core/chrome-env";
 import type { Page, Browser, PuppeteerNode } from "puppeteer-core";
 import { resolveFullChromePath, ownedLaunchOptions } from "./browserManager.js";
 import { chromeSandboxArgs, chromeSandboxRequired } from "./chromeSandbox.js";
+import { openPage } from "./openPage.js";
 
 // ── PQ (SMPTE 2084) OETF ─────────────────────────────────────────────────────
 
@@ -256,7 +257,7 @@ export async function launchHdrBrowser(
     args: withHyperframesBrowserMarker(buildHdrChromeArgs(width, height)),
   });
 
-  const page = await browser.newPage();
+  const page = await openPage(browser);
   await page.setViewport({ width, height });
 
   return { browser, page };
