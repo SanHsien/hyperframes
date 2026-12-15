@@ -175,6 +175,28 @@ describe("useTimelineDeleteOps: ripple undo label", () => {
     ]);
   });
 
+  it("includes the HTTP status when the server refuses a timeline delete", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) =>
+        String(input).includes("/file-mutations/remove-elements/")
+          ? new Response("{}", { status: 500 })
+          : new Response(JSON.stringify({ content: html })),
+      ),
+    );
+    const showToast = vi.fn();
+    const { b, getHook } = mountDeleteHarness({
+      handleTimelineGroupMove: vi.fn().mockResolvedValue(undefined),
+      showToast,
+    });
+
+    await act(async () => {
+      await getHook().handleTimelineElementDelete(b);
+    });
+
+    expect(showToast.mock.calls[0]?.[0]).toContain("index.html (500)");
+  });
+
   it("shows exactly one toast when a ripple fails to persist after a committed delete", async () => {
     const handleTimelineGroupMove = vi.fn().mockRejectedValue(new Error("persist failed"));
     const showToast = vi.fn();

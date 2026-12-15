@@ -24,7 +24,7 @@ import type {
   TimelineGroupMoveChange,
 } from "./useTimelineGroupEditing";
 import { studioApiFetch } from "../utils/studioApiFetch";
-import { heldFileWordsOf } from "../utils/studioSaveDiagnostics";
+import { heldFileWordsOf, withStatus } from "../utils/studioSaveDiagnostics";
 
 /** Apply already-resolved ripple changes to the surviving elements for the
  *  optimistic store update after a delete. Pure — no IO. */
@@ -141,7 +141,11 @@ export function useTimelineDeleteOps({
               if (!removeResponse.ok) {
                 const held = await heldFileWordsOf(removeResponse, targetPath);
                 throw new Error(
-                  held ?? `Failed to delete ${sameFile.length} clips from ${targetPath}`,
+                  held ??
+                    withStatus(
+                      `Failed to delete ${sameFile.length} clips from ${targetPath}`,
+                      removeResponse,
+                    ),
                 );
               }
               const removeData = (await removeResponse.json()) as { content?: string };
