@@ -2166,3 +2166,33 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 - `dcdd340715`（#8128）略過。`lint/src/rules/media.ts::innermostTimedWrapper` 已有 #8028 的行為回歸；上游 AST 測試僅依命名及固定清單判定已跳脫。能追蹤模式的來源，且證明改名不會改變判定、未跳脫的實際資料流會被攔截後重審。
 
 - 第 21 批為固定清冊第 501–525 筆（`0b0108f2f6` 至 `dcdd340715`），已裁決 25/25。上游水位維持原值。
+
+### 第 22 批接續（batch 22）
+
+- `7ea0129530`（#8143）延後。`studio-server/src/helpers/safePath.ts::resolveWritableWithinProject` 與 `routes/files.ts::registerFileRoutes` 使用 fork 現有路徑防護，缺 #8129 的工具信任分類。建立共用分類後，驗證目錄每個後代的來源、目的地、junction、大小寫及 8.3 真實路徑。
+- `c6e3f30bea`（#8144）延後。`producer/src/services/htmlCompiler.ts::bindVariableMediaSources` 與 Core 的 `emitRootCompositionVariableStyles` 分開生成 HTML 與 CSS，本線缺 #8094 共用預算。上游以字串長度計數，先統一成序列化後的 UTF-8 位元組預算，再驗證大量 host、非 ASCII 值、跳脫後大小及上限內輸入可完整序列化。
+- `3b79b1858e`（#8152）延後。`htmlCompiler.ts::embedLocalFontFaces` 目前只有個別字型讀取流程，缺跨階段的 `CompositionExpansionBudget`。驗證同一字型反覆引用耗盡預算後保留本機來源，且慢速讀取、缺檔與受限渲染沿用既有規則。
+- `bb55c1ea7e`（#8166）延後。`htmlCompiler.ts::rebaseDirectEntryAssetPaths` 及 `rewriteSubCompPaths.ts::rewriteAssetPath` 處理重定位，本線無生成內容預算可接。以實際讀取檔案的位置驗證入口改寫、Windows 長短名、掛載路徑和 CSS URL，並在輸出配置前計量。
+- `e99cd75b42`（#8131）延後。`upgrade.ts::runDetectedInstall` 及 `autoUpdate.ts::scheduleBackgroundInstall` 與前景安裝缺共用的全域安裝工作目錄檢查。分別驗證 Windows 套件管理器 shim、從家目錄啟動、package script 拒絕、家目錄中途消失及更新狀態回復。
+- `3e788fb15a`（#8008）延後。`cli/src/ui/format.ts::terminalText` 已供本線部分命令使用；上游還改動 `preview.ts::printCurrentContext`、`render.ts::printRenderComplete` 和 Inspector 各自的輸出。逐入口以合成資料驗證可見跳脫並保留 JSON 與 HTML 編碼語意，涵蓋本線的預覽、發布和供檔警告。
+- `420f14d155`（#8126）採用。Figma 的 `asset.ts` 與 `tokens.ts` 使用 fork 的 `terminalText` 顯示控制字元，涵蓋 manifest 摘要、片段、索引警告與輸出目錄。既有 manifest 和 sidecar 格式保留。
+- `7930525024`（#8145）延後。`engine/src/services/chromeHostCeiling.ts::managedChromeVersion` 與 CLI browser manager 有本線釘版，上游同時替換渲染 golden。以 Chrome 158 的 Windows 檔案摘要和渲染回歸、Linux 映像及 sandbox 測試驗證後同步。
+- `12a2f83c49`（#8141）採用。`compositionScoping.ts::scopeCssToComposition` 與 `wrapScopedCompositionScript` 以替換回呼保留 ID 裡的字面 `$`，更新兩份 golden 並覆蓋 CSS 與執行期查詢。
+- `01331014d8`（#8138）延後。`core/src/runtime/init.ts::initSandboxRuntimeModular` 控制本線的媒體同步；上游以取樣 tick 與緩衝區總長判斷停滯。用受控慢源驗證等長區間移動、微量進展、來源切換、背景頁喚醒及 capture 行為。
+- `3ee095bdec`（#7719）延後。`player/src/controls.ts::createControls` 與 `hyperframes-player.ts::seek` 維持既有暫停契約；上游新增放開續播與 opt-in。驗證慢速 asset gate、觸控取消、連續拖曳及播放事件次序，再同步公開 API 文件。
+- `d574ded1ec`（#7967）延後。`previewCompositionSize.ts::readPreviewCompositionSize` 讀 iframe DOM，本線缺 `previewFrameOpaque` 信任契約。隔離預覽落地後，驗證直式及非有限尺寸、慢速 ready、切片後過期回覆與普通預覽。
+- `e95cdf7d76`（#8154）延後。`core/src/runtime/bridge.ts::installRuntimeControlBridge` 為本線控制入口，尚無 `createEditingPortClient` 的 handshake。隔離埠落地後，驗證同一 iframe 的兩個真實客戶端、過期埠和切換頁面。
+- `e623031f3a`（#8055）延後。`core/src/runtime/picker.ts::createPickerModule` 仍負責本線選取；缺上游的 `editingHandles.ts` 與 `previewChannel.ts` 讀取協定。驗證欄位上限、總回應大小、複雜元素可解碼與晚到 handoff，再接上讀取端。
+- `b525686e7e`（#8149）延後。`studio/src/hooks/useDomEditAttributeCommits.ts::useDomEditAttributeCommits` 保存屬性，本線缺隔離 `editElement`。先建立隔離埠，驗證屬性白名單、總大小、慢回覆、重疊編輯及儲存失敗回復。
+- `5bd3e3242c`（#8147）延後。`svgIdNamespacing.ts::namespaceCollidingSvgIds` 與 `inlineSubCompositions.ts::inlineSubCompositions` 管理重複 ID；上游改 ID 長度和碰撞分配並重建 selector bundle。驗證長 ID 與碰撞、SVG 選擇器及別名的舊頁相容性，再量測 Windows 上的成長率與完整輸出大小。
+- `9acf268680`（#8169）延後。`player/tests/perf/browsers/run.ts::wd`／`startDriver` 屬 Safari 驅動器流程；上游強制終止後仍會無限等待 exit。先讓終止失敗有界，再在 macOS 驗證卡住的 WebDriver 可恢復下一輪且不留程序。
+- `81d73d2278`（#8155）延後。`stage-arm64-image.ts::stageArm64Image` 和 `build-zip.ts::zipDirectory` 分開封裝，上游同步變更 arm64 基礎映像、字型與 x86 ZIP。以 Linux 原生雙架構驗證渲染、字型及 ZIP 餘裕，保留 fork 上游發布閘門。
+- `ed3f05a05b`（#8170）延後。`build-zip.ts::zipDirectory` 與 `stage-arm64-image.ts::stageArm64Image` 未採 #8155 的完整 shell 目錄路線。整合 #8155 與 #8173 後，驗證 x86 ZIP 餘裕、雙架構字型及 CLI 拒絕過大的 ZIP。
+- `61d65e7177`（#8173）延後。`HyperframesRenderStack.ts::HyperframesRenderStack` 和 `build-zip.ts::zipDirectory` 對應既有部署方式，欠 #8170 的 shell 路線。一起驗證版本專屬摘要、封裝檔案集合、CDK／SAM 拒絕與現有 Sparticuz ZIP 部署。
+- `140b701403`（#8159）延後。`skills/hyperframes/scripts/plugin-cli.mjs` 的 launcher 選版依官方套件，第 21 批 #8125 已延後最低版策略。確認 fork 與 Desktop 版本對應後，驗證 Windows 的舊版、明確 pin 與離線 fallback。
+- `640cb37929`（#8165）延後。`scripts/check-pr-captures.mjs` 的測試路徑判定與隔離預覽 fixture 被一併修改，本線尚缺上游的 shared frame 測試組。採用隔離埠後，以非同步事件及實際瀏覽器對照共用 fixture，再核對 capture gate 的 helper 匹配。
+- `cfea8cfff5`（#7955）略過。`renderOrchestrator.ts::executeRenderPipeline` 維持既有錯誤流程，上游新增的缺檔探查已由 #8174 撤回。只在後繼診斷把讀取限於渲染擁有目錄，且不覆蓋原始錯誤時重審。
+- `eb7dc14e89`（#8146）略過。`renderOrchestrator.ts::executeRenderPipeline` 未採 #7955，fork 沒有 `missingPath.ts` 可調整註解。採用後繼診斷且註解檢查重現時重審。
+- `94d06663b1`（#8174）略過。`renderOrchestrator.ts::executeRenderPipeline` 沒有 #7955 的缺檔探查，無對應程式需要回退。若後續合併帶進 #7955，先核對撤回涉及的遙測欄位與診斷，再重新驗證。
+
+- 第 22 批為固定清冊第 526–550 筆（`e99cd75b42` 至 `94d06663b1`），已裁決 25/25。上游水位維持原值。
