@@ -5,20 +5,8 @@ permissions:
 
 # Builds the arm64 Lambda video function image: the native ffmpeg on two separate ARM runners (each runs
 # the codec check, the tarballs must match), then the image from the x86 handler ZIP, smoke-run on ARM.
+# Fork: manual only, automatic checks are Windows only (docs/DECISIONS.md, 2026-12-25).
 on:
-  pull_request:
-    paths:
-      - "packages/aws-lambda/image/**"
-      - "packages/aws-lambda/scripts/stage-arm64-image.ts"
-      # A @sparticuz/chromium bump or a ZIP layout change must re-stage the image.
-      - "packages/aws-lambda/package.json"
-      - "packages/aws-lambda/scripts/build-zip.ts"
-      - ".github/workflows/lambda-arm64-image.yml"
-  # On main it also seeds publish.yml's ffmpeg cache.
-  push:
-    branches: [main]
-    paths:
-      - "packages/aws-lambda/image/**"
   workflow_dispatch:
 
 concurrency:

@@ -6,14 +6,8 @@ permissions:
 env:
   HYPERFRAMES_NO_TELEMETRY: "1"
 
+# Fork: manual only, automatic checks are Windows only (docs/DECISIONS.md, 2026-12-25).
 on:
-  pull_request:
-    paths:
-      - "packages/player/**"
-      - "packages/core/src/runtime/**"
-      - ".github/workflows/player-safari.yml"
-  schedule:
-    - cron: "23 7 * * *"
   workflow_dispatch:
 
 concurrency:

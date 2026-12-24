@@ -8,19 +8,9 @@ permissions:
 env:
   HYPERFRAMES_NO_TELEMETRY: "1"
 
+# Fork: manual only, automatic checks are Windows only (docs/DECISIONS.md, 2026-12-25).
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - "registry/blocks/**"
-      - "registry/components/**"
-      - "scripts/generate-catalog-previews.ts"
-      # Modules the renderer imports. Without them a change to path-traversal
-      # defence or temp-directory allocation alone never re-runs the job that
-      # exercises it.
-      - "scripts/registry-target-paths.mjs"
-      - "scripts/catalog-preview-temp.ts"
-      - ".github/workflows/catalog-previews.yml"
+  workflow_dispatch:
 
 concurrency:
   group: catalog-previews-${{ github.ref }}

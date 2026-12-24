@@ -8,10 +8,9 @@ permissions:
 env:
   HYPERFRAMES_NO_TELEMETRY: "1"
 
+# Fork: manual only, automatic checks are Windows only (docs/DECISIONS.md, 2026-12-25).
 on:
-  pull_request:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: player-perf-${{ github.ref }}

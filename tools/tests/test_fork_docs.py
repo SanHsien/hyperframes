@@ -173,6 +173,35 @@ def test_upstream_only_workflows_stay_gated_and_documented() -> None:
         assert f"`.github/workflows/{name}`" in fork, name
 
 
+MANUAL_ONLY_WORKFLOWS = (
+    "catalog-previews.yml",
+    "lambda-arm64-image.yml",
+    "lambda-sam-template.yml",
+    "player-perf.yml",
+    "player-safari.yml",
+    "posix-security-tests.yml",
+    "preview-regression.yml",
+    "regression.yml",
+)
+
+
+def test_linux_and_macos_suites_do_not_run_automatically() -> None:
+    """An upstream sync must not bring back automatic non-Windows suites."""
+    fork = (ROOT / "FORK.md").read_text(encoding="utf-8")
+    folder = ROOT / ".github" / "workflows"
+    automatic = re.compile(
+        r"^  (push|pull_request|pull_request_target|schedule|merge_group):", re.MULTILINE
+    )
+    for name in MANUAL_ONLY_WORKFLOWS:
+        workflow = (folder / name).read_text(encoding="utf-8")
+        assert not automatic.search(workflow), name
+        assert "\n  workflow_dispatch:" in workflow, name
+        assert f"`.github/workflows/{name}`" in fork, name
+    for path in folder.glob("*.yml"):
+        workflow = path.read_text(encoding="utf-8")
+        assert "macos-" not in workflow or not automatic.search(workflow), path.name
+
+
 def test_codeowners_naming_upstream_maintainers_is_absent() -> None:
     assert not (ROOT / ".github" / "CODEOWNERS").exists()
 

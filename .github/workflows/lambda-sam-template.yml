@@ -1,10 +1,7 @@
 name: Lambda SAM template
 
+# Fork: manual only, automatic checks are Windows only (docs/DECISIONS.md, 2026-12-25).
 on:
-  pull_request:
-    paths:
-      - "examples/aws-lambda/**"
-      - ".github/workflows/lambda-sam-template.yml"
   workflow_dispatch:
 
 concurrency:

@@ -1,5 +1,17 @@
 # 維護決策
 
+## 2026-12-25：自動檢查只留 Windows
+
+**決定**：八支只在 Linux 或 macOS 執行的 workflow 改成只能手動：`regression`、`preview-regression`、`player-perf`、`player-safari`、`posix-security-tests`、`lambda-arm64-image`、`lambda-sam-template`、`catalog-previews`。`main` 的必過檢查由 `regression` 換成 `Render on windows-latest` 與 `Tests on windows-latest`；`Analyze (python)` 不變。
+
+**理由**：維護者只用 Windows。`regression` 每天排程跑，同一個 commit 時綠時紅，紅的原因是下載失敗與 Linux 編碼差異；`player-safari` 用 macOS，也會偶發失敗。這些結果不代表 Windows 上的行為。
+
+**保留**：`ci.yml`、`windows-render.yml` 在 Windows 自動執行。型別檢查、文件、CodeQL 與平台無關，留在 Linux。workflow 檔案保留，需要時可手動執行，同步上游的衝突也最少。
+
+**不再自動檢查的**：Linux 畫面比對、Safari 播放效能、POSIX 權限案例、Lambda 映像檔。
+
+**重新評估**：維護者開始在 Linux、macOS 或 Lambda 使用本專案。
+
 ## 2026-11-27：檢查 GSAP 載入順序
 
 移植上游 PR #7514。在可立即執行的內嵌腳本呼叫 GSAP 前，檢查是否有較早同步載入的 GSAP 主檔。保留事件回呼與子組件繼承行為。渲染遇到相符錯誤時會提示檢查載入順序，並保留原錯誤內容。
