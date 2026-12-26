@@ -89,7 +89,7 @@
     "@types/aws-lambda": "^8.10.146",
     "@types/node": "^25.0.10",
     "@types/tar": "^6.1.13",
-    "aws-cdk-lib": "^2.130.0",
+    "aws-cdk-lib": "^2.279.0",
     "constructs": "^10.3.0",
     "esbuild": "^0.28.2",
     "tsx": "^4.21.0",
