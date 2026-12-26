@@ -2268,3 +2268,13 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 - `01a5e948be`（#8239）部分採用。新增 `core/scripts/page-script-one-byte.mjs`，`build-hyperframes-runtime-artifact.ts` 與 `inspector/build.mjs` 遇到大於 U+00FF 的字元即中止，Inspector 建置加 `minifyWhitespace`，移除基線 `inspection.js` 中的 U+2014。fork 沒有 `runtime/editing/editElement.ts`，該行不適用。新增守衛的單元測試。
 
 - 第 24 批為固定清冊第 576–600 筆（`fadad3f12d` 至 `01a5e948be`），已裁決 25/25。上游水位維持原值。
+
+## 2026-12-26：固定範圍以外先取用的安全與正確性修正
+
+依標題篩過水位之後的上游提交，再對照本線程式碼。水位不動。
+
+- `52e565ace0`（#8672）採用。遙測遮蔽遇到很長的權杖時不再變慢。
+- `a3faa47e50`（#10110）採用。`normalize.ts` 保留擴充漢字前後的 whisper 字詞時間。
+- `a782cf23fb`（#10657）採用。Studio 對外提供以片段身分修補原始碼的介面。
+- `2b1fe6f313`（#8655）延後。上游讓沒有設定權杖的 `startServer` 自行產生權杖，本機既有呼叫端都要改成帶權杖。本線已只聽 loopback、檢查 Host，其他位址必須設定權杖。觸發條件：同一台電腦上有不受信任的帳號、容器或沙盒程式要與渲染服務並存，或上游呼叫端改版後隨整批帶入。
+- #7889 維持 2026-12 的延後裁決與條件。
