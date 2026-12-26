@@ -18,7 +18,6 @@ const HTTPS_VIA_PROXY = "https,tls,tcp,httpproxy";
 const SELF_CONTAINED_FORMATS =
   "mov,matroska,mxf,avi,mpeg,mpegts,mpegvideo,flv,asf,ogg,wav,mp3,aac,flac,aiff,gif,image2,png_pipe,jpeg_pipe,webp_pipe,bmp_pipe,tiff_pipe";
 const LOCAL_PROTOCOLS = "file";
-/** A URL scheme ffmpeg opens itself (2+ letters, so `C:\` stays a path); `subfile,` names the URL it opens. */
 const SCHEME = /^([a-z][a-z0-9+.-]+):/i;
 const ROUTES = new Map<string, "local" | "remote">([
   ["file", "local"],
