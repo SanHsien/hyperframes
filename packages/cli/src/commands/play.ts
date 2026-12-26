@@ -22,6 +22,7 @@ export const examples: Example[] = [
 import { resolve } from "node:path";
 import type { Hono } from "hono";
 import { requestSubPath } from "@hyperframes/studio-server";
+import { fileLoadFromAnotherSite } from "@hyperframes/studio-server/request-identity";
 import * as clack from "@clack/prompts";
 import { c } from "../ui/colors.js";
 import { resolveProject, type ProjectDir } from "../utils/project.js";
@@ -231,6 +232,16 @@ export async function registerCompositionRoute(
     const serviceWorker = ctx.req.header("service-worker");
     const fetchDest = ctx.req.header("sec-fetch-dest");
     if (serviceWorkerScriptFetch({ serviceWorker, fetchDest })) return ctx.text("Forbidden", 403);
+    if (
+      fileLoadFromAnotherSite({
+        fetchSite: ctx.req.header("sec-fetch-site"),
+        fetchDest,
+        host: ctx.req.header("host") ?? new URL(ctx.req.url).host,
+        referer: ctx.req.header("referer"),
+      })
+    ) {
+      return ctx.text("Forbidden: project file requested by another site", 403);
+    }
     const reqPath = requestSubPath(ctx.req.url, "composition");
     const filePath = resolve(project.dir, reqPath);
 

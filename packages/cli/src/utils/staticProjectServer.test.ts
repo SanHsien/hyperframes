@@ -158,6 +158,26 @@ describe("serveStaticProjectHtml colour-tagged PNGs", () => {
   });
 });
 
+describe("serveStaticProjectHtml loads from another site", () => {
+  // fails without the fix: project files were served to another site's sub-resource loads
+  it("refuses a project file to another site and serves it to its own page", async () => {
+    const { url } = await serveWith(Buffer.from("window.secret = 1;"), "app.js");
+    for (const dest of ["script", "style", "image", "video"]) {
+      for (const site of ["cross-site", "same-site"]) {
+        const foreign = await fetch(`${url}app.js`, {
+          headers: { "Sec-Fetch-Site": site, "Sec-Fetch-Dest": dest },
+        });
+        expect(foreign.status, `${site} ${dest}`).toBe(403);
+        expect(await foreign.text()).not.toContain("window.secret");
+      }
+      const own = await fetch(`${url}app.js`, {
+        headers: { "Sec-Fetch-Site": "same-origin", "Sec-Fetch-Dest": dest },
+      });
+      expect(await own.text()).toBe("window.secret = 1;");
+    }
+  });
+});
+
 describe("serveStaticProjectHtml range support", () => {
   it("answers a Range request with 206 + the requested byte slice", async () => {
     // Chromium needs byte-range seekability or WAV `.duration` reports Infinity,

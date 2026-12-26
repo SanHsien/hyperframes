@@ -19,6 +19,7 @@ import { normalizeErrorMessage } from "../utils/errorMessage.js";
 import { parsePort } from "../utils/port.js";
 import type { Hono } from "hono";
 import { requestSubPath } from "@hyperframes/studio-server";
+import { fileLoadFromAnotherSite } from "@hyperframes/studio-server/request-identity";
 import {
   openBrowser,
   parseRemoteDebuggingPort,
@@ -322,6 +323,16 @@ export async function registerPresentCompositionRoute(
     const serviceWorker = ctx.req.header("service-worker");
     const fetchDest = ctx.req.header("sec-fetch-dest");
     if (serviceWorkerScriptFetch({ serviceWorker, fetchDest })) return ctx.text("Forbidden", 403);
+    if (
+      fileLoadFromAnotherSite({
+        fetchSite: ctx.req.header("sec-fetch-site"),
+        fetchDest,
+        host: ctx.req.header("host") ?? new URL(ctx.req.url).host,
+        referer: ctx.req.header("referer"),
+      })
+    ) {
+      return ctx.text("Forbidden: project file requested by another site", 403);
+    }
     const reqPath = requestSubPath(ctx.req.url, "composition");
     const filePath = resolve(project.dir, reqPath);
     // Security: canonicalizes symlinks + guards the trailing separator so neither

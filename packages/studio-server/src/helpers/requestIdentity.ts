@@ -130,6 +130,29 @@ function effectivePort(url: URL): string {
   return url.protocol === "https:" ? "443" : "80";
 }
 
+const PAGE_DESTS: ReadonlySet<string> = new Set([
+  "document",
+  "iframe",
+  "frame",
+  "embed",
+  "object",
+  "fencedframe",
+]);
+
+/** A script, style, image or media load of a project file by a page of another site. */
+export function fileLoadFromAnotherSite(headers: {
+  fetchSite?: string;
+  fetchDest?: string;
+  host?: string;
+  referer?: string;
+}): boolean {
+  const { fetchSite, fetchDest, host, referer } = headers;
+  if (fetchSite !== "cross-site" && fetchSite !== "same-site") return false;
+  if (fetchDest === undefined || PAGE_DESTS.has(fetchDest)) return false;
+  const from = referer === undefined ? undefined : parseUrl(referer);
+  return !host || from === undefined || from.host !== host.toLowerCase();
+}
+
 // proto is the scheme on the request URL the caller saw. The forwarded pair wins when a proxy supplies it: that is the origin the browser actually used. With no scheme known, an http or https origin passes.
 export function sameOriginPost(headers: {
   host?: string;

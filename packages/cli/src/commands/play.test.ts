@@ -101,6 +101,7 @@ vi.mock("@hyperframes/studio-server/media-proxy-preview", () => ({
 }));
 
 const { registerCompositionRoute } = await import("./play.js");
+const { registerPresentCompositionRoute } = await import("./present.js");
 
 let dir: string | undefined;
 
@@ -152,6 +153,33 @@ async function buildApp(project: ProjectDir, autoProxy: boolean): Promise<Hono> 
 }
 
 describe("registerCompositionRoute", () => {
+  // fails without the fix: the file was served to another site's script, style, image and media loads
+  it("refuses a project file another site loads and serves it to its own page", async () => {
+    const project = tmpProject();
+    writeFileSync(join(project.dir, "app.js"), "window.secret = 1;");
+    const app = await buildApp(project, false);
+    const present = new Hono();
+    await registerPresentCompositionRoute(present, project);
+    const load = (target: Hono, site: string, dest: string) =>
+      target.request("http://localhost:3003/composition/app.js", {
+        headers: { "Sec-Fetch-Site": site, "Sec-Fetch-Dest": dest },
+      });
+
+    for (const target of [app, present]) {
+      for (const dest of ["script", "style", "image", "video", "audio"]) {
+        for (const site of ["cross-site", "same-site"]) {
+          const foreign = await load(target, site, dest);
+          expect(foreign.status, `${site} ${dest}`).toBe(403);
+          expect(await foreign.text()).not.toContain("window.secret");
+        }
+        const own = await load(target, "same-origin", dest);
+        expect(await own.text()).toBe("window.secret = 1;");
+      }
+      const lan = await target.request("http://192.168.1.20:3003/composition/app.js");
+      expect(lan.status).toBe(200);
+    }
+  });
+
   it("does not serve env files, Git data or the tools' own records", async () => {
     const project = tmpProject();
     mkdirSync(join(project.dir, ".git"));

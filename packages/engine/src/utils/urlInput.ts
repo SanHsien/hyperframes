@@ -17,7 +17,14 @@ const RECONNECT_ARGS = ["-rw_timeout", "30000000", "-reconnect", "1", "-reconnec
 const HTTPS_VIA_PROXY = "https,tls,tcp,httpproxy";
 const SELF_CONTAINED_FORMATS =
   "mov,matroska,mxf,avi,mpeg,mpegts,mpegvideo,flv,asf,ogg,wav,mp3,aac,flac,aiff,gif,image2,png_pipe,jpeg_pipe,webp_pipe,bmp_pipe,tiff_pipe";
-const LOCAL_PROTOCOLS = "file,crypto,data";
+const LOCAL_PROTOCOLS = "file";
+/** A URL scheme ffmpeg opens itself (2+ letters, so `C:\` stays a path); `subfile,` names the URL it opens. */
+const SCHEME = /^([a-z][a-z0-9+.-]+):/i;
+const ROUTES = new Map<string, "local" | "remote">([
+  ["file", "local"],
+  ["http", "remote"],
+  ["https", "remote"],
+]);
 const PROXY_ENV_KEY = /^(?:https?|all|no)_proxy$/i;
 
 /** Keep the private proxy alive only for the process that reads remote media. */
@@ -41,6 +48,13 @@ export async function withMediaProxy<T>(
   }
 }
 
+function schemeRoute(input: string): "local" | "remote" {
+  const scheme = /^subfile,/i.test(input) ? "subfile" : SCHEME.exec(input)?.[1]?.toLowerCase();
+  const route = scheme === undefined ? "local" : ROUTES.get(scheme);
+  if (route) return route;
+  throw new Error(`[FFmpeg] a ${scheme}: input is not read`);
+}
+
 /** ffmpeg and ffprobe skip TLS certificate checks unless told to; an https input must be verified. */
 export function urlInputArgs(
   input: string,
@@ -50,10 +64,10 @@ export function urlInputArgs(
   }: { tool?: "ffmpeg" | "ffprobe"; caBundles?: readonly string[] } = {},
 ): string[] {
   const restricted = resolveRestrictPageNetwork();
-  if (!/^https:\/\//i.test(input)) {
-    if (!restricted) return [];
-    if (/^http:\/\//i.test(input)) assertPublicHttpsUrl(input);
-    return ["-protocol_whitelist", LOCAL_PROTOCOLS];
+  if (schemeRoute(input) === "local") return ["-protocol_whitelist", LOCAL_PROTOCOLS];
+  if (!/^https:/i.test(input)) {
+    if (restricted) assertPublicHttpsUrl(input);
+    return [];
   }
   if (restricted) assertPublicHttpsUrl(input);
   const caFile = caBundles.find((path) => existsSync(path));

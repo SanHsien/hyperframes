@@ -51,8 +51,35 @@ describe("urlInputArgs", () => {
       expect(formats).not.toContain("concat");
       expect(urlInputArgs("/plan/compiled/bg.mp4", { tool, caBundles: [] })).toEqual([
         "-protocol_whitelist",
-        "file,crypto,data",
+        "file",
       ]);
+    },
+  );
+
+  // fails without the fix: a local input had no protocol limit and a scheme went to ffmpeg as is, so a
+  // relative src such as concat:a.wav|/elsewhere/b.wav made ffmpeg open files the project never held.
+  it.each(["", "true"])("opens a local input with the file protocol only (restricted=%j)", (on) => {
+    vi.stubEnv("PRODUCER_RESTRICT_PAGE_NETWORK", on);
+    for (const input of ["/plan/bg.mp4", "clip.mp4", "./a:b.wav", "C:\\renders\\bg.mp4"]) {
+      expect(urlInputArgs(input)).toEqual(["-protocol_whitelist", "file"]);
+    }
+  });
+
+  it.each(["ffmpeg", "ffprobe"] as const)(
+    "refuses, for %s, a scheme that opens something other than the file it names",
+    (tool) => {
+      for (const input of [
+        "concat:a.wav|/etc/passwd",
+        "subfile,,start,0,end,0,,:/etc/passwd",
+        "crypto:/etc/passwd",
+        "cache:/etc/passwd",
+        "data:,x",
+        "pipe:0",
+        "fd:3",
+      ]) {
+        expect(() => urlInputArgs(input, { tool })).toThrow(/input is not read/);
+      }
+      expect(urlInputArgs("http://127.0.0.1:8080/bg.mp4", { tool })).toEqual([]);
     },
   );
 
@@ -78,8 +105,7 @@ describe("urlInputArgs", () => {
     expect(() => urlInputArgs("http://example.com/clip.mp4", { caBundles })).toThrow(/HTTPS/i);
   });
 
-  it("adds nothing for local paths and plain http", () => {
-    expect(urlInputArgs("/plan/compiled/bg.mp4", { caBundles: [] })).toEqual([]);
+  it("adds nothing for plain http", () => {
     expect(urlInputArgs("http://127.0.0.1:8080/bg.mp4", { caBundles: [] })).toEqual([]);
   });
 

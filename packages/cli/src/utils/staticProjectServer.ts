@@ -12,6 +12,7 @@ import {
 } from "@hyperframes/core";
 import { getMimeType } from "@hyperframes/core/studio-api";
 import { decodeWellFormedEscapes } from "@hyperframes/studio-server";
+import { fileLoadFromAnotherSite } from "@hyperframes/studio-server/request-identity";
 import { findStageProxyBox } from "./compositionViewport.js";
 import { resolveAutoProxy } from "./projectConfig.js";
 import { injectMediaCodecMap } from "./compositionServer.js";
@@ -300,6 +301,13 @@ export async function serveStaticProjectHtml(
     const { "service-worker": serviceWorker, "sec-fetch-dest": fetchDest } = req.headers;
     if (serviceWorkerScriptFetch({ serviceWorker, fetchDest })) {
       res.writeHead(403).end();
+      return;
+    }
+    const fetchSite = req.headers["sec-fetch-site"] as string | undefined;
+    const { host, referer } = req.headers;
+    if (fileLoadFromAnotherSite({ fetchSite, fetchDest: fetchDest as string, host, referer })) {
+      res.writeHead(403, { "Content-Type": "text/plain" });
+      res.end("Forbidden: project file requested by another site");
       return;
     }
     const url = req.url ?? "/";
