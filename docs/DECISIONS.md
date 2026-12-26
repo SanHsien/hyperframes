@@ -2300,3 +2300,9 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 | #213 | `mediaMetadata.ts` | 誤報：只開啟既有檔案讀前 64 位元組，沒有建立暫存檔 |
 | #199、#200 | `publicNetwork.ts`、`urlDownloader.ts` | 誤報：下載網址本來就由專案檔案指定，每次轉址都重新檢查目的地，內網位址會被擋 |
 | #201–#209 | 測試、效能量測與預覽產生腳本 | 只在開發時執行，輸入是 repo 自己的檔案 |
+
+## 2026-12-26：CI 只在 Windows 跑
+
+維護者只使用 Windows（2026-12-22 決定不維護 macOS 與 Linux）。`comments.yml` 的註解檢查與它自己的測試改在 Windows 跑（只在 PR 觸發）。
+
+**重審條件**：要在 Linux 或 macOS 上實際使用時。
