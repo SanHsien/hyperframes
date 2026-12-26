@@ -3,6 +3,8 @@ name: Typecheck
 on:
   push:
     branches: [main]
+    # Fork: a notes-only push has nothing to type-check (docs/DECISIONS.md, 2026-12-26 Actions usage).
+    paths-ignore: ["**/*.md"]
   pull_request:
     branches: [main]
   workflow_dispatch:

@@ -1,5 +1,13 @@
 # 維護決策
 
+## 2026-12-26：只改 Markdown 的推送不再跑 CodeQL 與型別檢查
+
+**決定**：`codeql.yml`、`typecheck.yml` 的 push 觸發加 `paths-ignore: ["**/*.md"]`；PR、每週排程與手動執行不變。
+
+**理由**：近 14 天 71 筆提交有 22 筆只改文件，每筆仍跑約 12 分鐘的掃描。GitHub 會因 Actions 用量過大停用 fork，先減少不影響結果的執行。
+
+**重新評估**：文件內容成為型別檢查或掃描的輸入。
+
 ## 2026-12-25：自動檢查只留 Windows
 
 **決定**：八支只在 Linux 或 macOS 執行的 workflow 改成只能手動：`regression`、`preview-regression`、`player-perf`、`player-safari`、`posix-security-tests`、`lambda-arm64-image`、`lambda-sam-template`、`catalog-previews`。`main` 的必過檢查由 `regression` 換成 `Render on windows-latest` 與 `Tests on windows-latest`；`Analyze (python)` 不變。
