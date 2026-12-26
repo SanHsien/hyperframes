@@ -6,7 +6,7 @@
 
 **理由**：Dependabot alerts 一直是 0，但 `bun audit` 列出 18 個套件，其中 `cross-spawn`（Windows 指令注入）與 `vite`（開發伺服器對外開放時可被遠端執行）是重大。
 
-**怎麼換**：多數在原本範圍內升級。`linkedom` 0.18.15、`aws-cdk-lib` 2.279.0 已自己改用新版相依；`htmlparser2` 12、`rimraf` 6、`tar` 8 用根目錄的 `overrides`。`aws-lambda` 的 peer 範圍不變。
+**怎麼換**：多數在原本範圍內升級。`linkedom` 0.18.15、`aws-cdk-lib` 2.279.0 已自己改用新版相依；`htmlparser2` 12、`rimraf` 6、`tar` 8 用根目錄的 `overrides`。`aws-lambda` 的 peer 範圍不變。`linkedom` 新版會保留 SVG 標籤的大小寫（`<clipPath>` 以前輸出成 `<clippath>`，瀏覽器解析結果相同），因此更新 `pageBuild` 的兩份標準答案。
 
 **重新評估**：GitHub 開始對 `bun.lock` 發警示，或上游放寬範圍而不再需要 overrides。
 
