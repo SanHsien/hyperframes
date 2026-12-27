@@ -76,6 +76,7 @@ export function shellStarts(binary: string, timeoutMs = 10_000): boolean {
       spawnSync(binary, probe, {
         env: buildChromeLaunchEnv(),
         stdio: "ignore",
+        windowsHide: true,
         timeout: timeoutMs,
         killSignal: "SIGKILL",
       })?.status === 0;

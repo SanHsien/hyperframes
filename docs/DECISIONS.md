@@ -18,6 +18,14 @@
 
 **重新評估**：文件內容成為型別檢查或掃描的輸入。
 
+## 2026-12-27：算圖時不再彈出命令視窗，並清空近期清單
+
+**採用**：上游 [#6613](https://github.com/heygen-com/hyperframes/pull/6613)（`6cf4b5669`）的產品部分。Windows 上從沒有主控台的程式（排程、AI 代理）啟動 CLI 時，每個子程式都會閃出一個黑色視窗；現在各入口先載入 `hideChildConsoles.ts`，沒有特別指定的子程式一律隱藏。開瀏覽器與桌面版的呼叫明寫 `windowsHide: false`，仍會顯示。
+
+**沒有採用**：同一 PR 的 Puppeteer 升版（本線鎖檔已不同）與可見視窗探測 workflow（單元測試已涵蓋每種呼叫方式）。因此 Chrome 本身由 Puppeteer 啟動的部分沒有改。
+
+**清掉的近期項目**：Safari 效能與 `style-7-prod` 的 workflow 已改成手動，第 10 批的 CI 疑問也隨檢查改制失去意義；#7021／#7111／#7458 不屬於安全、Windows 或資料遺失，移到路線圖「刻意不做」。
+
 ## 2026-12-25：自動檢查只留 Windows
 
 **決定**：八支只在 Linux 或 macOS 執行的 workflow 改成只能手動：`regression`、`preview-regression`、`player-perf`、`player-safari`、`posix-security-tests`、`lambda-arm64-image`、`lambda-sam-template`、`catalog-previews`。`main` 的必過檢查由 `regression` 換成 `Render on windows-latest` 與 `Tests on windows-latest`；`Analyze (python)` 不變。

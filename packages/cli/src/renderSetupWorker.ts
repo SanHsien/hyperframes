@@ -1,3 +1,4 @@
+import "./utils/hideChildConsoles.js";
 import "./utils/windowsExeSearch.js";
 import { constants, setPriority } from "node:os";
 import { runBrowserInstall } from "./browser/installRun.js";

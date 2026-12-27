@@ -15,20 +15,13 @@ HyperFrames 將 HTML、CSS 與動畫渲染為影片，本線是 Windows 原生�
 - 第 18 批已裁決 25/25，採用 #8028 與 #7755 的快取探測逾時修正。逐筆結論見 [維護決策](docs/DECISIONS.md#第-18-批接續batch-18)。
 - 第 19 批（`3599623f92` 至 `b22ca1a58e`）已裁決 25/25，逐筆結論見 [維護決策](docs/DECISIONS.md)。
 - **之前一輪（2026-10-30 至 2026-11-10）** 已把 `f9255e39a` 以前的上游逐筆審完並移植最小修正，各輪範圍見 [2026-10-29](docs/UPSTREAM_REVIEW_2026-10-29.md)、[2026-11-02](docs/UPSTREAM_REVIEW_2026-11-02.md)、[2026-11-04 接續](docs/UPSTREAM_REVIEW_2026-11-04_CONTINUED.md) 清冊。
-- **CI（2026-12-09 查，`main` `e41960f5d`）**：regression 與 CodeQL 成功；排程的「Player Safari perf」2026-12-07、12-08 連兩天失敗（Heavy films job 被取消），之前連續成功，見近期表。怎麼查：`gh run list --repo SanHsien/hyperframes --limit 10`；多個第 10 批提交在 DECISIONS 寫「Windows CI 查詢 0 筆」，要確認那些 SHA 有沒有真的跑（不確定是 Actions 被停或只是推送當下尚未排入，先用 `python -m fleet_ops actions-check` 查）。
+- **CI**：自動檢查只有 Windows（`CI`、`Windows render verification`）加上型別、文件與 CodeQL；Linux 畫面比對與 Safari 效能只能手動執行，理由見 [維護決策](docs/DECISIONS.md)「2026-12-25：自動檢查只留 Windows」。
 - **已知環境失敗**：產品完整套件在本機仍有乾淨 HEAD 可重現的失敗（ffmpeg 覆寫詢問、Chrome 啟動逾時、Windows symlink `EPERM`、含 `?` 的檔名 fixture 等），逐名差集比對見接續清冊；不宣稱完整產品驗收通過。
 - Code scanning 的 #194、#195 兩筆誤報裁決見 [維護決策](docs/DECISIONS.md)（2026-10-31）。
 
 ## 近期：可以直接動手
 
-| 項目                                                               | 為什麼                                                                                                                                                                                           | 驗收方式                                                                                                                                                                                                                 | 建議執行者    | 證據                                                                                                                  |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------- | --------------------------------------------------------------------------------------------------------------------- |
-| 修復 `style-7-prod` 片頭文字偏移                                   | CI 已加入套件與字型診斷，fixture 釘選與 golden 相同的 Inter 字型。片頭位移的原因待驗證。                                                                                                         | 先單跑 fixture，維持 `minPsnr=30`、0 張失敗，再跑全套 regression shards。若仍有位移，比對通過與失敗的套件版本、字型雜湊及 Chrome 實際選用的片頭字型。                                                                    | Codex         | [風險與量測](REVIEW.md#2026-12-12-style-7-prod-視覺迴歸)                                                              |
-| 查「Player Safari perf」連兩天失敗                                 | 2026-12-07、12-08 排程 run 失敗（Heavy films: Safari vs Chrome job 被取消），12-03 至 12-06 都成功；可能是逾時、macOS runner 排隊或真的回歸                                                      | 讀兩個失敗 run 的 job 紀錄，判定逾時／runner／回歸；回歸就修並讓下一次排程綠；逾時就依 job 的 timeout 設定決定調整或記入維護決策；結論寫進 `docs/DECISIONS.md`                                                           | Claude Sonnet | `gh run view 48143976481`、`gh run view 47915967613`（`SanHsien/hyperframes`）；`.github/workflows/player-safari.yml` |
-| 確認第 10 批提交的 CI 有沒有真的跑                                 | `DECISIONS`／清冊多處寫「Windows CI 查詢 0 筆」、手動觸發 HTTP 422，與 PLAYBOOK §1「Actions 被停用」的症狀相同；`main` 目前確實有 regression／CodeQL 的 run（12-08），所以也可能只是當時尚未排入 | `python -m fleet_ops actions-check` 結果為 ok；若 SUSPECT 照 PLAYBOOK §1 處置；這些 SHA 的 Windows CI 結論補回註                                                                                                         | Claude Sonnet | `docs/PLAYBOOK.md`（repo-fleet-ops）§1 `actions-check`；`gh run list --repo SanHsien/hyperframes`                     |
-| 重訪 seam 速度量測與 screenshot 畫格確定性（#7021／#7111）         | 觸發條件已成立（2026-11-21 查：上游 #7111 於 2026-11-12 以 completed 關閉，#7021 仍 OPEN）；原條件：上游提供修正，或本線以預設 seam stamp 出現失配／重現 worker 或 seek 順序像素差異             | #7021 用固定 x／y／z seam 比較視覺速度與 gate 的前後 0.1 秒平均；#7111 用固定離線素材比對 1／3 workers、反向 seek 的 RGBA，且 CSS animation 不重啟；未重現不直接改預設或採 display:none workaround                       | Codex         | `docs/DECISIONS.md` 2026-11-04 issue 軸                                                                               |
-| 加入 Windows 可見視窗探測（#6613）                                 | 觸發條件已成立（上游 #6613 已於 2026-10-28 合併）；本線適用性評估已記錄，尚未移植產品與探測                                                                                                      | 依 #6613 移植時保留程序所有權與 Puppeteer 鎖檔分歧；探測只歸屬本次程序，正常 render 不開可見視窗，刻意開視窗負例失敗，其他渲染驗收保留                                                                                   | Codex         | `docs/UPSTREAM_REVIEW_2026-10-29.md`「指定 5 個 PR」；`.github/workflows/windows-render.yml`                          |
-| 量測擷取與軟體 H.264 編碼重疊時的 CPU 過度訂閱（上游 issue #7458） | 觸發條件已成立（2026-11-21 查：上游 #7458 於 2026-11-17 以 completed 關閉，timeline 有 5 個 referenced commit，如 `d2edf95`）；原條件：本線 Windows 真實渲染出現整機卡頓，或上游提出修正         | 在 Windows 以固定素材量 `workerCount` 加編碼執行緒數對擷取時間、總時間與前景回應的影響；x264 位元流取決於執行緒數（`softwareEncoderThreads.ts:5`），任何預算調整都要比對輸出位元組與確定性，不以未量測的程式碼檢視為依據 | Codex         | `gh issue view 7458 --repo heygen-com/hyperframes`；`packages/producer/src/services/render/stages/encodeStage.ts:299` |
+目前沒有。2026-12-27 清掉的六列與理由見 [維護決策](docs/DECISIONS.md)。
 
 ## 中期：等條件成立再做
 
@@ -44,11 +37,12 @@ HyperFrames 將 HTML、CSS 與動畫渲染為影片，本線是 Windows 原生�
 
 ## 刻意不做
 
-| 不做什麼                                         | 理由                                                                      | 什麼情況下重新考慮                     |
-| ------------------------------------------------ | ------------------------------------------------------------------------- | -------------------------------------- |
-| 因舊 Dependabot job 失敗重建 pnpm 鎖檔           | 本 repo 使用 bun，依賴圖與 bun.lock 的差異已有裁決                        | 專案正式更換套件管理器並有完整遷移計畫 |
-| 為告警歸零全域覆蓋 esbuild 或全面升格式工具      | 會改不相關依賴與全 repo 格式，見 docs/DECISIONS.md「Dependabot 安全更新」 | 相容修補可用，或維護者批准獨立遷移     |
-| 自動發布 npm、同步 ClawHub、改 branch protection | 發布守衛與治理權限見 FORK.md；不屬一般產品維護                            | 維護者另行授權自己的發布或保護規則     |
+| 不做什麼                                                                                           | 理由                                                                      | 什麼情況下重新考慮                                      |
+| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------- |
+| 因舊 Dependabot job 失敗重建 pnpm 鎖檔                                                             | 本 repo 使用 bun，依賴圖與 bun.lock 的差異已有裁決                        | 專案正式更換套件管理器並有完整遷移計畫                  |
+| 為告警歸零全域覆蓋 esbuild 或全面升格式工具                                                        | 會改不相關依賴與全 repo 格式，見 docs/DECISIONS.md「Dependabot 安全更新」 | 相容修補可用，或維護者批准獨立遷移                      |
+| 自動發布 npm、同步 ClawHub、改 branch protection                                                   | 發布守衛與治理權限見 FORK.md；不屬一般產品維護                            | 維護者另行授權自己的發布或保護規則                      |
+| 追 `style-7-prod` 片頭偏移、seam 速度與畫格確定性（#7021／#7111）、軟體 H.264 的 CPU 搶用（#7458） | 前者只出現在已停用的 Linux 畫面比對；其餘不是安全、Windows 或資料遺失問題 | 在這台 Windows 算圖時看到同樣的錯位、像素差異或整機卡頓 |
 
 ## 維護方式
 
