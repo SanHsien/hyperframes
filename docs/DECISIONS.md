@@ -1875,7 +1875,7 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 - #7835（`ef42bef9c`）不採用現階段的模組搬移。`studioCombo.ts` 與 `playbackShortcuts.ts::shouldIgnorePlaybackShortcutTarget` 目前由 Studio 使用。待 Core 或 Player 出現第二個實際呼叫端，且可維持 Studio 的輸入欄位與播放快捷鍵契約時重訪。
 
 - 第 10 批範圍 `55b514709..ef42bef9c` 共 25 筆，已裁決 25/25。
-- 2026-12-28 補查歷史驗收。`e41960f5d3` 有 Windows 渲染結果，`3e3ce08bb7` 的 CI 與渲染都通過。完整清單與查核限制見 [覆核紀錄](../REVIEW.md#2026-12-28-第-10-批-windows-ci-追查)。
+- 2026-12-28 補查歷史驗收。`e41960f5d3` 有 Windows 渲染結果，`3e3ce08bb7` 的 CI 與渲染都通過。完整清單與查核限制見 [覆核紀錄](https://github.com/SanHsien/hyperframes/blob/main/REVIEW.md#2026-12-28-第-10-批-windows-ci-追查)。
 
 ### 第 11 批
 
