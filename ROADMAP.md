@@ -19,6 +19,8 @@ HyperFrames 將 HTML、CSS 與動畫渲染為影片，本線是 Windows 原生�
 - **已知環境失敗**：產品完整套件在本機仍有乾淨 HEAD 可重現的失敗（ffmpeg 覆寫詢問、Chrome 啟動逾時、Windows symlink `EPERM`、含 `?` 的檔名 fixture 等），逐名差集比對見接續清冊；不宣稱完整產品驗收通過。
 - Code scanning 的 #194、#195 兩筆誤報裁決見 [維護決策](docs/DECISIONS.md)（2026-10-31）。
 
+2026-12-28 補查第 10 批的 15 個 fork 提交，查得 3 個有執行紀錄、12 個沒有獨立紀錄。詳見 [Windows CI 追查](REVIEW.md#2026-12-28-第-10-批-windows-ci-追查)。現有自動檢查與延後條件維持不變。
+
 ## 近期：可以直接動手
 
 目前沒有。2026-12-27 清掉的六列與理由見 [維護決策](docs/DECISIONS.md)。
