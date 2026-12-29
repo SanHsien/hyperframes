@@ -1,5 +1,13 @@
 # Repository review（Windows-only）
 
+## 2026-12-29 Windows 7.4／7.6 代表性量測（fleet48-7-1229）
+
+- 以實際 Producer 在 Windows 執行 `bun scripts/windows-render-boundary-benchmark.ts`；fixture 是 320×180、30 fps、2 秒、兩個純色場景在第 30 幀（1 秒）硬切的 inline HTML，SHA-256 `8d21014f6092079044698572fe1e1cc4c879f012a83d2082c25764bc167e754a`。沒有使用使用者畫面、外部媒體或網路素材。
+- 兩次獨立 render 均完成 60 幀 H.264／2 秒，解碼後 60/60 幀完全相同、0 幀不同（exact RGB match 1.0）。第 29→30 幀的 mean absolute RGB 差異為 `122.7272`、changed-pixel ratio `1.0`；前後控制幀均為 0。這是場景邊界與重複性量測，不是品質門檻變更。
+- 實測設定為 software GPU、`useDrawElement=false`、2 workers、CPU H.264。兩次均看到 Producer 的 `Encoded frames while capturing` 訊息；streaming gate 依預期以 `multi_worker` 關閉，實際觀察的是多 worker 磁碟擷取與編碼重疊路徑。
+- Run 1：總耗時 12,780 ms（capture 9,530 ms、encode 97 ms、assemble 83 ms），capture 平均 135 ms，峰值 RSS 150 MiB；Win32 process-tree CPU 下界 1,172 ms／主機 0.45%（24 logical CPUs，6 samples）。Run 2：7,982 ms（capture 7,552 ms、encode 73 ms、assemble 77 ms），capture 平均 125 ms，峰值 RSS 192 MiB；CPU 下界 875 ms／主機 0.66%（3 samples）。短生命子程序可能落在取樣間隔內，CPU 數字明確標為下界。
+- 判定：7.4／7.6 的 bounded Windows representative measurement 已完成；這組人工 fixture 只證明目前 fork 在本機可取得邊界、重複性與重疊負載基線，不宣稱重現上游 #7021／#7111／#7458，也沒有調整任何品質閾值。詳見 `scripts/windows-render-boundary-benchmark.ts` 及 TEMP 報告／記錄檔。
+
 ## 2026-12-15 第 24 批接續
 
 - `c62b791888`（2026-12-15，#8219／#8227，`089e5f6b49`／`4abbdc3e0d`）concat 清單統一由 `concatListText` 寫出，路徑含換行或 NUL 時拒絕，Tab 保留，擋下清單行注入。
