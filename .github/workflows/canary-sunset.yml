@@ -13,10 +13,8 @@ name: Canary sunset
 permissions:
   contents: read
 
+# Fork patch: manual only. The job below only runs upstream, so every automatic run here was skipped. See docs/DECISIONS.md, 2026-12-29.
 on:
-  schedule:
-    # Mondays at 15:10 UTC, shortly after the CodeQL run.
-    - cron: "10 15 * * 1"
   workflow_dispatch:
 
 jobs:

@@ -1,8 +1,7 @@
 name: Publish catalog
 
+# Fork patch: manual only. The job below only runs upstream, so every automatic run here was skipped. See docs/DECISIONS.md, 2026-12-29.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
