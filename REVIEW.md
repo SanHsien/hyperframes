@@ -2,6 +2,8 @@
 
 ## 2026-12-29 Windows 7.4／7.6 代表性量測（fleet48-7-1229）
 
+- 2026-12-30 覆核 `4ac178d76c`。[Windows 工作紀錄](https://github.com/SanHsien/hyperframes/actions/runs/52556004177/job/162611194805) 顯示引擎 2,850 項通過、51 項略過，CLI 6,542 項通過、300 項略過，耗時分別為 297.48 和 660.77 秒。兩組依序執行耗去 958.25 秒，清理時碰到 960 秒上限。現分配到不同 Windows runner，兩組都準備瀏覽器，保留兩個 worker 與原本的時間上限。引擎組保留 LFS、執行期合約及四項附加驗證。所有分組都必須通過。移除要求關閉 Windows Defender 即時防護的步驟。
+
 - 以實際 Producer 在 Windows 執行 `bun scripts/windows-render-boundary-benchmark.ts`；fixture 是 320×180、30 fps、2 秒、兩個純色場景在第 30 幀（1 秒）硬切的 inline HTML，SHA-256 `8d21014f6092079044698572fe1e1cc4c879f012a83d2082c25764bc167e754a`。沒有使用使用者畫面、外部媒體或網路素材。
 - 兩次獨立 render 均完成 60 幀 H.264／2 秒，解碼後 60/60 幀完全相同、0 幀不同（exact RGB match 1.0）。第 29→30 幀的 mean absolute RGB 差異為 `122.7272`、changed-pixel ratio `1.0`；前後控制幀均為 0。這是場景邊界與重複性量測，不是品質門檻變更。
 - 實測設定為 software GPU、`useDrawElement=false`、2 workers、CPU H.264。兩次均看到 Producer 的 `Encoded frames while capturing` 訊息；streaming gate 依預期以 `multi_worker` 關閉，實際觀察的是多 worker 磁碟擷取與編碼重疊路徑。
@@ -504,3 +506,5 @@ CLI 的 `colorGradingShaderStages.browser` 與 `chromeOrphans.process` 在這台
 | [3e3ce08bb7](https://github.com/SanHsien/hyperframes/commit/3e3ce08bb7921e81ebd5bbc159ef824d006c3cba) | [Windows render verification](https://github.com/SanHsien/hyperframes/actions/runs/48586614014) 5 項通過。[CI](https://github.com/SanHsien/hyperframes/actions/runs/48586613886) 5 項通過 |
 
 `e41960f5d3` 在最早查核時沒有結果，後來可查到 Windows 渲染通過，未查到獨立的 Python CI。`856769b539` 的渲染流程只執行變更判斷。`3e3ce08bb7` 同時通過 Windows 的 Python 測試與渲染驗收。後續提交涵蓋先前程式碼，仍無法補證其餘 12 個 SHA 當時有執行。僅憑查無紀錄，無法判斷當時是停用、未排入或紀錄已過期。
+
+2026-12-29 整合覆核 `4ac178d76c`。乾淨依賴安裝時 Windows 量測腳本找不到全域 `Bun` 型別（TS2867），改從 Node 相容的 `process.versions` 讀取同一版本，量測方法與門檻維持原值。

@@ -16,6 +16,7 @@ HyperFrames 將 HTML、CSS 與動畫渲染為影片，本線是 Windows 原生�
 - 第 19 批（`3599623f92` 至 `b22ca1a58e`）已裁決 25/25，逐筆結論見 [維護決策](docs/DECISIONS.md)。
 - **之前一輪（2026-10-30 至 2026-11-10）** 已把 `f9255e39a` 以前的上游逐筆審完並移植最小修正，各輪範圍見 [2026-10-29](docs/UPSTREAM_REVIEW_2026-10-29.md)、[2026-11-02](docs/UPSTREAM_REVIEW_2026-11-02.md)、[2026-11-04 接續](docs/UPSTREAM_REVIEW_2026-11-04_CONTINUED.md) 清冊。
 - **CI**：自動檢查只有 Windows（`CI`、`Windows render verification`）加上型別、文件與 CodeQL；Linux 畫面比對與 Safari 效能只能手動執行，理由見 [維護決策](docs/DECISIONS.md)「2026-12-25：自動檢查只留 Windows」。
+- 2026-12-30 Windows 擷取與軟體編碼已用固定雙場景量測，詳見 [覆核紀錄](REVIEW.md)。引擎與 CLI 測試分開執行，各自保留 16 分鐘上限，驗收仍要求所有 Windows 分組通過。
 - **已知環境失敗**：產品完整套件在本機仍有乾淨 HEAD 可重現的失敗（ffmpeg 覆寫詢問、Chrome 啟動逾時、Windows symlink `EPERM`、含 `?` 的檔名 fixture 等），逐名差集比對見接續清冊；不宣稱完整產品驗收通過。
 - Code scanning 的 #194、#195 兩筆誤報裁決見 [維護決策](docs/DECISIONS.md)（2026-10-31）。
 

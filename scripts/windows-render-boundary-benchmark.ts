@@ -418,7 +418,7 @@ async function main(): Promise<void> {
     status: "complete",
     platform: process.platform,
     nodeVersion: process.version,
-    bunVersion: Bun.version,
+    bunVersion: process.versions["bun"],
     fixture: {
       kind: "synthetic-offline-inline-html",
       path: fixturePath,
