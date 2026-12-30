@@ -2344,3 +2344,9 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 ## 2026-12-29：只給上游跑的流程改成手動
 
 `catalog-publish.yml`（每次推送）與 `canary-sunset.yml`（每週）限定上游 repository 才執行，在這裡每次都是略過，改成只留手動。GitHub 會依整體用量停用 fork 的 Actions（Skill_Seekers 已被停兩次），所以關掉沒有作用的自動觸發。測試與安全掃描都沒有減少。
+
+## 2026-12-30：減少不必要的 Actions 執行
+
+維護者有其他 repo 因為推送時執行太多流程而被 GitHub 停用 Actions。本 repo 改為：只改維護紀錄的推送不跑 CI，只改文件的推送不跑 CodeQL。PR、排程與手動執行不變，所以必過檢查不受影響。維護紀錄的連結由推送前的本機檢查把關。
+
+**重審條件**：文件類修改弄壞檢查卻沒被發現時。
