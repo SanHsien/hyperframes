@@ -1,6 +1,7 @@
 import { readRenderOutputsOrNone, isRenderOutput } from "./renderOutputs.js";
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, readdirSync, type Stats } from "node:fs";
+import { lstat, readdir } from "node:fs/promises";
 import { extname, isAbsolute, relative, resolve, sep } from "node:path";
 import { isAtomicTempPath } from "@hyperframes/core/atomic-file";
 import { isProjectIgnoredDir } from "@hyperframes/core/project-folders";
@@ -187,17 +188,62 @@ function collectProjectFiles(normalizedProjectDir: string): ProjectSignatureFile
   return collected;
 }
 
+type ListedProjectFile = { path: string; size: number; mtimeMs: number; ctimeMs: number };
+
+const listedOf = (projectDir: string, file: string, stat: Omit<ListedProjectFile, "path">) => ({
+  path: relative(projectDir, file).split(sep).join("/"),
+  size: stat.size,
+  mtimeMs: stat.mtimeMs,
+  ctimeMs: stat.ctimeMs,
+});
+
 /** The files a project is made of (the signature's set: source plus Studio's two manifests), paths with `/`. */
-export function listProjectFiles(
-  projectDir: string,
-): Array<{ path: string; size: number; mtimeMs: number; ctimeMs: number }> {
+export function listProjectFiles(projectDir: string): ListedProjectFile[] {
   const normalizedProjectDir = resolve(projectDir);
-  return collectProjectFiles(normalizedProjectDir).map((entry) => ({
-    path: relative(normalizedProjectDir, entry.file).split(sep).join("/"),
-    size: entry.size,
-    mtimeMs: entry.mtimeMs,
-    ctimeMs: entry.ctimeMs,
-  }));
+  return collectProjectFiles(normalizedProjectDir).map((entry) =>
+    listedOf(normalizedProjectDir, entry.file, entry),
+  );
+}
+
+const STAT_BATCH = 64;
+
+const lstatOrNone = (file: string): Promise<Stats | null> =>
+  lstat(file).then(
+    (stat) => (stat.isSymbolicLink() ? null : stat),
+    () => null,
+  );
+
+/** listProjectFiles without holding the event loop: the preview server lists while it answers requests. */
+export async function listProjectFilesAsync(projectDir: string): Promise<ListedProjectFile[]> {
+  const root = resolve(projectDir);
+  const outputs = readRenderOutputsOrNone(root);
+  const listed: ListedProjectFile[] = [];
+
+  const walk = async (dir: string): Promise<void> => {
+    const names = await readdir(dir).catch((): string[] => []);
+    const paths = names
+      .sort()
+      .filter((name) => !isSkippedEntry(name))
+      .map((name) => resolve(dir, name))
+      .filter((file) => isPathWithin(root, file) && !isRenderOutput(root, file, outputs));
+    for (let at = 0; at < paths.length; at += STAT_BATCH) {
+      const batch = paths.slice(at, at + STAT_BATCH);
+      const stats = await Promise.all(batch.map(lstatOrNone));
+      for (const [i, file] of batch.entries()) {
+        const stat = stats[i];
+        if (stat?.isDirectory()) await walk(file);
+        else if (stat?.isFile()) listed.push(listedOf(root, file, stat));
+      }
+    }
+  };
+  await walk(root);
+
+  for (const manifestPath of STUDIO_SIGNATURE_MANIFEST_PATHS) {
+    const file = resolve(root, manifestPath);
+    const stat = await lstatOrNone(file);
+    if (stat?.isFile()) listed.push(listedOf(root, file, stat));
+  }
+  return listed;
 }
 
 /**

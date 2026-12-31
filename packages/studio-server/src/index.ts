@@ -7,6 +7,7 @@ export { MAX_UPLOAD_BYTES } from "./routes/files.js";
 export {
   createProjectSignature,
   affectsProjectSignature,
+  listProjectFilesAsync,
   STUDIO_SIGNATURE_MANIFEST_PATHS,
 } from "./helpers/projectSignature.js";
 export { compositionsAffectedBy } from "./helpers/compositionInputs.js";

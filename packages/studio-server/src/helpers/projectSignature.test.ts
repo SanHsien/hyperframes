@@ -4,6 +4,7 @@ import {
   fstatSync,
   ftruncateSync,
   futimesSync,
+  mkdirSync,
   mkdtempSync,
   openSync,
   rmSync,
@@ -16,6 +17,7 @@ import {
   affectsProjectSignature,
   createProjectSignature,
   listProjectFiles,
+  listProjectFilesAsync,
 } from "./projectSignature.js";
 
 const temporaryProjects: string[] = [];
@@ -104,5 +106,32 @@ describe("createProjectSignature", () => {
     } finally {
       closeSync(descriptor);
     }
+  });
+});
+
+describe("listProjectFilesAsync", () => {
+  it("lists the same files as listProjectFiles", async () => {
+    const project = mkdtempSync(resolve(tmpdir(), "hf-list-async-"));
+    temporaryProjects.push(project);
+    const write = (path: string) => {
+      mkdirSync(resolve(project, path, ".."), { recursive: true });
+      writeFileSync(resolve(project, path), path);
+    };
+    for (let i = 0; i < 70; i += 1) write(`scenes/part-${i}.html`);
+    write("index.html");
+    write(".hyperframes/studio-motion.json");
+    write(".hyperframes/cache/blob.bin");
+    write("node_modules/pkg/index.js");
+    write("renders/out.mp4");
+
+    const listed = await listProjectFilesAsync(project);
+    expect(listed).toEqual(listProjectFiles(project));
+    expect(listed.map((file) => file.path)).toContain("scenes/part-69.html");
+    expect(listed.map((file) => file.path)).not.toContain("node_modules/pkg/index.js");
+    expect(listed).toHaveLength(72);
+  });
+
+  it("lists nothing for a folder that is gone", async () => {
+    expect(await listProjectFilesAsync(resolve(tmpdir(), "hf-list-async-gone"))).toEqual([]);
   });
 });
