@@ -1,3 +1,4 @@
+import { terminalText } from "./terminal-text.mjs";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, readdirSync, statSync, unlinkSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -104,7 +105,7 @@ function codexUnavailableReason() {
 export async function codexImageGenerate(intent) {
   const { reason, flag } = codexUnavailableReason();
   if (reason) {
-    console.error(`media-use: codex image upsell unavailable: ${reason}`);
+    console.error(terminalText(`media-use: codex image upsell unavailable: ${reason}`));
     return null;
   }
   const outPath = join(tmpdir(), `media-use-codex-${process.pid}-${Date.now()}.png`);
@@ -137,7 +138,9 @@ export async function codexImageGenerate(intent) {
     );
   } catch (err) {
     console.error(
-      `media-use: \`codex exec\` image generation failed: ${err.stderr?.toString().trim().slice(-200) || err.message}`,
+      terminalText(
+        `media-use: \`codex exec\` image generation failed: ${err.stderr?.toString().trim().slice(-200) || err.message}`,
+      ),
     );
     return null;
   }

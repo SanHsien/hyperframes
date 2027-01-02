@@ -1,3 +1,4 @@
+import { terminalText } from "./terminal-text.mjs";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -121,7 +122,7 @@ export async function heygenVideoGenerate(intent, ctx) {
         // Preserve the download failure if temporary-directory cleanup fails.
       }
     }
-    console.error(`media-use: heygen video download failed: ${err.message}`);
+    console.error(terminalText(`media-use: heygen video download failed: ${err.message}`));
     return null;
   }
 

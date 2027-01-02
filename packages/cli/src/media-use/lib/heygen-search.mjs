@@ -1,3 +1,4 @@
+import { terminalText } from "./terminal-text.mjs";
 import { execFileSync } from "node:child_process";
 import { HEYGEN_CLIENT_SOURCE_ARGV, reportHeygenFailure } from "./heygen-cli.mjs";
 
@@ -31,12 +32,14 @@ export function heygenSearch(subcommand, query, { type, limit = 5, minScore } = 
   try {
     parsed = JSON.parse(out);
   } catch {
-    console.error(`media-use: \`heygen ${subcommand}\` returned non-JSON output`);
+    console.error(terminalText(`media-use: \`heygen ${subcommand}\` returned non-JSON output`));
     return null;
   }
   if (parsed?.error) {
     const e = parsed.error;
-    console.error(`media-use: \`heygen ${subcommand}\` error: ${e.message ?? JSON.stringify(e)}`);
+    console.error(
+      terminalText(`media-use: \`heygen ${subcommand}\` error: ${e.message ?? JSON.stringify(e)}`),
+    );
     return null;
   }
 

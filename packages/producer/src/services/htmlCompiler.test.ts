@@ -386,6 +386,41 @@ describe("collectExternalAssets", () => {
 // ── inlineExternalScripts ──────────────────────────────────────────────────
 
 describe("inlineExternalScripts", () => {
+  it("rejects too many distinct remote scripts before any download", async () => {
+    const request = mock(async () => new Response("void 0;"));
+    _setPublicHttpsByteTransportForTests(request);
+    const scripts = Array.from(
+      { length: 33 },
+      (_, i) => `<script src="https://cdn.example.com/${i}.js"></script>`,
+    ).join("");
+    await expect(inlineExternalScripts(scripts)).rejects.toThrow(/at most 32/);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("cancels an in-flight batch without starting the next batch", async () => {
+    const cancel = new AbortController();
+    const inFlight: AbortSignal[] = [];
+    const response = Promise.withResolvers<Response>();
+    const started = Promise.withResolvers<void>();
+    const request = mock(async (_url: string, init: RequestInit) => {
+      inFlight.push(init.signal!);
+      if (inFlight.length === 4) started.resolve();
+      return await response.promise;
+    });
+    _setPublicHttpsByteTransportForTests(request);
+    const scripts = Array.from(
+      { length: 5 },
+      (_, i) => `<script src="https://cdn.example.com/${i}.js"></script>`,
+    ).join("");
+    const inlining = inlineExternalScripts(scripts, () => cancel.signal);
+    await started.promise;
+    cancel.abort();
+    response.resolve(new Response("void 0;"));
+    await inlining;
+    expect(request).toHaveBeenCalledTimes(4);
+    expect(inFlight.every((signal) => signal.aborted)).toBe(true);
+  });
+
   it("uses bundled GSAP offline while respecting the source and integrity metadata", async () => {
     const vendorDir = mkdtempSync(join(tmpdir(), "hf-bundled-gsap-"));
     const previousDir = process.env.HYPERFRAMES_GSAP_VENDOR_DIR;
@@ -625,7 +660,7 @@ describe("inlineExternalScripts", () => {
     }
   });
 
-  it("handles duplicate CDN URLs (same script referenced twice)", async () => {
+  it("downloads a duplicate CDN URL once and inlines both tags", async () => {
     const originalFetch = globalThis.fetch;
     let fetchCount = 0;
     globalThis.fetch = mock(async () => {
@@ -639,8 +674,7 @@ describe("inlineExternalScripts", () => {
         <script src="https://cdn.example.com/gsap.min.js"></script>
       </body></html>`;
       const result = await inlineExternalScripts(html);
-      // Both identical script tags should be fetched and replaced independently.
-      expect(fetchCount).toBe(2);
+      expect(fetchCount).toBe(1);
       expect(
         result.match(/\/\* inlined: https:\/\/cdn\.example\.com\/gsap\.min\.js \*\//g)?.length,
       ).toBe(2);

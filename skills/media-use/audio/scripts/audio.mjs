@@ -56,6 +56,8 @@ import { mapWithConcurrency } from "./lib/concurrency.mjs";
 import { openAudioMeta } from "./lib/audio-meta.mjs";
 import { recordInManifest, voicePaths, writtenAssets } from "./lib/media-record.mjs";
 
+import { terminalText } from "../../scripts/lib/terminal-text.mjs";
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
 const flag = (name, def) => {
@@ -64,7 +66,7 @@ const flag = (name, def) => {
 };
 const has = (name) => argv.includes(`--${name}`);
 const die = (m) => {
-  console.error(`✗ audio engine: ${m}`);
+  console.error(terminalText(`✗ audio engine: ${m}`));
   process.exit(1);
 };
 const r3 = (x) => Number(x.toFixed(3));
@@ -118,7 +120,12 @@ loadEnvFromDir(hyperframesDir);
 const heygenOK = heygenCredential() !== null;
 
 // ── merge base: preserve sections not selected by --only ──────────────────────
-const audioMeta = openAudioMeta(outPath);
+let audioMeta;
+try {
+  audioMeta = openAudioMeta(outPath);
+} catch (error) {
+  die(`audio_meta.json at ${outPath}: ${error.message}`);
+}
 const prev = audioMeta.value;
 const anomalies = [];
 
@@ -140,7 +147,9 @@ if (only.has("tts") && lines.length) {
     lang,
   });
   voiceId = synthesisVoiceId;
-  console.error(`· tts: ${ttsProvider} · voice ${synthesisVoiceId} · ${lines.length} line(s)`);
+  console.error(
+    terminalText(`· tts: ${ttsProvider} · voice ${synthesisVoiceId} · ${lines.length} line(s)`),
+  );
   const paths = voicePaths(hyperframesDir, lines, anomalies);
   const synthLine = async (line) => {
     const id = String(line.id);
@@ -178,7 +187,9 @@ if (only.has("tts") && lines.length) {
   const results = await mapWithConcurrency(lines, ttsConcurrency, synthLine);
   voices = results.filter(Boolean);
   for (const v of voices)
-    console.error(`  voice ${v.id}: ${v.path} (${v.duration_s}s, ${v.words.length} words)`);
+    console.error(
+      terminalText(`  voice ${v.id}: ${v.path} (${v.duration_s}s, ${v.words.length} words)`),
+    );
 }
 const hasVoice = voices.length > 0;
 const totalDuration = r3(voices.reduce((a, v) => a + (v.duration_s || 0), 0));
@@ -226,7 +237,7 @@ if (only.has("bgm")) {
       if (bgm) {
         bgmFields.bgm_provider = "heygen";
         bgmFields.bgm_mode = "retrieve";
-        console.error(`  bgm: ${bgm.path} (retrieve "${bgm.query}")`);
+        console.error(terminalText(`  bgm: ${bgm.path} (retrieve "${bgm.query}")`));
       } else {
         anomalies.push(`bgm: no music match for "${request.bgm?.query ?? ""}" — skipped`);
       }
@@ -262,7 +273,9 @@ if (only.has("bgm")) {
       bgmFields.bgm_target_duration_s = gen.target_duration_s ?? null;
       bgmFields.bgm_seed_duration_s = gen.seed_duration_s ?? null;
       bgmFields.bgm_loop_count = gen.loop_count ?? null;
-      console.error(`  bgm: launched ${gen.provider} (detached, pid ${gen.pid}) → ${gen.path}`);
+      console.error(
+        terminalText(`  bgm: launched ${gen.provider} (detached, pid ${gen.pid}) → ${gen.path}`),
+      );
     }
   }
 }
@@ -299,13 +312,15 @@ audioMeta.write(meta);
 const written = writtenAssets({ only, lines, voices, ttsProvider, bgm, bgmFields, sfx });
 anomalies.push(...recordInManifest(hyperframesDir, written));
 
-console.log(`✓ audio engine → ${outPath}`);
+console.log(terminalText(`✓ audio engine → ${outPath}`));
 console.log(`  heygen: ${heygenOK ? "yes" : "no"}  ·  ran: ${[...only].join(",")}`);
 console.log(
-  `  voices: ${voices.length}  ·  bgm: ${bgm ? `${bgmFields.bgm_provider}${bgmFields.bgm_pending ? " (pending)" : ""}` : "none"}  ·  sfx: ${sfx.length}`,
+  terminalText(
+    `  voices: ${voices.length}  ·  bgm: ${bgm ? `${bgmFields.bgm_provider}${bgmFields.bgm_pending ? " (pending)" : ""}` : "none"}  ·  sfx: ${sfx.length}`,
+  ),
 );
 console.log(`  total voice duration: ${totalDuration}s`);
 if (anomalies.length) {
   console.log(`\nanomalies (non-fatal):`);
-  for (const a of anomalies) console.log(`  - ${a}`);
+  for (const a of anomalies) console.log(terminalText(`  - ${a}`));
 }

@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -105,5 +105,23 @@ test("a failing recipe command prints its error with control characters as visib
         return err.status === 1;
       },
     );
+  });
+});
+
+test("audio duck escapes diagnostics and preserves JSON errors", () => {
+  withProject(({ project, home }) => {
+    const input = join(project, "invalid.json");
+    writeFileSync(input, "[\u0007]");
+    const argv = [join(scriptsDir, "audio-duck.mjs"), "--meta", input, "--target", "#bgm"];
+    const options = {
+      encoding: "utf8",
+      env: { ...process.env, HYPERFRAMES_MEDIA_HOME: home },
+    };
+    const plain = spawnSync(process.execPath, argv, options);
+    const json = spawnSync(process.execPath, [...argv, "--json"], options);
+    assert.equal(plain.status, 1);
+    assert.equal(json.status, 1);
+    assert.match(plain.stderr, /\\u0007/);
+    assert.ok(JSON.parse(json.stdout).error.includes("\u0007"));
   });
 });

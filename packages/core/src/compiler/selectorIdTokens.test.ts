@@ -110,3 +110,7 @@ it("keeps commented brackets bounded when the closing bracket is missing", () =>
   const selector = "[" + "/*x*/".repeat(2000);
   expect(replaceSelectorAttributeTokens(selector, () => "changed")).toBe(selector);
 });
+
+it("CSS attribute values escape less-than signs", () => {
+  expect(escapeCssAttributeValue("a<b")).toBe("a\\3c b");
+});

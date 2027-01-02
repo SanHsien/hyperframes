@@ -17,6 +17,8 @@ import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { recordInManifest } from "./lib/media-record.mjs";
 
+import { terminalText } from "../../scripts/lib/terminal-text.mjs";
+
 const argv = process.argv.slice(2);
 const flag = (name, def) => {
   const i = argv.indexOf(`--${name}`);
@@ -24,7 +26,7 @@ const flag = (name, def) => {
 };
 
 function die(msg) {
-  console.error(`✗ wait-bgm.mjs: ${msg}`);
+  console.error(terminalText(`✗ wait-bgm.mjs: ${msg}`));
   process.exit(1);
 }
 
@@ -86,7 +88,12 @@ function writeStatus(status) {
 
 if (!existsSync(audioMetaPath)) die(`audio_meta.json missing at ${audioMetaPath}`);
 
-const audioMeta = JSON.parse(readFileSync(audioMetaPath, "utf8"));
+let audioMeta;
+try {
+  audioMeta = JSON.parse(readFileSync(audioMetaPath, "utf8"));
+} catch (error) {
+  die(`audio_meta.json parse: ${error.message}`);
+}
 const bgmPath = audioMeta.bgm?.path || "";
 const bgmAbsPath = bgmPath ? join(hyperframesDir, bgmPath) : "";
 const logPath = audioMeta.bgm_log || "";
@@ -113,7 +120,7 @@ if (!base.enabled) {
     waited_ms: 0,
     message: "BGM not requested or disabled in audio_meta.json.",
   });
-  console.log(`✓ bgm: ${status.status} (${status.message})`);
+  console.log(terminalText(`✓ bgm: ${status.status} (${status.message})`));
   process.exit(0);
 }
 
@@ -132,10 +139,10 @@ while (Date.now() - started <= timeoutMs) {
       size_bytes: size,
       message: `BGM ready at ${bgmPath}.`,
     });
-    console.log(`✓ bgm: ready (${bgmPath}, ${size}B)`);
+    console.log(terminalText(`✓ bgm: ready (${bgmPath}, ${size}B)`));
     const generated = { path: bgmPath, type: "bgm", source: "generated", provider: base.provider };
     for (const anomaly of recordInManifest(hyperframesDir, [generated]))
-      console.error(`  ${anomaly}`);
+      console.error(terminalText(`  ${anomaly}`));
     process.exit(0);
   }
 
@@ -155,7 +162,7 @@ while (Date.now() - started <= timeoutMs) {
       message,
       error_tail: lastFailure || lastTail.slice(-2000),
     });
-    console.log(`! bgm: failed (${status.message})`);
+    console.log(terminalText(`! bgm: failed (${status.message})`));
     process.exit(0);
   }
 
@@ -172,4 +179,4 @@ const status = writeStatus({
   message: `Timed out waiting for ${bgmPath}; assemble-index will skip BGM if still absent.`,
   log_tail: lastTail.slice(-2000),
 });
-console.log(`! bgm: timeout after ${status.waited_ms}ms (${bgmPath})`);
+console.log(terminalText(`! bgm: timeout after ${status.waited_ms}ms (${bgmPath})`));

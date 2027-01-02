@@ -189,3 +189,7 @@ The compiler separately restricts external scripts to public HTTPS and 16 MiB pe
     Use the lower-level capture and encoding primitives.
   </Card>
 </CardGroup>
+
+### Compile-time downloads
+
+The compiler downloads at most 32 distinct remote script URLs and 32 distinct non-Google stylesheet URLs per render, with up to four requests in flight. Both groups share a 60-second window starting at the first download. Locally bundled scripts that pass integrity checks use no download slot. Canceling a render aborts in-flight compile-time downloads.

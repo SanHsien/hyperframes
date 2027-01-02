@@ -1334,24 +1334,76 @@ function operatorGsapMirror(): string | undefined {
   }
 }
 
-function downloadInlineScript(src: string, mirror: string | undefined): Promise<Uint8Array> {
+function downloadInlineScript(
+  src: string,
+  mirror: string | undefined,
+  signal: AbortSignal,
+): Promise<Uint8Array> {
   const href = new URL(src).href;
   if (
     mirror &&
     href.startsWith(mirror) &&
     /^gsap@\d+(?:\.\d+)*\/dist\/[\w-]+(?:\.min)?\.js$/.test(href.slice(mirror.length))
   ) {
-    return fetch(href, { redirect: "error", signal: AbortSignal.timeout(15_000) }).then(
-      (response) => readBoundedDownloadBody(response, MAX_INLINE_SCRIPT_BYTES),
+    return fetch(href, {
+      redirect: "error",
+      signal: AbortSignal.any([AbortSignal.timeout(15_000), signal]),
+    }).then((response) => readBoundedDownloadBody(response, MAX_INLINE_SCRIPT_BYTES));
+  }
+  return fetchPublicHttpsBytes(href, {
+    maxBytes: MAX_INLINE_SCRIPT_BYTES,
+    timeoutMs: 15_000,
+    signal,
+  });
+}
+
+const MAX_REMOTE_COMPILE_URLS = 32;
+const REMOTE_COMPILE_DEADLINE_MS = 60_000;
+const REMOTE_COMPILE_CONCURRENCY = 4;
+
+function remoteCompileSignal(caller?: AbortSignal): () => AbortSignal {
+  let signal: AbortSignal | undefined;
+  return () =>
+    (signal ??= AbortSignal.any([
+      AbortSignal.timeout(REMOTE_COMPILE_DEADLINE_MS),
+      ...(caller ? [caller] : []),
+    ]));
+}
+
+async function downloadCompileUrls<T>(
+  urls: Set<string>,
+  kind: string,
+  getSignal: () => AbortSignal,
+  download: (url: string, signal: AbortSignal) => Promise<T>,
+): Promise<Map<string, PromiseSettledResult<T>>> {
+  if (urls.size > MAX_REMOTE_COMPILE_URLS) {
+    throw new Error(
+      `The composition links ${urls.size} remote ${kind}; at most ${MAX_REMOTE_COMPILE_URLS} are downloaded at compile time`,
     );
   }
-  return fetchPublicHttpsBytes(href, { maxBytes: MAX_INLINE_SCRIPT_BYTES });
+  const results = new Map<string, PromiseSettledResult<T>>();
+  if (urls.size === 0) return results;
+  const signal = getSignal();
+  const ordered = [...urls];
+  for (
+    let offset = 0;
+    offset < ordered.length && !signal.aborted;
+    offset += REMOTE_COMPILE_CONCURRENCY
+  ) {
+    const batch = ordered.slice(offset, offset + REMOTE_COMPILE_CONCURRENCY);
+    const settled = await Promise.allSettled(batch.map(async (url) => download(url, signal)));
+    batch.forEach((url, index) => results.set(url, settled[index]!));
+  }
+  return results;
 }
 
 /**
  * Read bundled or downloaded scripts and inline them before browser capture.
  */
-export async function inlineExternalScripts(html: string): Promise<string> {
+export async function inlineExternalScripts(
+  html: string,
+  getSignal = remoteCompileSignal(),
+): Promise<string> {
   const fullHtml = ensureFullDocument(html);
   const wrappedFragment = fullHtml !== html;
   const { document } = parseHTML(fullHtml);
@@ -1367,15 +1419,29 @@ export async function inlineExternalScripts(html: string): Promise<string> {
 
   if (externalScripts.length === 0) return html;
 
+  const candidates = externalScripts.map(({ el, src }) => {
+    const integrity = el.getAttribute("integrity") || "";
+    const bundled = readBundledGsap(src);
+    return {
+      src,
+      integrity,
+      bundled: bundled && matchesScriptIntegrity(bundled, integrity) ? bundled : null,
+    };
+  });
   const mirror = operatorGsapMirror();
+  const remote = await downloadCompileUrls(
+    new Set(candidates.filter(({ bundled }) => !bundled).map(({ src }) => src)),
+    "scripts",
+    getSignal,
+    (src, signal) => downloadInlineScript(src, mirror, signal),
+  );
   const downloads = await Promise.allSettled(
-    externalScripts.map(async ({ el, src }) => {
-      const integrity = el.getAttribute("integrity") || "";
-      const bundled = readBundledGsap(src);
-      if (bundled && matchesScriptIntegrity(bundled, integrity)) {
-        return { src, text: new TextDecoder().decode(bundled) };
-      }
-      const bytes = await downloadInlineScript(src, mirror);
+    candidates.map(async ({ src, integrity, bundled }) => {
+      if (bundled) return { src, text: new TextDecoder().decode(bundled) };
+      const fetched = remote.get(src);
+      if (!fetched) throw new Error("Remote compile download was cancelled");
+      if (fetched.status === "rejected") throw fetched.reason;
+      const bytes = fetched.value;
       if (!matchesScriptIntegrity(bytes, integrity)) {
         throw new ScriptIntegrityError(
           `Subresource integrity mismatch for ${safeDownloadUrlIdentity(src).host ?? "external script"}`,
@@ -1754,12 +1820,16 @@ function isGoogleFontsUrl(href: string): boolean {
 
 const MAX_STYLESHEET_BYTES = 2 * 1024 * 1024;
 
-async function fetchExternalStylesheetCss(href: string): Promise<string | null> {
+async function fetchExternalStylesheetCss(
+  href: string,
+  signal: AbortSignal,
+): Promise<string | null> {
   const identity = safeDownloadUrlIdentity(href);
   try {
     return await fetchPublicHttpsText(href, {
       maxBytes: MAX_STYLESHEET_BYTES,
       timeoutMs: 15_000,
+      signal,
     });
   } catch (err) {
     defaultLogger.warn("[Compiler] External stylesheet fetch failed, preserving link tag.", {
@@ -1811,7 +1881,10 @@ function extractFontFaceBlocks(css: string): string[] {
  * the original `<link>` tag is preserved (graceful degradation).
  */
 // fallow-ignore-next-line complexity
-async function inlineExternalFontStylesheets(html: string): Promise<string> {
+async function inlineExternalFontStylesheets(
+  html: string,
+  getSignal = remoteCompileSignal(),
+): Promise<string> {
   const linkRe = /<link\b[^>]*\brel=["']stylesheet["'][^>]*>/gi;
   const hrefRe = /\bhref=["']([^"']+)["']/i;
 
@@ -1829,22 +1902,18 @@ async function inlineExternalFontStylesheets(html: string): Promise<string> {
 
   if (linkMatches.length === 0) return html;
 
-  const MAX_CONCURRENT_STYLESHEET_FETCHES = 4;
-  const fetches: { fullMatch: string; href: string; css: string | null }[] = [];
-  for (let i = 0; i < linkMatches.length; i += MAX_CONCURRENT_STYLESHEET_FETCHES) {
-    const batch = linkMatches.slice(i, i + MAX_CONCURRENT_STYLESHEET_FETCHES);
-    const results = await Promise.all(
-      batch.map(async ({ fullMatch, href }) => {
-        const css = await fetchExternalStylesheetCss(href);
-        return { fullMatch, href, css };
-      }),
-    );
-    fetches.push(...results);
-  }
+  const fetches = await downloadCompileUrls(
+    new Set(linkMatches.map(({ href }) => href)),
+    "stylesheets",
+    getSignal,
+    fetchExternalStylesheetCss,
+  );
 
   let result = html;
-  for (const { fullMatch, href, css } of fetches) {
-    if (css === null) continue;
+  for (const { fullMatch, href } of linkMatches) {
+    const fetched = fetches.get(href);
+    if (fetched?.status !== "fulfilled" || fetched.value === null) continue;
+    const css = fetched.value;
     const fontFaceBlocks = extractFontFaceBlocks(css);
     if (fontFaceBlocks.length === 0) continue;
     const identity = safeDownloadUrlIdentity(href);
@@ -2286,10 +2355,13 @@ export async function compileForRender(
   const usesThreeDTransforms = detectThreeDTransformUsage(sanitizedHtml);
   const hasAncestorBackgroundImage = detectAncestorBackgroundImage(sanitizedHtml);
 
+  const remoteSignal = remoteCompileSignal(options.abortSignal);
   // Remote font stylesheets join the page first, or the font check below cannot see them.
   const fontSheetHtml = await inlineExternalFontStylesheets(
     promoteCssImportsToLinkTags(sanitizedHtml),
+    remoteSignal,
   );
+  options.abortSignal?.throwIfAborted();
   const normalizedFontHtml = normalizeSystemFontPrimaryFamilies(
     injectTextRenderingRule(coalesceHeadStylesAndBodyScripts(fontSheetHtml)),
   );
@@ -2303,7 +2375,8 @@ export async function compileForRender(
   });
 
   // CDN scripts are inlined after coalescing so they stay separate from the merged inline runs.
-  const assembledHtml = await inlineExternalScripts(coalescedHtml);
+  const assembledHtml = await inlineExternalScripts(coalescedHtml, remoteSignal);
+  options.abortSignal?.throwIfAborted();
 
   // Inject studio position seek re-apply script when positions are baked into HTML.
   // GSAP overwrites the `translate` CSS property on every frame seek; this script

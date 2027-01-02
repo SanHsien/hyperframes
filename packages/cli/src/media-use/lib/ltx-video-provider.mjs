@@ -1,3 +1,4 @@
+import { terminalText } from "./terminal-text.mjs";
 import { execFileSync } from "node:child_process";
 import { existsSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -69,7 +70,9 @@ export async function ltxVideoGenerate(
     } catch (err) {
       discardPartial(outPath);
       console.error(
-        `media-use: local video gen (${model.id}) failed: ${err.stderr?.toString().trim().slice(-200) || err.message}`,
+        terminalText(
+          `media-use: local video gen (${model.id}) failed: ${err.stderr?.toString().trim().slice(-200) || err.message}`,
+        ),
       );
       continue;
     }

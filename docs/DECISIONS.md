@@ -2296,6 +2296,36 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 
 - 第 24 批為固定清冊第 576–600 筆（`fadad3f12d` 至 `01a5e948be`），已裁決 25/25。上游水位維持原值。
 
+### 第 25 批接續（batch 25）
+
+- `def770ed98`（#8240）延後。`core/src/compiler/inlineSubCompositions.ts::inlineSubCompositions`、`runtime/compositionLoader.ts::mountExternalCompositions` 和 `producer/src/services/htmlCompiler.ts::inlineSubCompositions` 的無子場景分支都需區分作者輸入和編譯器已寫入的別名。以巢狀 template、執行期重新載入及保留編譯器別名的共同 fixture 重審。
+- `77ea9d80cf`（#8195）部分採用。`producer/src/services/htmlCompiler.ts::inlineExternalScripts`、`inlineExternalFontStylesheets` 各下載最多 32 個不同網址，批次最多 4 條，合用 60 秒期限及呼叫端取消訊號，保留 fork 的 DNS 直連驗證、鏡像限制和串流上限。展開總量仍待 #8096 完成後驗證重複標籤及多位元組輸出。
+- `6bd0b5d870`（#8238）延後。`core/src/compiler/svgIdNamespacing.ts::rewriteSvgIdReferencesInCss` 沒有增量預算回呼，`inlineSubCompositions` 也沒有 `chargeEmitted`。先落地 #8096 的 UTF-8 總量預算，驗證正好達上限及超限時在配置輸出前停止。
+- `77134c9273`（#8249）採用。CLI media-use 的 `heygen-cli.mjs::reportHeygenFailure`、`heygen-search.mjs::heygenSearch` 與五個供應商輸出沿用 fork 的單行 `terminalText`，CR/LF 和控制字元一併轉為可見文字。
+- `9e78353670`（#8250）採用。`core/src/compiler/compositionScoping.ts::escapeCssAttributeValue`、`inlineSubCompositions.ts::defaultBuildScopeSelector` 和 `selectorIdTokens.ts::escapeCssAttributeValue` 跳脫 `<`，同步重建編譯器內嵌程式與兩份 golden。
+- `98f548447e`（#8235）採用。media-use 的 duck、dither、transcript-cut、transcribe、TTS、wait-bgm 與 audio 入口處理人讀輸出，沿用 fork 的控制字元跳脫，JSON 維持原始值。
+- `4a11e46c70`（#8258）採用。`skills/media-use/audio/scripts/audio.mjs` 的摘要經 `terminalText` 顯示，`openAudioMeta` 失敗走既有 `die`，不再直接輸出解析例外。
+- `fab75fb916`（#8269）延後。`engine/src/services/videoFrameExtractor.ts::extractVideoFramesRangeUnredacted` 尚無 #8252 重建路徑。導入時一併驗證實體本機檔、MOV demuxer、暫存檔大小與 Windows 取消清理，拒絕截斷副本。
+- `d106f9c8c7`（#8241）延後。`parsers/src/subCompositionValidity.ts::findSceneTemplate` 假定 `content` 存在，`core/src/compiler/htmlDocument.ts::locateSceneRoot` 和 Studio、CLI 也各自辨識 template。先以同一 fixture 核對 SVG、HTML template 及 linkedom 複製語意，再跨入口移植。
+- `765883195e`（#8242）採用。`producer/src/services/renderOrchestrator.ts::executeRenderPipeline` 把 `executionSignal` 傳入 `runCompileStage`。用等待取消的編譯替身驗證取消即結束。
+- `a7d7a60754`（#8133）採用。`lint/src/utils.ts::mediaTimeWindow` 改讀 parser 的 `readClipTiming`，負起點按執行期規則處理，恢復同一媒體的重播音訊提示。
+- `c2911adc8d`（#8130）略過。`cli/src/commands/catalog.ts` 的 type 篩選在 `0e8b23ffc4` 已以 `args.type !== undefined` 進入 `failUsage`。更換參數解析器時重新驗證空值、缺值與非法值。
+- `3f3a6205a7`（#8071）延後。`cli/src/cloud/offload.undecodableTrack.test.ts::phoneClip` 兩次寫同一個 MOV，現環境測試因缺 FFmpeg／ffprobe 跳過。提供可用的兩個執行檔後，整檔重現第二次寫入再修。
+- `9813a6cbef`（#8252）延後。`engine/src/services/videoFrameExtractor.ts::extractVideoFramesRangeUnredacted` 使用 fork 既有受限媒體路徑。不單獨引入無上限的 remux，與 #8269 一起驗證缺首關鍵幀、保留來源路徑及失敗清理。
+- `7b3eda1908`（#8189）延後。`core/src/runtime/entry.ts` 未啟用 sealed media observer，`studio-server/src/routes/preview.ts::registerPreviewRoutes` 沒有對應的隔離預覽 CORS 契約。隔離預覽採用後，驗證同源媒體、跨站來源和作者明設的 crossorigin。
+- `9dd8be3ac4`（#8167）延後。`studio/src/player/components/useTimelineStackingSync.ts::useTimelineStackingSync` 和 `useElementLifecycleOps.ts::useElementLifecycleOps` 仍使用本線 DOM 路徑。隔離編輯埠落地後，驗證慢速寫入、立即 Undo 和跨 stacking context 拖曳。
+- `9c3bfe150e`（#8209）延後。`studio/src/components/editor/LayersPanel.tsx` 及 `previewLayers.ts` 尚無 `editingLayers` 位置交換 RPC。隔離編輯埠落地後，驗證圖層排序保存及失敗回復。
+- `012f26350e`（#8162）延後。`studio/src/player/sceneSwap.ts::markScenesStale` 和 `utils/sceneHold.ts::holdScenesOf` 依 iframe DOM，對應的隔離場景 RPC 尚無。隔離埠落地後，測原地換景、遠場景選取及失敗時完整重載。
+- `db5950c004`（#8262）延後。`engine/src/services/systemMemory.ts::getCgroupMemoryLimitMb` 只讀記憶體額度，`softwareEncoderThreads.ts` 直接使用 `availableParallelism`。補 Linux cgroup v1/v2 CPU 配額與 affinity fixture，核對渲染工人與編碼執行緒各自的上限。
+- `8324e80558`（#8260）延後。`core/src/compiler/selectorIdTokens.ts::markUnguardedOffsets` 仍靠正規式；上游線性掃描每字元需多份索引。與 #8216 一起量測未閉合選擇器的時間與記憶體，驗證合法 CSS 輸出和內嵌程式一致後重審。
+- `78d8ad0371`（#7738）採用。依原提交同步 ViralMint 的 HyperFrames 採用案例及署名到 `ADOPTERS.md` 與 `docs/community/adopters.mdx`。
+- `8cb1945c90`（#8251）略過。`packages/cli/package.json` 及 `.github/workflows/publish.yml` 分別維持 fork 的 0.8.x 與官方發布閘門。fork 明確對齊 0.9.71 時再審。
+- `bcb2dd031c`（#8261）略過。`cli/src/commands/check.ts::createCheckCommand` 尚無 `--safe-zone`；`skills/hyperframes/references/types/vertical.md` 的指引不能宣稱現有 CLI 會執行該檢查。納入對應規則後，以 1080×1920 邊界 fixture 重審。
+- `c28cda322b`（#8259）略過。上游只改 `cli/src/commands/oauthReturn.browser.test.ts` 註解，fork 的 OAuth 回呼守衛已在第 23 批處理。若引入該瀏覽器 fixture，同步採用公開措辭。
+- `cf28a00053`（#8265）略過。`packages/cli/package.json` 及 `.github/workflows/publish.yml` 保持 fork 版本與發布邊界。fork 明確對齊 0.9.72 時再審。
+
+- 第 25 批為固定清冊第 601–625 筆（`def770ed98` 至 `fab75fb916`），已裁決 25/25。上游水位維持原值。
+
 ## 2026-12-26：固定範圍以外先取用的安全與正確性修正
 
 依標題篩過水位之後的上游提交，再對照本線程式碼。水位不動。
@@ -2328,7 +2358,7 @@ commit 水位 `c6d243a2dee879e5f1fa2aeda544de8ecf91a998`，PR #7492、issue #748
 
 ## 2026-12-27：上游審查改成只挑安全、Windows 與資料遺失修正
 
-固定範圍第 25 批以後尚有約 2,800 筆上游提交。整包合併會有 1,488 個衝突，逐筆讀也趕不上上游每週數百筆的速度。
+固定範圍第 26 批以後尚有約 2,800 筆上游提交（第 25 批在 12-16 已審完，2027-01-02 才補進本線）。整包合併會有 1,488 個衝突，逐筆讀也趕不上上游每週數百筆的速度。
 改法：用標題篩出安全、Windows 與資料遺失類，逐筆試套並讀程式碼後才裁決。**其餘提交沒有審過，不能當成已裁決**；水位維持原值。
 
 這次裁決：

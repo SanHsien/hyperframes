@@ -1,3 +1,4 @@
+import { terminalText } from "./terminal-text.mjs";
 import { execFileSync } from "node:child_process";
 import { track } from "./telemetry.mjs";
 
@@ -129,7 +130,7 @@ export function reportHeygenFailure(err, context, trackEvent = track) {
   if (ACTIONABLE_MESSAGES.has(message)) {
     console.error(message);
   } else {
-    console.error(`media-use: \`${context}\` failed: ${message}`);
+    console.error(terminalText(`media-use: \`${context}\` failed: ${message}`));
   }
   try {
     const tracked = Promise.resolve(
@@ -173,7 +174,7 @@ export function runHeygenJson(bin, argv, label, onError) {
   try {
     return JSON.parse(out);
   } catch {
-    console.error(`media-use: \`${bin} ${label}\` returned non-JSON output`);
+    console.error(terminalText(`media-use: \`${bin} ${label}\` returned non-JSON output`));
     return null;
   }
 }

@@ -10,6 +10,16 @@
 - Run 1：總耗時 12,780 ms（capture 9,530 ms、encode 97 ms、assemble 83 ms），capture 平均 135 ms，峰值 RSS 150 MiB；Win32 process-tree CPU 下界 1,172 ms／主機 0.45%（24 logical CPUs，6 samples）。Run 2：7,982 ms（capture 7,552 ms、encode 73 ms、assemble 77 ms），capture 平均 125 ms，峰值 RSS 192 MiB；CPU 下界 875 ms／主機 0.66%（3 samples）。短生命子程序可能落在取樣間隔內，CPU 數字明確標為下界。
 - 判定：7.4／7.6 的 bounded Windows representative measurement 已完成；這組人工 fixture 只證明目前 fork 在本機可取得邊界、重複性與重疊負載基線，不宣稱重現上游 #7021／#7111／#7458，也沒有調整任何品質閾值。詳見 `scripts/windows-render-boundary-benchmark.ts` 及 TEMP 報告／記錄檔。
 
+## 2026-12-16 第 25 批接續
+
+- `FIX_COMMIT_SHA`（2026-12-16，#8195，`77ea9d80cf`）編譯時限制遠端 scripts 與非 Google CSS 的網址數及併發，共用期限與取消訊號，保留既有網路防護。
+- `FIX_COMMIT_SHA`（2026-12-16，#8249，`77134c9273`）media-use 供應商的終端錯誤採用單行控制字元跳脫。
+- `FIX_COMMIT_SHA`（2026-12-16，#8250，`9e78353670`）編譯器生成的 CSS 屬性值跳脫 `<`，避免提早結束樣式元素。
+- `FIX_COMMIT_SHA`（2026-12-16，#8235，`98f548447e`）媒體技能的人讀輸出跳脫控制字元，保留結構化結果。
+- `FIX_COMMIT_SHA`（2026-12-16，#8258，`4a11e46c70`）音訊摘要與無法讀取的 metadata 走安全終端輸出。
+- `FIX_COMMIT_SHA`（2026-12-16，#8242，`765883195e`）本機渲染取消傳遞到編譯階段。
+- `FIX_COMMIT_SHA`（2026-12-16，#8133，`a7d7a60754`）lint 使用 parser 的媒體時間窗起點，恢復負起點時的重複音訊提示。
+
 ## 2026-12-15 第 24 批接續
 
 - `c62b791888`（2026-12-15，#8219／#8227，`089e5f6b49`／`4abbdc3e0d`）concat 清單統一由 `concatListText` 寫出，路徑含換行或 NUL 時拒絕，Tab 保留，擋下清單行注入。

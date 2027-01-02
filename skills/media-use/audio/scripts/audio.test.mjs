@@ -164,3 +164,20 @@ for (const [label, request, args, shown] of [
 test("a numeric string speed, as the adapters forward it, passes the check", () => {
   assert.doesNotMatch(runEngineWith({ speed: "0.8" }, "--only", "tts").stderr, /speed must/);
 });
+
+test("malformed audio metadata uses the escaped audio engine error", () => {
+  const dir = mkdtempSync(join(tmpdir(), "mu-audio-meta-"));
+  try {
+    writeFileSync(join(dir, "audio_request.json"), JSON.stringify({ lines: [] }));
+    writeFileSync(join(dir, "audio_meta.json"), '{"sfx": [ \u0007 ]}');
+    const run = spawnSync(
+      process.execPath,
+      [join(HERE, "audio.mjs"), "--hyperframes", dir, "--only", "sfx"],
+      { encoding: "utf8" },
+    );
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /audio engine: audio_meta\.json at .*\\u0007/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

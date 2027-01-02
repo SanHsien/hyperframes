@@ -1,3 +1,4 @@
+import { terminalText } from "./terminal-text.mjs";
 import { execFileSync } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -76,7 +77,7 @@ export async function localTtsGenerate(
     const hint = /not installed|pip install kokoro/i.test(out)
       ? "install for free on-device voice: pip install kokoro-onnx soundfile (or set HYPERFRAMES_PYTHON to a venv that has it)"
       : out.slice(-200) || err.message;
-    console.error(`media-use: local voice not enabled (kokoro). ${hint}`);
+    console.error(terminalText(`media-use: local voice not enabled (kokoro). ${hint}`));
     return null;
   }
   if (!existsSync(outPath) || statSync(outPath).size === 0) return null;

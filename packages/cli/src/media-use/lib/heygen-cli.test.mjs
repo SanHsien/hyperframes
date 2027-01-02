@@ -313,3 +313,9 @@ test("only a music miss names the heygen CLI and the host app's own tool", () =>
 test("a CLI that rejects --headers without printing a version is outdated", () => {
   assert.equal(classifyHeygenErrorCode({ stderr: "Error: unknown flag: --headers" }), "outdated");
 });
+
+test("provider errors display control characters as text", async (t) => {
+  const output = t.mock.method(console, "error", () => {});
+  await reportHeygenFailure(new Error("first\r\nsecond\u0007"), "search", () => {});
+  assert.match(output.mock.calls[0].arguments[0], /first\\r\\nsecond\\u0007/);
+});
