@@ -21,6 +21,13 @@ const browserMocks = vi.hoisted(() => {
 
 vi.mock("puppeteer-core", () => ({ default: { launch: browserMocks.launch } }));
 
+// The mock browser runs at process.execPath. Looking up its version would start a real
+// PowerShell process on Windows for each launch attempt. Version probing has its own suite.
+vi.mock("node:child_process", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:child_process")>()),
+  execFileSync: vi.fn(() => "140.0.0.0"),
+}));
+
 import { findSystemChrome, generateThumbnail, type GenerateThumbnailOptions } from "./vite.browser";
 
 const originalBrowserPath = process.env["HYPERFRAMES_BROWSER_PATH"];

@@ -24,6 +24,8 @@ HyperFrames 將 HTML、CSS 與動畫渲染為影片，本線是 Windows 原生�
 
 2027-01-02，根目錄的 Bun 工作區將 `js-yaml` 從 4.3.2 修補至 4.3.3，處理 [GHSA-2xrw-5p2q-h55j](https://github.com/advisories/GHSA-2xrw-5p2q-h55j)。僅更新 `bun.lock` 中這一項套件，保留原本的相容範圍。
 
+2027-01-02，更新 `ws` 到 8.23.4、`tar` 到 8.2.3。兩份 Bun 鎖檔稽核都已通過。Studio 縮圖測試改為模擬瀏覽器版本查詢，保留原有逾時與重試斷言。
+
 ## 近期：可以直接動手
 
 目前沒有。2026-12-27 清掉的六列與理由見 [維護決策](docs/DECISIONS.md)。
