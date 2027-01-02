@@ -508,3 +508,8 @@ CLI 的 `colorGradingShaderStages.browser` 與 `chromeOrphans.process` 在這台
 `e41960f5d3` 在最早查核時沒有結果，後來可查到 Windows 渲染通過，未查到獨立的 Python CI。`856769b539` 的渲染流程只執行變更判斷。`3e3ce08bb7` 同時通過 Windows 的 Python 測試與渲染驗收。後續提交涵蓋先前程式碼，仍無法補證其餘 12 個 SHA 當時有執行。僅憑查無紀錄，無法判斷當時是停用、未排入或紀錄已過期。
 
 2026-12-29 整合覆核 `4ac178d76c`。乾淨依賴安裝時 Windows 量測腳本找不到全域 `Bun` 型別（TS2867），改從 Node 相容的 `process.versions` 讀取同一版本，量測方法與門檻維持原值。
+
+## 2027-01-02 Windows 相依套件覆核
+
+- `11ac79de0b` 修補 [GHSA-2xrw-5p2q-h55j](https://github.com/advisories/GHSA-2xrw-5p2q-h55j)。比對 npm 發布的套件與 SHA-512，確認 `bun.lock` 只有 `js-yaml` 從 4.3.2 改為 4.3.3。
+- 原有 Bun 快取安裝 html2canvas 時出現 EPERM，改用獨立快取依鎖檔補裝，確認既有修補檔已套用。從 cosmiconfig 載入 4.3.3 並解析 YAML。Windows 開發檢查通過，50 項測試通過，12 份文件連結有效。
