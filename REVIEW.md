@@ -513,3 +513,8 @@ CLI 的 `colorGradingShaderStages.browser` 與 `chromeOrphans.process` 在這台
 
 - `11ac79de0b` 修補 [GHSA-2xrw-5p2q-h55j](https://github.com/advisories/GHSA-2xrw-5p2q-h55j)。比對 npm 發布的套件與 SHA-512，確認 `bun.lock` 只有 `js-yaml` 從 4.3.2 改為 4.3.3。
 - 原有 Bun 快取安裝 html2canvas 時出現 EPERM，改用獨立快取依鎖檔補裝，確認既有修補檔已套用。從 cosmiconfig 載入 4.3.3 並解析 YAML。Windows 開發檢查通過，50 項測試通過，12 份文件連結有效。
+
+## 2027-01-02 Windows CI 後續驗證
+
+- `927f08dd7a` 更新 `ws` 與 `tar`。核對 npm 發布檔 SHA-512，保留套件範圍，依鎖檔安裝。根目錄與 Studio 前端的 Bun 稽核均未發現警示。
+- 縮圖測試模擬啟動失敗再重試時，原本會兩次啟動 PowerShell 讀取 Node.js 執行檔版本，單次查詢上限即達測試的五秒。只在模擬瀏覽器的測試替換這個查詢，保留原有時限、重試斷言和獨立的版本檢查。兩份測試檔 17 項通過，Windows 開發檢查通過。型別檢查前須先建置 `@hyperframes/inspector`。
